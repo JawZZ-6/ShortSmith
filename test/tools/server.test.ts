@@ -31,7 +31,7 @@ describe('MCP server', () => {
   it('lists exactly the registered tools', async () => {
     const { tools } = await mcp.client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['approve_step', 'preview_frames', 'project_create', 'project_status', 'narrate', 'render_video', 'save_script', 'validate_scene'].sort(),
+      ['approve_step', 'asset_search', 'preview_frames', 'project_create', 'project_status', 'narrate', 'render_video', 'save_script', 'validate_scene'].sort(),
     );
     for (const t of tools) expect(t.description).toBeTruthy();
   });

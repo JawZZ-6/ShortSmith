@@ -20,6 +20,10 @@ export const AssetMetaSchema = z.object({
   generationPrompt: z.string().optional(),
   /** Where the asset came from (e.g. a Poly Haven page), for licensing. */
   sourceUrl: z.string().optional(),
+  /** Thumbnail file in the asset folder. */
+  thumb: z.string().optional(),
+  /** Measured size of a normalized model, in metres. */
+  stats: z.object({ height_m: z.number(), width_m: z.number(), depth_m: z.number(), triangles: z.number() }).optional(),
 });
 export type AssetMeta = z.infer<typeof AssetMetaSchema>;
 

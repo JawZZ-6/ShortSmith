@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { registerAssetTools } from './tools/assets.ts';
 import { registerNarrationTools } from './tools/narration.ts';
 import { registerProjectTools } from './tools/project.ts';
 import { registerRenderTools } from './tools/render.ts';
@@ -29,6 +30,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   registerProjectTools(server, opts);
   registerScriptTools(server, opts);
   registerNarrationTools(server, opts);
+  registerAssetTools(server, opts);
   registerSceneTools(server, opts);
   registerRenderTools(server, opts);
   return server;
