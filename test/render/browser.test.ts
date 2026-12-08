@@ -1,0 +1,126 @@
+// @gpu — launches headless Chromium. Run with: npx vitest run test/render
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { classifyRenderer, openRenderer, type Renderer } from '../../src/render/browser.ts';
+import { previewFrames } from '../../src/render/preview.ts';
+import { projectDir } from '../../src/config.ts';
+import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
+import { pngPixels, pngSize } from '../helpers/png.ts';
+
+const SOFTWARE_WARNING = 'Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers.';
+
+describe('classifyRenderer', () => {
+  it('flags SwiftShader, llvmpipe and other software renderers', () => {
+    for (const name of [
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+      'llvmpipe (LLVM 15.0.7, 256 bits)',
+      'Microsoft Basic Render Driver (Software)',
+    ]) {
+      expect(classifyRenderer(name)).toEqual({ isSoftware: true, warning: SOFTWARE_WARNING });
+    }
+  });
+  it('accepts a hardware ANGLE renderer without a warning', () => {
+    expect(classifyRenderer('ANGLE (Vendor, Some GPU Direct3D11 vs_5_0 ps_5_0, D3D11)')).toEqual({ isSoftware: false });
+  });
+});
+
+describe('renderer (headless Chromium)', () => {
+  let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+  let id: string;
+  let r: Renderer;
+
+  beforeAll(async () => {
+    ws = await setupWorkspace('render');
+    id = await makeProject(basicScene(), 'render fixture');
+    r = await openRenderer(id);
+    console.log(`webglRenderer: ${r.webglRenderer} (software: ${r.isSoftware})`);
+  });
+  afterAll(async () => {
+    await r?.close();
+    await ws.cleanup();
+  });
+
+  it('runs on a hardware GPU (set SHORTSMITH_ALLOW_SOFTWARE=1 on machines without one)', () => {
+    expect(r.webglRenderer).toMatch(/\S/);
+    if (process.env.SHORTSMITH_ALLOW_SOFTWARE !== '1') expect(r.isSoftware).toBe(false);
+  });
+
+  it('renders frame 45 byte-identically twice', async () => {
+    const a = await r.frame(45);
+    const b = await r.frame(45);
+    expect(pngSize(a)).toEqual({ width: 1080, height: 1920 });
+    expect(Buffer.compare(a, b)).toBe(0);
+  });
+
+  it('draws the box: the centre pixel differs from the corner pixel', async () => {
+    const px = pngPixels(await r.frame(0));
+    const centre = px.at(540, 960);
+    const corner = px.at(5, 5);
+    const diff = Math.abs(centre[0] - corner[0]) + Math.abs(centre[1] - corner[1]) + Math.abs(centre[2] - corner[2]);
+    expect(diff).toBeGreaterThan(60);
+  });
+});
+
+describe('previewFrames', () => {
+  let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+  beforeEach(async () => {
+    ws = await setupWorkspace('preview');
+  });
+  afterEach(async () => {
+    await ws.cleanup();
+  });
+
+  it('writes one 1080×1920 PNG per time into previews/', async () => {
+    const id = await makeProject(basicScene(), 'preview fixture');
+    const res = await previewFrames(id, [0, 1.5]);
+    expect(res.files).toEqual([
+      path.join(projectDir(id), 'previews', 't0.png'),
+      path.join(projectDir(id), 'previews', 't1.5.png'),
+    ]);
+    for (const f of res.files) expect(pngSize(await readFile(f))).toEqual({ width: 1080, height: 1920 });
+    expect(res.webglRenderer).toMatch(/\S/);
+  });
+
+  it('rejects times outside the video', async () => {
+    const id = await makeProject(basicScene(), 'preview range');
+    await expect(previewFrames(id, [5])).rejects.toThrow(/outside/);
+  });
+
+  it('warns when forced onto the software renderer', async () => {
+    const id = await makeProject(basicScene(), 'preview soft');
+    const prev = process.env.SHORTSMITH_GPU;
+    process.env.SHORTSMITH_GPU = '0';
+    try {
+      const res = await previewFrames(id, [0]);
+      expect(res.webglRenderer).toMatch(/SwiftShader/i);
+      expect(res.warning).toBe(SOFTWARE_WARNING);
+    } finally {
+      if (prev === undefined) delete process.env.SHORTSMITH_GPU;
+      else process.env.SHORTSMITH_GPU = prev;
+    }
+  });
+
+  it('rejects a truncated asset with its id, fast', async () => {
+    const glb = path.join(ws.home, 'library', 'box-01', 'model.glb');
+    const bytes = await readFile(glb);
+    await writeFile(glb, bytes.subarray(0, 200));
+    const id = await makeProject(basicScene(), 'corrupt');
+    const t0 = Date.now();
+    await expect(previewFrames(id, [0])).rejects.toThrow(/box-01/);
+    expect(Date.now() - t0).toBeLessThan(30_000);
+  });
+
+  it('rejects a glb with a sound header but garbage inside, with its id, without hanging', async () => {
+    const glb = path.join(ws.home, 'library', 'box-01', 'model.glb');
+    const junk = Buffer.alloc(400, 0x41);
+    junk.write('glTF', 0, 'latin1');
+    junk.writeUInt32LE(2, 4);
+    junk.writeUInt32LE(junk.length, 8);
+    await writeFile(glb, junk);
+    const id = await makeProject(basicScene(), 'garbage');
+    const t0 = Date.now();
+    await expect(previewFrames(id, [0])).rejects.toThrow(/box-01/);
+    expect(Date.now() - t0).toBeLessThan(30_000);
+  });
+});

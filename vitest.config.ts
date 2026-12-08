@@ -7,5 +7,6 @@ export default defineConfig({
     hookTimeout: 120_000,
     // Browser/encoder tests share Chromium and the GPU; run files one at a time.
     fileParallelism: false,
+    globalSetup: ['test/global-setup.ts'],
   },
 });

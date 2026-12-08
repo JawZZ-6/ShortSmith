@@ -1,0 +1,180 @@
+import { createReadStream } from 'node:fs';
+import { access, readFile, stat } from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import { readAsset } from '../library/read.ts';
+import { WordsSchema, assetIdOf, type Scene, type Word } from '../scene/schema.ts';
+import { loadScene, resolveProjectFile } from '../scene/validate.ts';
+
+export interface Renderer {
+  scene: Scene;
+  webglRenderer: string;
+  isSoftware: boolean;
+  warning?: string;
+  /** PNG bytes of frame i (drawn at t = i / fps). */
+  frame(i: number): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
+export interface OpenOptions {
+  /** Use the GPU (default true; env SHORTSMITH_GPU=0 forces the software renderer). */
+  gpu?: boolean;
+  /** How long loading the scene in the page may take before giving up. */
+  loadTimeoutMs?: number;
+  /** How long one frame may take. */
+  frameTimeoutMs?: number;
+}
+
+export const SOFTWARE_WARNING = 'Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers.';
+
+export function classifyRenderer(name: string): { isSoftware: boolean; warning?: string } {
+  return /SwiftShader|llvmpipe|Software/i.test(name) ? { isSoftware: true, warning: SOFTWARE_WARNING } : { isSoftware: false };
+}
+
+const PAGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist', 'render-page');
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.hdr': 'application/octet-stream',
+  '.png': 'image/png',
+};
+
+/** Chromium flags: ANGLE on D3D11 on Windows (hardware), ANGLE default elsewhere; SwiftShader when GPU is off. */
+export function chromiumArgs(gpu: boolean): string[] {
+  if (!gpu) return ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  return ['--enable-gpu', process.platform === 'win32' ? '--use-angle=d3d11' : '--use-angle=default', '--ignore-gpu-blocklist'];
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Serves the built render page and only the asset files this scene references. */
+async function startServer(files: Map<string, string>): Promise<{ origin: string; close: () => Promise<void> }> {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const urlPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      let file: string | undefined = files.get(urlPath);
+      if (!file) {
+        const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+        const abs = path.resolve(PAGE_DIR, rel);
+        if (abs.startsWith(PAGE_DIR + path.sep)) file = abs;
+      }
+      if (!file || !(await stat(file).then((s) => s.isFile()).catch(() => false))) {
+        res.writeHead(404).end('not found');
+        return;
+      }
+      res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      createReadStream(file).pipe(res);
+    } catch {
+      res.writeHead(500).end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+export async function openRenderer(projectId: string, opts: OpenOptions = {}): Promise<Renderer> {
+  // Validation first: a missing or corrupt asset fails here, with its id and path, before any browser starts.
+  const scene = await loadScene(projectId);
+  const gpu = opts.gpu ?? process.env.SHORTSMITH_GPU !== '0';
+
+  try {
+    await access(path.join(PAGE_DIR, 'index.html'));
+  } catch {
+    throw new Error(`Render page not built (${PAGE_DIR}). Run "npm run build:page".`);
+  }
+
+  const files = new Map<string, string>();
+  const assetUrls: Record<string, string> = {};
+  const refs = [...scene.objects.map((o) => o.asset), scene.environment.hdri].filter((r): r is string => !!r);
+  for (const ref of new Set(refs)) {
+    const id = assetIdOf(ref);
+    const { modelPath } = await readAsset(id);
+    const url = `/assets/${id}/${path.basename(modelPath)}`;
+    files.set(url, modelPath);
+    assetUrls[ref] = url;
+  }
+  let words: Word[] | undefined;
+  if (scene.captions) {
+    words = WordsSchema.parse(JSON.parse(await readFile(resolveProjectFile(projectId, scene.captions.source), 'utf8')));
+  }
+
+  const server = await startServer(files);
+  let browser: Browser | undefined;
+  const pageErrors: string[] = [];
+  const cleanup = async () => {
+    await browser?.close().catch(() => {});
+    await server.close();
+  };
+  try {
+    browser = await chromium.launch({ headless: true, args: chromiumArgs(gpu) });
+    const context = await browser.newContext({
+      viewport: { width: scene.format.width, height: scene.format.height },
+      deviceScaleFactor: 1,
+      serviceWorkers: 'block',
+    });
+    const page: Page = await context.newPage();
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    // The page may only talk to our own server.
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith(server.origin + '/') ? route.continue() : route.abort('blockedbyclient'),
+    );
+    const loadMs = opts.loadTimeoutMs ?? 30_000;
+    await page.goto(`${server.origin}/index.html`, { timeout: loadMs });
+    await page.waitForFunction(() => window.shortsmith?.ready === true, undefined, { timeout: loadMs });
+    let webglRenderer: string;
+    try {
+      ({ webglRenderer } = await withTimeout(
+        page.evaluate(([s, u, w]) => window.shortsmith.load(s, u, w), [scene, assetUrls, words] as const),
+        loadMs,
+        'Loading the scene in the render page',
+      ));
+    } catch (err) {
+      const extra = pageErrors.length ? ` (page errors: ${pageErrors.join('; ')})` : '';
+      throw new Error(`${(err as Error).message.replace(/^page\.evaluate: (Error: )?/, '')}${extra}`);
+    }
+    const { isSoftware, warning } = classifyRenderer(webglRenderer);
+    const frameMs = opts.frameTimeoutMs ?? 60_000;
+    return {
+      scene,
+      webglRenderer,
+      isSoftware,
+      warning,
+      async frame(i: number) {
+        const dataUrl = await withTimeout(
+          page.evaluate(async (n) => {
+            await window.shortsmith.renderFrame(n);
+            return (document.getElementById('out') as HTMLCanvasElement).toDataURL('image/png');
+          }, i),
+          frameMs,
+          `Rendering frame ${i}`,
+        );
+        return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+      },
+      close: cleanup,
+    };
+  } catch (err) {
+    await cleanup();
+    throw err;
+  }
+}
