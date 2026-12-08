@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { projectDir } from '../config.ts';
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDir, videosDir } from '../config.ts';
 import { STEPS, approveStep, assertApprovable, createProject, loadProject, type Step } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
 import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
+
+/** Project files the model may read back with project_file. */
+const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'audio/words.json', 'costs.json', 'state.json'];
 
 export const NO_APPROVAL_CHANNEL =
   'Cannot ask the user for approval: this MCP client does not support elicitation. ' +
@@ -67,6 +72,61 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       annotations: { readOnlyHint: true },
     },
     ({ id }) => toolResult(() => loadProject(id)),
+  );
+
+  server.registerTool(
+    'project_list',
+    {
+      title: 'List video projects',
+      description:
+        'Lists the video projects, newest first: { projects: [{ id, createdAt, next, steps }] } where next is the first step that ' +
+        'is not approved ("done" when all are). Use it to resume work on a video.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      toolResult(async () => {
+        let names: string[] = [];
+        try {
+          names = await readdir(videosDir());
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        }
+        const projects = [];
+        for (const name of names) {
+          try {
+            const st = await loadProject(name);
+            const next = STEPS.find((s) => st.steps[s].status !== 'approved') ?? 'done';
+            projects.push({ id: st.id, createdAt: st.createdAt, next, steps: Object.fromEntries(STEPS.map((s) => [s, st.steps[s].status])) });
+          } catch {
+            // Not a project folder.
+          }
+        }
+        projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return { projects };
+      }),
+  );
+
+  server.registerTool(
+    'project_file',
+    {
+      title: 'Read a project file',
+      description: `Returns { file, content } of one of the project's text files: ${READABLE.join(', ')}.`,
+      inputSchema: { id: z.string(), file: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ id, file }) =>
+      toolResult(async () => {
+        if (!READABLE.includes(file)) throw new Error(`"${file}" is not readable here; use one of: ${READABLE.join(', ')}`);
+        await loadProject(id);
+        const abs = path.join(projectDir(id), file);
+        try {
+          return { file: abs, content: await readFile(abs, 'utf8') };
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} does not exist yet in ${id}`);
+          throw err;
+        }
+      }),
   );
 
   server.registerTool(

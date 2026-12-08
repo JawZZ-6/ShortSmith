@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { draftFromFiles, prepareStep } from '../project/inputs.ts';
 import { validateScene } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
+import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
 
 export function registerSceneTools(server: McpServer, _opts: ServerOptions): void {
@@ -19,6 +20,26 @@ export function registerSceneTools(server: McpServer, _opts: ServerOptions): voi
     ({ id }) =>
       toolResult(async () => {
         await prepareStep(id, 'scene');
+        const result = await validateScene(id);
+        if (result.ok) await draftFromFiles(id, 'scene');
+        return result;
+      }),
+  );
+
+  server.registerTool(
+    'save_scene',
+    {
+      title: 'Save and validate scene.json',
+      description:
+        'Writes the scene (the full scene.json object; see the scene-author skill for the schema) to the project and validates it ' +
+        'like validate_scene. Returns { ok, errors[{path,message}] }; when ok the scene step becomes a draft. Then render ' +
+        'preview_frames for the user. Needs the assets step approved.',
+      inputSchema: { id: z.string(), scene: z.record(z.string(), z.unknown()) },
+    },
+    ({ id, scene }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'scene');
+        await writeProjectFile(id, 'scene.json', JSON.stringify(scene, null, 2) + '\n');
         const result = await validateScene(id);
         if (result.ok) await draftFromFiles(id, 'scene');
         return result;
