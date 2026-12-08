@@ -12,6 +12,8 @@ export interface StepState {
   inputHash?: string;
   /** Hash that was current the last time this step was approved. */
   approvedHash?: string;
+  /** Project-relative files inputHash was computed from (see project/inputs.ts); absent for opaque hashes. */
+  inputs?: string[];
   updatedAt?: string;
 }
 
@@ -99,9 +101,20 @@ export function assertCanRun(state: ProjectState, step: Step): void {
   if (status !== 'approved') throw new StepOrderError(step, prev, status);
 }
 
-export async function markDraft(id: string, step: Step, inputHash: string): Promise<ProjectState> {
+/**
+ * Marks a step as a draft with the hash of its new output. When the step had been approved with different
+ * content, every later non-pending step becomes stale at once (it was built on the old version).
+ */
+export async function markDraft(id: string, step: Step, inputHash: string, inputs?: string[]): Promise<ProjectState> {
   const state = await loadProject(id);
-  state.steps[step] = { ...state.steps[step], status: 'draft', inputHash, updatedAt: new Date().toISOString() };
+  const cur = state.steps[step];
+  const now = new Date().toISOString();
+  state.steps[step] = { ...cur, status: 'draft', inputHash, inputs, updatedAt: now };
+  if (cur.approvedHash !== undefined && cur.approvedHash !== inputHash) {
+    for (const later of STEPS.slice(STEPS.indexOf(step) + 1)) {
+      if (state.steps[later].status !== 'pending') state.steps[later] = { ...state.steps[later], status: 'stale', updatedAt: now };
+    }
+  }
   await saveState(state);
   return state;
 }

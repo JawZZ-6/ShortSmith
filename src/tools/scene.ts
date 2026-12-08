@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { assertCanRun, loadProject, markDraft } from '../project/state.ts';
-import { scenePath, validateScene } from '../scene/validate.ts';
+import { draftFromFiles, prepareStep } from '../project/inputs.ts';
+import { validateScene } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
-import { hashFile, toolResult } from './util.ts';
+import { toolResult } from './util.ts';
 
 export function registerSceneTools(server: McpServer, _opts: ServerOptions): void {
   server.registerTool(
@@ -18,9 +18,9 @@ export function registerSceneTools(server: McpServer, _opts: ServerOptions): voi
     },
     ({ id }) =>
       toolResult(async () => {
-        assertCanRun(await loadProject(id), 'scene');
+        await prepareStep(id, 'scene');
         const result = await validateScene(id);
-        if (result.ok) await markDraft(id, 'scene', await hashFile(scenePath(id)));
+        if (result.ok) await draftFromFiles(id, 'scene');
         return result;
       }),
   );

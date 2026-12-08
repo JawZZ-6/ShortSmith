@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { assertCanRun, loadProject, markDraft } from '../project/state.ts';
+import { hashFiles, prepareStep } from '../project/inputs.ts';
+import { markDraft } from '../project/state.ts';
 import { previewFrames } from '../render/preview.ts';
 import { renderVideo } from '../render/video.ts';
-import { scenePath } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
-import { hashFile, toolResult } from './util.ts';
+import { toolResult } from './util.ts';
 
 export function registerRenderTools(server: McpServer, _opts: ServerOptions): void {
   server.registerTool(
@@ -20,7 +20,7 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
     },
     ({ id, times }) =>
       toolResult(async () => {
-        assertCanRun(await loadProject(id), 'scene');
+        await prepareStep(id, 'scene');
         return previewFrames(id, times);
       }),
   );
@@ -36,12 +36,8 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
     },
     ({ id }, extra) =>
       toolResult(async () => {
-        const state = await loadProject(id);
-        assertCanRun(state, 'render');
-        const hash = await hashFile(scenePath(id));
-        if (state.steps.scene.approvedHash && state.steps.scene.approvedHash !== hash) {
-          throw new Error('scene.json changed since it was approved; run validate_scene and ask the user to approve the scene again');
-        }
+        await prepareStep(id, 'render');
+        const hash = await hashFiles(id, ['scene.json']);
         const token = extra._meta?.progressToken;
         let lastSent = -1;
         const result = await renderVideo(id, (done, total) => {

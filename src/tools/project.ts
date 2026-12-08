@@ -4,52 +4,36 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { projectDir } from '../config.ts';
 import { STEPS, approveStep, assertApprovable, createProject, loadProject, type Step } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
+import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
-
-/** How long the user has to answer an approval prompt. */
-const APPROVAL_TIMEOUT_MS = 30 * 60_000;
+import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
 
 export const NO_APPROVAL_CHANNEL =
   'Cannot ask the user for approval: this MCP client does not support elicitation. ' +
   'Configure the client to require the user\'s approval for every approve_step call and start the server with ' +
   '--approval=client (see docs/codex-setup.md). Until then, steps cannot be approved.';
 
-function supportsFormElicitation(server: McpServer): boolean {
-  const el = server.server.getClientCapabilities()?.elicitation as { form?: object; url?: object } | undefined;
-  if (!el) return false;
-  // An empty elicitation capability predates modes and means form support.
-  return el.form !== undefined || el.url === undefined;
-}
-
 async function approveTool(server: McpServer, opts: ServerOptions, id: string, step: Step): Promise<CallToolResult> {
   return toolResult(async () => {
     const state = await loadProject(id);
     assertApprovable(state, step);
+    await assertDraftCurrent(state, step);
+    await assertUpstreamUnchanged(state, step);
     const shown = state.steps[step].inputHash;
     if (opts.approval === 'client') {
       // The client is configured to make the user approve this very tool call.
       return approveStep(id, step, shown);
     }
     if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
-    const answer = await server.server.elicitInput(
-      {
-        mode: 'form',
-        message: `Approve ${step} for ${id}?`,
-        requestedSchema: {
-          type: 'object',
-          properties: {
-            approve: {
-              type: 'boolean',
-              title: `Approve ${step}`,
-              description: `Approving lets the next step start.${shown ? ` (version ${shown.slice(0, 8)})` : ''}`,
-            },
-          },
-          required: ['approve'],
-        },
-      },
-      { timeout: APPROVAL_TIMEOUT_MS },
-    );
-    if (answer.action === 'accept' && answer.content?.approve === true) return approveStep(id, step, shown);
+    const yes = await askUserYesNo(server, `Approve ${step} for ${id}?`, {
+      title: `Approve ${step}`,
+      description: `Approving lets the next step start.${shown ? ` (version ${shown.slice(0, 8)})` : ''}`,
+    });
+    if (yes) {
+      // The files may have changed while the user was looking at the prompt.
+      await assertDraftCurrent(await loadProject(id), step);
+      return approveStep(id, step, shown);
+    }
     return {
       approved: false,
       message:

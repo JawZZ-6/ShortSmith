@@ -11,8 +11,8 @@ import { libraryDir, projectDir, workspaceRoot } from '../src/config.ts';
 import { approveStep, createProject, markDraft } from '../src/project/state.ts';
 import { previewFrames } from '../src/render/preview.ts';
 import { renderVideo } from '../src/render/video.ts';
-import { scenePath, validateScene } from '../src/scene/validate.ts';
-import { hashFile } from '../src/tools/util.ts';
+import { validateScene } from '../src/scene/validate.ts';
+import { draftFromFiles } from '../src/project/inputs.ts';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const example = path.join(repo, 'examples', 'duck-pond');
@@ -41,7 +41,7 @@ if (!v.ok) {
   console.error('validation failed:', v.errors);
   process.exit(1);
 }
-await markDraft(id, 'scene', await hashFile(scenePath(id)));
+await draftFromFiles(id, 'scene');
 await approveStep(id, 'scene');
 
 let t0 = performance.now();

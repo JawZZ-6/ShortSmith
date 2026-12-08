@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { registerProjectTools } from './tools/project.ts';
 import { registerRenderTools } from './tools/render.ts';
 import { registerSceneTools } from './tools/scene.ts';
+import { registerScriptTools } from './tools/script.ts';
 
 export interface ServerOptions {
   /**
@@ -25,6 +26,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     },
   );
   registerProjectTools(server, opts);
+  registerScriptTools(server, opts);
   registerSceneTools(server, opts);
   registerRenderTools(server, opts);
   return server;
