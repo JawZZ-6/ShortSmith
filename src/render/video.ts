@@ -1,0 +1,64 @@
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDir } from '../config.ts';
+import { resolveProjectFile } from '../scene/validate.ts';
+import { openRenderer } from './browser.ts';
+import { startEncoder } from './encode.ts';
+
+export interface RenderResult {
+  file: string;
+  durationSec: number;
+  webglRenderer: string;
+  warning?: string;
+}
+
+/**
+ * Renders the project's scene to out/final.mp4. Frames go to ffmpeg as they are drawn; the file is written as
+ * out/final.partial.mp4 and renamed only on success, so a failed or interrupted render never leaves a final.mp4.
+ */
+export async function renderVideo(
+  projectId: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<RenderResult> {
+  const outDir = path.join(projectDir(projectId), 'out');
+  const finalFile = path.join(outDir, 'final.mp4');
+  const partial = path.join(outDir, 'final.partial.mp4');
+  await mkdir(outDir, { recursive: true });
+  await rm(partial, { force: true });
+
+  const renderer = await openRenderer(projectId);
+  const { scene } = renderer;
+  const { fps, duration } = scene.format;
+  const total = Math.round(duration * fps);
+  const durationSec = total / fps;
+  const audio = scene.audio;
+  const encoder = startEncoder({
+    output: partial,
+    fps,
+    durationSec,
+    narrationFile: audio?.narration ? resolveProjectFile(projectId, audio.narration) : undefined,
+    music: audio?.music ? { file: resolveProjectFile(projectId, audio.music.file), gain: audio.music.gain } : undefined,
+  });
+
+  try {
+    for (let i = 0; i < total; i++) {
+      await encoder.write(await renderer.frame(i));
+      onProgress?.(i + 1, total);
+    }
+    await encoder.finish();
+    await stat(partial);
+    await rename(partial, finalFile);
+  } catch (err) {
+    await encoder.abort();
+    await rm(partial, { force: true, maxRetries: 5, retryDelay: 100 });
+    throw err;
+  } finally {
+    await renderer.close();
+  }
+  return {
+    file: finalFile,
+    durationSec,
+    webglRenderer: renderer.webglRenderer,
+    ...(renderer.warning ? { warning: renderer.warning } : {}),
+  };
+}
