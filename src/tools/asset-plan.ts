@@ -1,0 +1,158 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { withBakery, type Card } from '../assets/bakery.ts';
+import {
+  PlanItemSchema,
+  addUsed,
+  assertPlanApproved,
+  planHash,
+  readProjectAssets,
+  savePlan,
+  summarizePlan,
+  type PlanItem,
+} from '../assets/project-assets.ts';
+import { quoteTextTo3d } from '../assets/text-to-3d.ts';
+import { libraryDir } from '../config.ts';
+import { readAsset } from '../library/read.ts';
+import { draftFromFiles, prepareStep } from '../project/inputs.ts';
+import { loadProject, saveStateFields } from '../project/state.ts';
+import type { ServerOptions } from '../server.ts';
+import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
+import { NO_APPROVAL_CHANNEL } from './project.ts';
+import { writeProjectFile } from './script.ts';
+import { toolResult } from './util.ts';
+
+const money = (n: number) => (n > 0 ? '$' + n.toFixed(2) : 'free');
+
+/** Tools for the assets checkpoint (spec §5 step 4): the plan (4a) and the contact sheet (4b). */
+export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): void {
+  server.registerTool(
+    'save_asset_plan',
+    {
+      title: 'Save the asset plan (checkpoint 4a)',
+      description:
+        "Saves the plan for this video's assets: for each element of the storyboard, reuse a library asset, download from Poly Haven " +
+        '(free, CC0), generate with text-to-3D (paid) or bake procedurally. The server prices each generate item. Show the plan and its ' +
+        'total to the user, then call approve_asset_plan. Nothing is fetched or generated here. Returns { plan, status, summary }.',
+      inputSchema: { id: z.string(), items: z.array(PlanItemSchema.omit({ estUsd: true })).min(1) },
+    },
+    ({ id, items }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const priced: PlanItem[] = [];
+        for (const [i, it] of items.entries()) {
+          const where = `items[${i}] ("${it.name}")`;
+          if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
+          if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
+          if (it.action === 'reuse') {
+            if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);
+            await readAsset(it.assetId);
+          }
+          const estUsd = it.action === 'generate' ? quoteTextTo3d(it.quality ?? 'standard').usd : 0;
+          priced.push({ ...it, estUsd });
+        }
+        const data = await savePlan(id, priced);
+        const state = await loadProject(id);
+        return { plan: data.plan, status: state.assetPlan?.status, summary: summarizePlan(data.plan!) };
+      }),
+  );
+
+  server.registerTool(
+    'approve_asset_plan',
+    {
+      title: 'Approve the asset plan (user only)',
+      description:
+        'Asks the USER to approve the saved asset plan and its estimated cost; the user answers, not the model. Call it only after ' +
+        'showing the user the plan. Paid generation is refused until the plan is approved. Returns { approved }.',
+      inputSchema: { id: z.string() },
+    },
+    ({ id }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const data = await readProjectAssets(id);
+        if (!data.plan) throw new Error('There is no asset plan yet. Save one with save_asset_plan.');
+        const shown = planHash(data.plan);
+        let yes: boolean;
+        if (opts.approval === 'client') {
+          // The client is configured to make the user approve this very tool call.
+          yes = true;
+        } else {
+          if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
+          yes = await askUserYesNo(server, `Approve the asset plan for ${id}? ${summarizePlan(data.plan)}`, {
+            title: 'Approve asset plan',
+            description: 'Approving allows the listed downloads and paid generations (each paid one still shows its cost).',
+          });
+        }
+        if (!yes) return { approved: false, message: 'Not approved by user. Ask the user what to change in the plan.' };
+        const now = await readProjectAssets(id);
+        if (!now.plan || planHash(now.plan) !== shown) {
+          throw new Error('Not approved: the plan changed while the user was being asked. Show the new plan and ask again.');
+        }
+        await saveStateFields(id, { assetPlan: { status: 'approved', hash: shown, approvedHash: shown } });
+        return { approved: true };
+      }),
+  );
+
+  server.registerTool(
+    'use_asset',
+    {
+      title: 'Use a library asset in this video',
+      description: "Adds an existing library asset (found with asset_search) to this video's asset list, marked \"reused\". Returns { assetId, ref }.",
+      inputSchema: { id: z.string(), assetId: z.string() },
+    },
+    ({ id, assetId }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        await readAsset(assetId);
+        const data = await readProjectAssets(id);
+        if (!data.used.some((u) => u.assetId === assetId)) await addUsed(id, { assetId, origin: 'reused', usd: 0 });
+        return { assetId, ref: 'lib:' + assetId };
+      }),
+  );
+
+  server.registerTool(
+    'asset_contact_sheet',
+    {
+      title: "Contact sheet of the video's assets (checkpoint 4b)",
+      description:
+        'Renders assets/contact-sheet.png: one thumbnail per asset this video uses, marked reused / downloaded / generated / ' +
+        'procedural, with its cost and licence. Show it to the user, then call approve_step(assets). Needs the asset plan approved. ' +
+        'Marks the assets step as a draft. Returns { file, assets[{ assetId, ref, name, kind, origin, usd }], totalUsd }.',
+      inputSchema: { id: z.string() },
+    },
+    ({ id }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const data = await assertPlanApproved(id);
+        if (data.used.length === 0) {
+          throw new Error('This video uses no assets yet. Add them with use_asset, asset_fetch_polyhaven, asset_generate_3d or asset_create_procedural.');
+        }
+        const rows: { assetId: string; ref: string; name: string; kind: string; origin: string; usd: number }[] = [];
+        const sheet = await withBakery(async (b) => {
+          const cards: Card[] = [];
+          for (const u of data.used) {
+            const { meta, modelPath } = await readAsset(u.assetId);
+            const thumbPath = path.join(libraryDir(), u.assetId, 'thumb.png');
+            let png: Buffer;
+            try {
+              png = await readFile(thumbPath);
+            } catch {
+              const bytes = await readFile(modelPath);
+              png = await b.thumbnail(meta.kind === 'hdri' ? { hdr: bytes } : { glb: bytes });
+              await writeFile(thumbPath, png);
+            }
+            const size = meta.stats ? ' · ' + meta.stats.height_m.toFixed(2) + ' m' : '';
+            const licence = meta.license.startsWith('CC0') ? 'CC0' : meta.license.split(':')[0];
+            cards.push({ png, title: meta.name, badge: u.origin, note: money(u.usd) + ' · ' + licence + size });
+            rows.push({ assetId: u.assetId, ref: 'lib:' + u.assetId, name: meta.name, kind: meta.kind, origin: u.origin, usd: u.usd });
+          }
+          return b.contactSheet(cards, 'Assets for ' + id);
+        });
+        const file = await writeProjectFile(id, 'assets/contact-sheet.png', sheet);
+        await draftFromFiles(id, 'assets');
+        return { file, assets: rows, totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100 };
+      }),
+  );
+}
