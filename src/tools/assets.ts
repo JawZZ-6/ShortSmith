@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withBakery } from '../assets/bakery.ts';
 import { importProcedural } from '../assets/importer.ts';
+import { createPolyHaven } from '../assets/polyhaven.ts';
 import { addUsed } from '../assets/project-assets.ts';
 import { libraryDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
@@ -60,6 +61,44 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+      }),
+  );
+
+  server.registerTool(
+    'asset_fetch_polyhaven',
+    {
+      title: 'Find or download a Poly Haven asset (free, CC0)',
+      description:
+        'Poly Haven has free CC0 HDRIs (skies, lighting) and realistic scanned models. With `query`: returns { candidates } to choose ' +
+        'from (nothing downloaded). With `polyhavenId`: downloads it (models are normalized: metres, pivot at base, textures ≤ 2K), ' +
+        'stores it in the library, adds it to this video, and returns { assetId, ref, kind, reused, thumb, stats? }. An asset fetched ' +
+        'before is reused without downloading. Content from Poly Haven (polyhaven.com). Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        polyhavenId: z.string().optional().describe('Poly Haven asset id, e.g. "rubber_duck_toy"'),
+        query: z.string().optional().describe('Search words, e.g. "sunset meadow"'),
+        type: z.enum(['models', 'hdris']).optional().describe('What to search for (default models)'),
+        resolution: z.enum(['1k', '2k']).optional().describe('Texture/HDRI resolution (default 2k)'),
+      },
+    },
+    ({ id, polyhavenId, query, type, resolution }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const ph = createPolyHaven();
+        if (!polyhavenId) {
+          if (!query) throw new Error('Give a polyhavenId or query');
+          return { candidates: await ph.search(query, type ?? 'models') };
+        }
+        const { meta, reused } = await ph.fetchAsset(polyhavenId, resolution ?? '2k');
+        await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
+        return {
+          assetId: meta.id,
+          ref: `lib:${meta.id}`,
+          kind: meta.kind,
+          reused,
+          thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
+          ...(meta.stats ? { stats: meta.stats } : {}),
+        };
       }),
   );
 
