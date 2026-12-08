@@ -1,0 +1,127 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDir, videosDir } from '../config.ts';
+
+export type Step = 'script' | 'narration' | 'storyboard' | 'assets' | 'scene' | 'render';
+export const STEPS: Step[] = ['script', 'narration', 'storyboard', 'assets', 'scene', 'render'];
+
+export type StepStatus = 'pending' | 'draft' | 'approved' | 'stale';
+
+export interface StepState {
+  status: StepStatus;
+  inputHash?: string;
+  /** Hash that was current the last time this step was approved. */
+  approvedHash?: string;
+  updatedAt?: string;
+}
+
+export interface ProjectState {
+  id: string;
+  language: 'en';
+  createdAt: string;
+  steps: Record<Step, StepState>;
+}
+
+export class StepOrderError extends Error {
+  readonly step: Step;
+  readonly requires: Step;
+  constructor(step: Step, requires: Step, status: StepStatus) {
+    super(`Step "${step}" needs "${requires}" to be approved first (it is ${status})`);
+    this.name = 'StepOrderError';
+    this.step = step;
+    this.requires = requires;
+  }
+}
+
+export function isStep(value: string): value is Step {
+  return (STEPS as string[]).includes(value);
+}
+
+function slugify(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return slug || 'video';
+}
+
+function statePath(id: string): string {
+  return path.join(projectDir(id), 'state.json');
+}
+
+/** Write via temp file + rename so state.json is never half-written. */
+async function saveState(state: ProjectState): Promise<void> {
+  const file = statePath(state.id);
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  await rename(tmp, file);
+}
+
+export async function createProject(name: string): Promise<ProjectState> {
+  const base = slugify(name);
+  await mkdir(videosDir(), { recursive: true });
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? base : `${base}-${n}`;
+    try {
+      // Non-recursive mkdir fails with EEXIST, which makes the id claim atomic.
+      await mkdir(projectDir(id));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw err;
+    }
+    const steps = Object.fromEntries(STEPS.map((s) => [s, { status: 'pending' }])) as Record<Step, StepState>;
+    const state: ProjectState = { id, language: 'en', createdAt: new Date().toISOString(), steps };
+    await saveState(state);
+    return state;
+  }
+}
+
+export async function loadProject(id: string): Promise<ProjectState> {
+  let raw: string;
+  try {
+    raw = await readFile(statePath(id), 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`Project "${id}" not found`);
+    throw err;
+  }
+  return JSON.parse(raw) as ProjectState;
+}
+
+export function assertCanRun(state: ProjectState, step: Step): void {
+  const i = STEPS.indexOf(step);
+  if (i <= 0) return;
+  const prev = STEPS[i - 1];
+  const status = state.steps[prev].status;
+  if (status !== 'approved') throw new StepOrderError(step, prev, status);
+}
+
+export async function markDraft(id: string, step: Step, inputHash: string): Promise<ProjectState> {
+  const state = await loadProject(id);
+  state.steps[step] = { ...state.steps[step], status: 'draft', inputHash, updatedAt: new Date().toISOString() };
+  await saveState(state);
+  return state;
+}
+
+export async function approveStep(id: string, step: Step): Promise<ProjectState> {
+  const state = await loadProject(id);
+  const cur = state.steps[step];
+  if (cur.status !== 'draft' && cur.status !== 'stale') {
+    throw new Error(`Cannot approve "${step}": it is ${cur.status} (only draft or stale steps can be approved)`);
+  }
+  const changed = cur.approvedHash !== cur.inputHash;
+  const now = new Date().toISOString();
+  state.steps[step] = { ...cur, status: 'approved', approvedHash: cur.inputHash, updatedAt: now };
+  if (changed) {
+    for (const later of STEPS.slice(STEPS.indexOf(step) + 1)) {
+      if (state.steps[later].status !== 'pending') {
+        state.steps[later] = { ...state.steps[later], status: 'stale', updatedAt: now };
+      }
+    }
+  }
+  await saveState(state);
+  return state;
+}
