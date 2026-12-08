@@ -3,7 +3,7 @@ import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
 import { mediaDuration } from '../media/probe.ts';
-import { SceneSchema, assetIdOf, parseWordsFile, type Scene, type Target } from './schema.ts';
+import { SceneSchema, assetIdOf, parseWordsFile, type Anchor, type Scene, type Target } from './schema.ts';
 import { bodySizes, ensurePhysics } from '../physics/store.ts';
 import { applyStyle } from '../style/apply.ts';
 import { projectStyle } from '../style/store.ts';
@@ -236,6 +236,16 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
       if (i > 0 && k.at < focus[i - 1].at) add(`post.dof.focus[${i}].at`, 'focus keys must be in time order');
     });
   }
+
+  // On-screen graphics.
+  scene.overlays?.forEach((ov, i) => {
+    const p = `overlays[${i}]`;
+    if (ov.end <= ov.start) add(p, `overlay ends before it starts (${ov.start}s → ${ov.end}s)`);
+    else if (ov.end > duration + TOLERANCE) add(p, `overlay ends at ${ov.end}s, after the video ends (${duration}s)`);
+    const anchors: [string, Anchor][] = ov.type === 'arrow' ? [[`${p}.from`, ov.from], [`${p}.to`, ov.to]] : [[`${p}.anchor`, ov.anchor]];
+    for (const [ap, a] of anchors) if ('object' in a && !ids.has(a.object)) add(`${ap}.object`, `unknown object "${a.object}" (known: ${[...ids].join(', ') || 'none'})`);
+    if (ov.type === 'label' && !('object' in ov.anchor)) add(`${p}.anchor`, 'a label points at an object: use { "object": "<id>" }');
+  });
 
   // Project files.
   const checkFile = async (p: string, rel: string): Promise<string | null> => {

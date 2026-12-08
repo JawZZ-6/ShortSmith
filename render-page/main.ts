@@ -332,7 +332,7 @@ async function renderFrame(i: number): Promise<void> {
     // Overlays anchor to objects where they are at the frame time.
     state = applyState(t);
   }
-  drawOverlays(out, scene, state, rt.camera, t);
+  drawOverlays(out, scene, state, rt.camera, t, rt.ctx.focusOffsets as Record<string, [number, number, number]>);
   drawCaptions(out, rt.captions, t, scene.captions);
 }
 

@@ -143,6 +143,65 @@ export type SceneObject = z.infer<typeof ObjectSchema>;
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
 const projectFile = z.string().min(1);
 
+/** Where an overlay sits: on an object (projected through the camera; offset in metres) or a screen point (0-1 fractions). */
+export const AnchorSchema = z.union([
+  z.strictObject({ object: z.string().min(1), offset: Vec3.optional() }),
+  z.strictObject({ screen: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]) }),
+]);
+export type Anchor = z.infer<typeof AnchorSchema>;
+
+const overlayBase = {
+  start: nonNegTime,
+  end: nonNegTime,
+  exit: z.enum(['fade', 'pop', 'none']).default('fade'),
+  /** Colours default to the style's graphics colours. */
+  color: color.optional(),
+  accent: color.optional(),
+  background: color.optional(),
+  /** Size multiplier (1 = default). */
+  size: z.number().positive().max(3).default(1),
+};
+const enterKinds = z.enum(['pop', 'fade', 'slide', 'draw', 'type', 'none']);
+
+/** On-screen graphics drawn over the 3D frame (craft addendum §9). */
+export const OverlaySchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('text'), text: z.string().min(1).max(80), anchor: AnchorSchema, ...overlayBase, enter: enterKinds.default('pop') }),
+  /** A callout box above an object with a leader line down to it. */
+  z.strictObject({
+    type: z.literal('label'),
+    text: z.string().min(1).max(60),
+    anchor: AnchorSchema,
+    /** Box offset from the anchor point, in fractions of the frame (default: above it). */
+    shift: z.tuple([z.number(), z.number()]).default([0, -0.12]),
+    ...overlayBase,
+    enter: enterKinds.default('pop'),
+  }),
+  z.strictObject({ type: z.literal('arrow'), from: AnchorSchema, to: AnchorSchema, ...overlayBase, enter: enterKinds.default('draw') }),
+  /** A number that counts from → to between start and countEnd (default: 60% of the way to end). */
+  z.strictObject({
+    type: z.literal('counter'),
+    from: z.number().finite(),
+    to: z.number().finite(),
+    decimals: z.number().int().min(0).max(4).default(0),
+    prefix: z.string().max(8).default(''),
+    suffix: z.string().max(12).default(''),
+    countEnd: nonNegTime.optional(),
+    ease: Ease.default('out'),
+    anchor: AnchorSchema,
+    ...overlayBase,
+    enter: enterKinds.default('pop'),
+  }),
+  /** A highlight ring drawn around a point; radius is a fraction of the frame width. */
+  z.strictObject({
+    type: z.literal('circle'),
+    anchor: AnchorSchema,
+    radius: z.number().positive().max(0.5).default(0.12),
+    ...overlayBase,
+    enter: enterKinds.default('draw'),
+  }),
+]);
+export type Overlay = z.infer<typeof OverlaySchema>;
+
 export const SceneSchema = z.strictObject({
   version: z.literal(1),
   format: z.strictObject({
@@ -193,6 +252,7 @@ export const SceneSchema = z.strictObject({
         .optional(),
     })
     .optional(),
+  overlays: z.array(OverlaySchema).optional(),
   /** Rigid-body simulation, baked to physics.json (craft addendum §1). */
   physics: PhysicsSchema.optional(),
   captions: z

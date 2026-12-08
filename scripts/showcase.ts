@@ -217,6 +217,38 @@ async function clip08(): Promise<string> {
   return out;
 }
 
+async function clip09(): Promise<string> {
+  const sky = await hdri();
+  const out = await renderScene(
+    '09 graphics',
+    {
+      version: 1,
+      format: full(9),
+      environment: { hdri: sky, exposure: 0.95, rotation: 120 },
+      objects: [
+        { id: 'pond', asset: 'lib:small-pond-04', transform: { position: [0, 0, 0] } },
+        { id: 'duck', asset: 'lib:rubber-duck-toy-01', transform: { position: [0, -0.034, 0], rotation: [0, 35, 0] }, motion: [{ type: 'bob', amplitude: 0.014, period: 2.4 }] },
+      ],
+      camera: [
+        { shot: 's1', from: 0, to: 4.5, type: 'dolly', fromPos: [0.2, 0.35, 1.6], toPos: [0.1, 0.25, 1.1], lookAt: 'duck', fov: 35 },
+        { shot: 's2', from: 4.5, to: 9, type: 'orbit', target: 'duck', distance: 1.3, height: 0.35, angle: 30, speed: 0.22, fov: 35 },
+      ],
+      overlays: [
+        { type: 'counter', from: 0, to: 1992, anchor: { screen: [0.5, 0.17] }, start: 0.3, end: 4.3, countEnd: 2.2 },
+        { type: 'label', text: 'Rubber duck', anchor: { object: 'duck' }, shift: [0.12, -0.16], start: 1.0, end: 4.3 },
+        { type: 'circle', anchor: { object: 'duck' }, radius: 0.24, start: 4.8, end: 8.6 },
+        { type: 'arrow', from: { screen: [0.15, 0.82] }, to: { object: 'duck', offset: [0, 0.05, 0] }, start: 5.2, end: 8.6 },
+        { type: 'text', text: '28,800 toys lost at sea', anchor: { screen: [0.5, 0.86] }, enter: 'type', start: 5.6, end: 8.8 },
+      ],
+    },
+    {},
+    'storybook',
+  );
+  const final = path.join(SHOWCASE, '09-onscreen-graphics.mp4');
+  await labelled(out, 'On-screen graphics', final);
+  return final;
+}
+
 async function clip03(): Promise<string> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
@@ -274,7 +306,7 @@ async function clip03(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08 };
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });
