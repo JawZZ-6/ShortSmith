@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
+import { projectDir } from '../../src/config.ts';
+import { basicScene, setupWorkspace } from '../helpers/workspace.ts';
+import { connect } from '../helpers/mcp.ts';
+
+let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+let mcp: Awaited<ReturnType<typeof connect>>;
+beforeEach(async () => {
+  ws = await setupWorkspace('mcp');
+  mcp = await connect();
+});
+afterEach(async () => {
+  await mcp.close();
+  await ws.cleanup();
+});
+
+async function projectWithScene(name: string, through: string[] = ['script', 'narration', 'storyboard', 'assets']) {
+  const { id, dir } = (await mcp.call('project_create', { name })).json();
+  for (const step of through) {
+    await markDraft(id, step as never, `h-${step}`);
+    await approveStep(id, step as never);
+  }
+  await writeFile(path.join(dir, 'scene.json'), JSON.stringify(basicScene(), null, 2));
+  return id as string;
+}
+
+describe('MCP server', () => {
+  it('lists exactly the six render-core tools', async () => {
+    const { tools } = await mcp.client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual(
+      ['approve_step', 'preview_frames', 'project_create', 'project_status', 'render_video', 'validate_scene'].sort(),
+    );
+    for (const t of tools) expect(t.description).toBeTruthy();
+  });
+
+  it('project_create returns the id and folder; project_status returns the state', async () => {
+    const created = (await mcp.call('project_create', { name: 'Duck Pond!' })).json();
+    expect(created).toEqual({ id: 'duck-pond', dir: projectDir('duck-pond') });
+    const status = (await mcp.call('project_status', { id: 'duck-pond' })).json();
+    expect(status.steps.script.status).toBe('pending');
+    expect(status.language).toBe('en');
+  });
+
+  it('render_video on a new project is refused: scene is not approved', async () => {
+    await mcp.call('project_create', { name: 'fresh' });
+    const res = await mcp.call('render_video', { id: 'fresh' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('scene');
+    expect(res.text).toContain('approved');
+  });
+
+  it('validate_scene on the fixture → ok, and marks scene as draft', async () => {
+    const id = await projectWithScene('valid');
+    const res = await mcp.call('validate_scene', { id });
+    expect(res.isError).toBe(false);
+    expect(res.json()).toEqual({ ok: true, errors: [] });
+    const state = await loadProject(id);
+    expect(state.steps.scene.status).toBe('draft');
+    expect(state.steps.scene.inputHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('validate_scene reports errors without marking the step', async () => {
+    const id = await projectWithScene('invalid');
+    const scene = basicScene();
+    scene.objects[0].asset = 'lib:nope';
+    await writeFile(path.join(projectDir(id), 'scene.json'), JSON.stringify(scene));
+    const res = (await mcp.call('validate_scene', { id })).json();
+    expect(res.ok).toBe(false);
+    expect((await loadProject(id)).steps.scene.status).toBe('pending');
+  });
+
+  it('validate_scene and preview_frames need assets approved', async () => {
+    const id = await projectWithScene('early', ['script']);
+    for (const tool of ['validate_scene', 'preview_frames']) {
+      const res = await mcp.call(tool, { id, times: [0] });
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain('assets');
+    }
+  });
+
+  it('render_video refuses when scene.json changed after approval', async () => {
+    const id = await projectWithScene('changed');
+    await mcp.call('validate_scene', { id });
+    await approveStep(id, 'scene');
+    const scene = basicScene();
+    scene.camera[0].fov = 50;
+    await writeFile(path.join(projectDir(id), 'scene.json'), JSON.stringify(scene));
+    const res = await mcp.call('render_video', { id });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/changed since it was approved/);
+  });
+
+  it('unknown project ids and unsafe ids come back as tool errors', async () => {
+    expect((await mcp.call('project_status', { id: 'missing' })).isError).toBe(true);
+    const bad = await mcp.call('project_status', { id: '../../etc' });
+    expect(bad.isError).toBe(true);
+  });
+});
+
+describe('MCP server: rendering tools (@gpu)', () => {
+  it('preview_frames writes PNGs; render_video writes the MP4, marks render draft and sends progress', async () => {
+    const { id, dir } = (await mcp.call('project_create', { name: 'full' })).json();
+    for (const step of ['script', 'narration', 'storyboard', 'assets'] as const) {
+      await markDraft(id, step, `h-${step}`);
+      await approveStep(id, step);
+    }
+    await writeFile(path.join(dir, 'scene.json'), JSON.stringify(basicScene()));
+    const prev = (await mcp.call('preview_frames', { id, times: [0, 1] })).json();
+    expect(prev.files).toHaveLength(2);
+    expect(prev.webglRenderer).toMatch(/\S/);
+
+    await mcp.call('validate_scene', { id });
+    await approveStep(id, 'scene');
+    const progress: number[] = [];
+    const res = await mcp.client.callTool(
+      { name: 'render_video', arguments: { id } },
+      undefined,
+      { onprogress: (p) => progress.push(p.progress), timeout: 300_000 },
+    );
+    expect(res.isError).toBeFalsy();
+    const out = JSON.parse((res.content as { text: string }[])[0].text);
+    expect(out.file).toBe(path.join(dir, 'out', 'final.mp4'));
+    expect(progress.length).toBeGreaterThan(0);
+    expect(progress.at(-1)).toBe(60);
+    expect((await loadProject(id)).steps.render.status).toBe('draft');
+  }, 300_000);
+});
