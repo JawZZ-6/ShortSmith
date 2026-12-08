@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { loadProject, markDraft } from '../../src/project/state.ts';
+import { createProject } from '../../src/project/state.ts';
+import type { ServerOptions } from '../../src/server.ts';
+import { setupWorkspace } from '../helpers/workspace.ts';
+import { connect } from '../helpers/mcp.ts';
+
+let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+let mcp: Awaited<ReturnType<typeof connect>> | undefined;
+beforeEach(async () => {
+  ws = await setupWorkspace('approve');
+});
+afterEach(async () => {
+  await mcp?.close();
+  mcp = undefined;
+  await ws.cleanup();
+});
+
+async function draftScript(): Promise<string> {
+  const { id } = await createProject('approve me');
+  await markDraft(id, 'script', 'h1');
+  return id;
+}
+
+/** Connects a client that answers every elicitation with `reply`, recording the prompts it saw. */
+async function withElicitation(reply: ElicitResult, opts: ServerOptions = {}, capability: Record<string, unknown> = { form: {} }) {
+  const prompts: string[] = [];
+  mcp = await connect(opts, { elicitation: capability });
+  mcp.client.setRequestHandler(ElicitRequestSchema, async (req) => {
+    prompts.push(req.params.message);
+    return reply;
+  });
+  return prompts;
+}
+
+describe('approve_step', () => {
+  it('asks the user via elicitation; accept + approve:true approves', async () => {
+    const id = await draftScript();
+    const prompts = await withElicitation({ action: 'accept', content: { approve: true } });
+    const res = await mcp!.call('approve_step', { id, step: 'script' });
+    expect(res.isError).toBe(false);
+    expect(prompts).toEqual([`Approve script for ${id}?`]);
+    expect((await loadProject(id)).steps.script.status).toBe('approved');
+  });
+
+  it('treats a legacy empty elicitation capability as form support', async () => {
+    const id = await draftScript();
+    await withElicitation({ action: 'accept', content: { approve: true } }, {}, {});
+    await mcp!.call('approve_step', { id, step: 'script' });
+    expect((await loadProject(id)).steps.script.status).toBe('approved');
+  });
+
+  it('accept + approve:false leaves the step draft', async () => {
+    const id = await draftScript();
+    await withElicitation({ action: 'accept', content: { approve: false } });
+    const res = await mcp!.call('approve_step', { id, step: 'script' });
+    expect(res.text).toContain('Not approved by user');
+    expect((await loadProject(id)).steps.script.status).toBe('draft');
+  });
+
+  it('decline leaves the step draft', async () => {
+    const id = await draftScript();
+    await withElicitation({ action: 'decline' });
+    const res = await mcp!.call('approve_step', { id, step: 'script' });
+    expect(res.text).toContain('Not approved by user');
+    expect((await loadProject(id)).steps.script.status).toBe('draft');
+  });
+
+  it('cancel leaves the step draft', async () => {
+    const id = await draftScript();
+    await withElicitation({ action: 'cancel' });
+    await mcp!.call('approve_step', { id, step: 'script' });
+    expect((await loadProject(id)).steps.script.status).toBe('draft');
+  });
+
+  it('without elicitation and without the flag: error that names --approval=client', async () => {
+    const id = await draftScript();
+    mcp = await connect();
+    const res = await mcp.call('approve_step', { id, step: 'script' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('--approval=client');
+    expect((await loadProject(id)).steps.script.status).toBe('draft');
+  });
+
+  it('with --approval=client the call itself is the approval', async () => {
+    const id = await draftScript();
+    mcp = await connect({ approval: 'client' });
+    const res = await mcp.call('approve_step', { id, step: 'script' });
+    expect(res.isError).toBe(false);
+    expect((await loadProject(id)).steps.script.status).toBe('approved');
+  });
+
+  it('with --approval=client it does not also elicit (the client already asked the user)', async () => {
+    const id = await draftScript();
+    const prompts = await withElicitation({ action: 'decline' }, { approval: 'client' });
+    await mcp!.call('approve_step', { id, step: 'script' });
+    expect(prompts).toEqual([]);
+    expect((await loadProject(id)).steps.script.status).toBe('approved');
+  });
+
+  it('refuses a pending step before asking the user anything', async () => {
+    const { id } = await createProject('nothing yet');
+    const prompts = await withElicitation({ action: 'accept', content: { approve: true } });
+    const res = await mcp!.call('approve_step', { id, step: 'script' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('pending');
+    expect(prompts).toEqual([]);
+  });
+});
