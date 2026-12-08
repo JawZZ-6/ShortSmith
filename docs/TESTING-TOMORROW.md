@@ -1,11 +1,18 @@
 # Testing shortsmith in Codex: checklist
 
-Everything is on local branches, stacked in this order: `feat/render-core` → `feat/narration` → `feat/assets` → `feat/skills-plugin`. Nothing has been pushed. Check out `feat/skills-plugin`; it contains all of the work.
+Everything is on local branches, stacked in this order: `feat/render-core` → `feat/narration` → `feat/assets` → `feat/skills-plugin` → `feat/craft`. Nothing has been pushed.
+
+**Which branch to test: `feat/craft`.** It is committed and its full suite is green (288 passed, 6 skipped). If anything on it misbehaves, fall back to `feat/skills-plugin` (240 passed, 6 skipped), which has everything except the craft features below.
+
+Craft features on `feat/craft`:
+
+- Done and tested: animation principles (back/elastic/spring eases, anticipation, overshoot, orient, follow-through, wobble, squash); rigid-body physics baked with Rapier; style presets (`style_list`, `style_get`, `style_save`, `project_set_style`) with grain, vignette, colour grade and caption styles; motion blur, handheld sway and focus pulls; on-screen graphics (text, labels, arrows, counters, highlight circles).
+- Not done yet: procedural rigged characters, `asset_import` (glb/gltf/fbx) and retargeting, sound design (SFX library, cues, impact SFX, ambience, ducking), draft renders, the skills update for the craft tools (the skills don't mention them yet, so Codex won't use them unprompted), and the craft e2e.
 
 ## 0. Sanity check without Codex (free, about 2 minutes)
 
 ```powershell
-git checkout feat/skills-plugin
+git checkout feat/craft
 npm install
 npx playwright install chromium
 npm run build:page
@@ -13,7 +20,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` should end with 240 passed and 6 skipped. The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
+`npm test` should end with 288 passed and 6 skipped on `feat/craft` (240 on `feat/skills-plugin`). The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
 
 `npm run e2e` drives the real server the way Codex does: script → narration (fake voice) → storyboard → assets → scene → preview → render. It downloads a free Poly Haven duck and HDRI and bakes a procedural pond. At the end it prints the MP4 path, under `~/shortsmith/videos/e2e-rubber-duck-N/out/final.mp4`. Yesterday's run is at `C:\Users\JZJ\AppData\Local\Temp\claude\s\010409420779\scratchpad\shortsmith-e2e.mp4`.
 
