@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertSafeId, libraryDir } from '../config.ts';
@@ -42,7 +43,7 @@ export async function installAsset(id: string, meta: AssetMeta, files: Record<st
   if (await exists(final)) throw new Error(`Asset "${id}" already exists in the library`);
   const valid = AssetMetaSchema.parse({ ...meta, id });
   await mkdir(libraryDir(), { recursive: true });
-  const tmp = path.join(libraryDir(), `.tmp-${id}-${process.pid}-${Date.now()}`);
+  const tmp = path.join(libraryDir(), `.tmp-${id}-${randomUUID()}`);
   await mkdir(tmp);
   try {
     for (const [name, bytes] of Object.entries(files)) {

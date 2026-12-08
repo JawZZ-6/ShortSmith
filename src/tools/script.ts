@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -19,7 +20,7 @@ export function countWords(text: string): number {
 export async function writeProjectFile(projectId: string, rel: string, content: string | Buffer): Promise<string> {
   const file = path.join(projectDir(projectId), rel);
   await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${file}.${randomUUID()}.tmp`;
   await writeFile(tmp, content);
   await rename(tmp, file);
   return file;

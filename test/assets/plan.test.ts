@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { projectDir } from '../../src/config.ts';
-import { readProjectAssets } from '../../src/assets/project-assets.ts';
+import { addUsed, readProjectAssets } from '../../src/assets/project-assets.ts';
 import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
 import { pngSize } from '../helpers/png.ts';
 import { setupWorkspace } from '../helpers/workspace.ts';
@@ -56,8 +56,18 @@ describe('asset plan', () => {
     expect((await loadProject(id)).assetPlan?.status).toBe('draft');
     const ok = await mcp.call('approve_asset_plan', { id });
     expect(ok.isError, ok.text).toBe(false);
-    expect(prompts[0]).toBe(`Approve the asset plan for ${id}? 1 reused, 1 downloaded (free), 1 generated (about $0.60), 1 procedural`);
+    expect(prompts[0]).toMatch(new RegExp(`^Approve the asset plan for ${id}\\? 1 reused, 1 downloaded \\(free\\), 1 generated \\(about \\$0\\.60\\), 1 procedural`));
+    expect(prompts[0]).toContain('sky: reuse sky-kloofendal-01');
+    expect(prompts[0]).toContain('duck: Poly Haven rubber_duck_toy (free)');
+    expect(prompts[0]).toContain('lighthouse: generate "a red and white lighthouse" (standard, about $0.60)');
+    expect(prompts[0]).toContain('crate: procedural (free)');
     expect((await loadProject(id)).assetPlan?.status).toBe('approved');
+  });
+
+  it('parallel additions to the used list are all kept', async () => {
+    const id = await project();
+    await Promise.all(['a-01', 'b-01', 'c-01', 'd-01'].map((assetId) => addUsed(id, { assetId, origin: 'downloaded', usd: 0 })));
+    expect((await readProjectAssets(id)).used.map((u) => u.assetId).sort()).toEqual(['a-01', 'b-01', 'c-01', 'd-01']);
   });
 
   it('a declined approval leaves the plan draft', async () => {

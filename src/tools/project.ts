@@ -9,6 +9,7 @@ import type { ServerOptions } from '../server.ts';
 import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
+import { describeForApproval } from '../project/describe.ts';
 
 /** Project files the model may read back with project_file. */
 const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'audio/words.json', 'costs.json', 'state.json'];
@@ -30,7 +31,8 @@ async function approveTool(server: McpServer, opts: ServerOptions, id: string, s
       return approveStep(id, step, shown);
     }
     if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
-    const yes = await askUserYesNo(server, `Approve ${step} for ${id}?`, {
+    const details = await describeForApproval(id, step);
+    const yes = await askUserYesNo(server, `Approve ${step} for ${id}?${details ? `\n\n${details}` : ''}`, {
       title: `Approve ${step}`,
       description: `Approving lets the next step start.${shown ? ` (version ${shown.slice(0, 8)})` : ''}`,
     });

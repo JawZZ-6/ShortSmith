@@ -10,6 +10,7 @@ import {
   planHash,
   readProjectAssets,
   savePlan,
+  describePlanItems,
   summarizePlan,
   type PlanItem,
 } from '../assets/project-assets.ts';
@@ -80,7 +81,8 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           yes = true;
         } else {
           if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
-          yes = await askUserYesNo(server, `Approve the asset plan for ${id}? ${summarizePlan(data.plan)}`, {
+          const message = `Approve the asset plan for ${id}? ${summarizePlan(data.plan)}\n\n${describePlanItems(data.plan)}`;
+          yes = await askUserYesNo(server, message, {
             title: 'Approve asset plan',
             description: 'Approving allows the listed downloads and paid generations (each paid one still shows its cost).',
           });

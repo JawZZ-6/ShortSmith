@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDir } from '../../src/config.ts';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
 import { createProject } from '../../src/project/state.ts';
@@ -39,10 +42,14 @@ async function withElicitation(reply: ElicitResult, opts: ServerOptions = {}, ca
 describe('approve_step', () => {
   it('asks the user via elicitation; accept + approve:true approves', async () => {
     const id = await draftScript();
+    await writeFile(path.join(projectDir(id), 'script.md'), 'A rubber duck can cross an ocean.\n');
     const prompts = await withElicitation({ action: 'accept', content: { approve: true } });
     const res = await mcp!.call('approve_step', { id, step: 'script' });
     expect(res.isError).toBe(false);
-    expect(prompts).toEqual([`Approve script for ${id}?`]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(new RegExp(`^Approve script for ${id}\\?`));
+    // The form shows what is being approved: the script text from disk, not the model's description of it.
+    expect(prompts[0]).toContain(await readFile(path.join(projectDir(id), 'script.md'), 'utf8').then((t) => t.trim()));
     expect((await loadProject(id)).steps.script.status).toBe('approved');
   });
 

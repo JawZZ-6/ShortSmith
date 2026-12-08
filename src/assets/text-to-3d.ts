@@ -45,5 +45,14 @@ export interface GenerateResult {
 export interface TextTo3dProvider {
   name: string;
   quote(prompt: string, quality: Quality): { credits: number; usd: number };
-  generate(prompt: string, quality: Quality, onProgress?: (pct: number) => void): Promise<GenerateResult>;
+  /**
+   * Generates a model. Providers that bill per task call onCharged as soon as the task is charged (before downloading the
+   * result), so the cost is recorded even if the download then fails.
+   */
+  generate(
+    prompt: string,
+    quality: Quality,
+    onProgress?: (pct: number) => void,
+    onCharged?: (charge: { taskId: string; credits: number }) => Promise<void>,
+  ): Promise<GenerateResult>;
 }

@@ -136,6 +136,22 @@ describe('narrate tool', () => {
     expect((await loadProject(id)).steps.narration.status).toBe('pending');
   });
 
+  it('paid audio, then a later failure → the cost is recorded and the audio kept', async () => {
+    await withElicitation({ action: 'accept', content: { approve: true } });
+    const id = await scriptApprovedWith();
+    const align = async () => {
+      throw new Error('could not download the alignment model');
+    };
+    await expect(runNarrate(mcp!.server, id, { provider: paidProvider(2, { noChars: true }), voice: 'v', align })).rejects.toThrow(
+      /alignment model[\s\S]*paid for is kept at .*narration\.raw-.*\.wav/,
+    );
+    expect((await readLedger(id)).entries).toHaveLength(1);
+    const files = await audioFiles(id);
+    expect(files.filter((f) => /^narration\.raw-.*\.wav$/.test(f))).toHaveLength(1);
+    expect(files).not.toContain('narration.wav');
+    expect((await loadProject(id)).steps.narration.status).toBe('pending');
+  });
+
   it('no character timings → the aligner is used; without one → "no word timings"', async () => {
     await withElicitation({ action: 'accept', content: { approve: true } });
     const id = await scriptApprovedWith('one two three');
@@ -155,8 +171,10 @@ describe('narrate tool', () => {
     await expect(runNarrate(mcp!.server, id, { provider: paidProvider(2, { noChars: true }), voice: 'v', align: null })).rejects.toThrow(
       /no word timings/,
     );
-    // The failed second run left the first narration in place and no partials.
-    expect(await audioFiles(id)).toEqual(['narration.wav', 'words.json']);
+    // The failed second run left the first narration in place and no partials; its paid audio is kept aside.
+    const files = await audioFiles(id);
+    expect(files.filter((f) => !/^narration\.raw-\d+\.wav$/.test(f))).toEqual(['narration.wav', 'words.json']);
+    expect(files.filter((f) => /^narration\.raw-\d+\.wav$/.test(f))).toHaveLength(1);
   });
 
   it('warns when the narration is longer than 60 s or shorter than 30 s', async () => {

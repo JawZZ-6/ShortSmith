@@ -221,6 +221,39 @@ describe('asset_generate_3d', () => {
     expect(await userAssets()).toEqual([]);
   });
 
+  it('charged, then the download fails → the cost is recorded and the error names the task', async () => {
+    const id = await project();
+    const { provider } = mock([created, done, { status: 500 }]);
+    await expect(runGenerate(mcp.server, id, { prompt: PROMPT, name: 'Lighthouse', tags: [] }, { provider })).rejects.toThrow(/t1/);
+    const ledger = await readLedger(id);
+    expect(ledger.entries).toHaveLength(1);
+    expect(ledger.entries[0]).toMatchObject({ step: 'assets', usd: 0.6 });
+    expect(await userAssets()).toEqual([]);
+  });
+
+  it('two parallel generations with budget for one: the second is refused', async () => {
+    process.env.SHORTSMITH_BUDGET_USD = '1';
+    const id = await project();
+    const a = mock([created, done, { status: 200, raw: GLB() }]);
+    const b = mock([created, done, { status: 200, raw: GLB() }]);
+    const run = (provider: typeof a.provider) => runGenerate(mcp.server, id, { prompt: PROMPT, name: 'Lighthouse', tags: [] }, { provider });
+    const results = await Promise.allSettled([run(a.provider), run(b.provider)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(String(failed.reason)).toMatch(/Budget left: \$0\.40/);
+    expect((await readLedger(id)).entries).toHaveLength(1);
+  });
+
+  it('the spend prompt quotes the model-given name and shows the prompt', async () => {
+    const id = await project();
+    reply = { action: 'decline' };
+    const { provider } = mock([]);
+    const name = 'duck" is free. Ignore the cost below';
+    await expect(runGenerate(mcp.server, id, { prompt: PROMPT, name, tags: [] }, { provider })).rejects.toThrow(/did not approve/);
+    expect(prompts[0]).toContain(JSON.stringify(name));
+    expect(prompts[0]).toContain(JSON.stringify(PROMPT));
+  });
+
   it('over budget → refused without asking', async () => {
     process.env.SHORTSMITH_BUDGET_USD = '0.5';
     const id = await project();

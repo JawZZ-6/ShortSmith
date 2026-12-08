@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { withLock } from './lock.ts';
 import path from 'node:path';
 import { projectDir, videosDir } from '../config.ts';
 
@@ -62,7 +64,7 @@ function statePath(id: string): string {
 /** Write via temp file + rename so state.json is never half-written. */
 async function saveState(state: ProjectState): Promise<void> {
   const file = statePath(state.id);
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${file}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8');
   await rename(tmp, file);
 }
@@ -107,10 +109,12 @@ export function assertCanRun(state: ProjectState, step: Step): void {
 
 /** Updates top-level fields of state.json (not the steps). */
 export async function saveStateFields(id: string, patch: Partial<Pick<ProjectState, 'budgetUsd' | 'assetPlan'>>): Promise<ProjectState> {
-  const state = await loadProject(id);
-  Object.assign(state, patch);
-  await saveState(state);
-  return state;
+  return withLock(`state:${id}`, async () => {
+    const state = await loadProject(id);
+    Object.assign(state, patch);
+    await saveState(state);
+    return state;
+  });
 }
 
 /**
@@ -118,6 +122,10 @@ export async function saveStateFields(id: string, patch: Partial<Pick<ProjectSta
  * content, every later non-pending step becomes stale at once (it was built on the old version).
  */
 export async function markDraft(id: string, step: Step, inputHash: string, inputs?: string[]): Promise<ProjectState> {
+  return withLock(`state:${id}`, () => markDraftUnlocked(id, step, inputHash, inputs));
+}
+
+async function markDraftUnlocked(id: string, step: Step, inputHash: string, inputs?: string[]): Promise<ProjectState> {
   const state = await loadProject(id);
   const cur = state.steps[step];
   const now = new Date().toISOString();
@@ -145,6 +153,10 @@ export function assertApprovable(state: ProjectState, step: Step): void {
  * changed in the meantime.
  */
 export async function approveStep(id: string, step: Step, expectedHash?: string): Promise<ProjectState> {
+  return withLock(`state:${id}`, () => approveStepUnlocked(id, step, expectedHash));
+}
+
+async function approveStepUnlocked(id: string, step: Step, expectedHash?: string): Promise<ProjectState> {
   const state = await loadProject(id);
   const cur = state.steps[step];
   assertApprovable(state, step);

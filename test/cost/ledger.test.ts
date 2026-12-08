@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../../src/config.ts';
 import { budgetUsd, readLedger, record, remaining } from '../../src/cost/ledger.ts';
-import { createProject } from '../../src/project/state.ts';
+import { createProject, loadProject, markDraft, saveStateFields } from '../../src/project/state.ts';
 import { setupWorkspace } from '../helpers/workspace.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -35,6 +35,22 @@ describe('cost ledger', () => {
     expect(file.entries[0]).toMatchObject({ step: 'narration', what: 'ElevenLabs narration (300 chars)', usd: 0.024 });
     expect(file.entries[0].at).toMatch(/^\d{4}-/);
     expect((await readLedger(id)).entries).toHaveLength(2);
+  });
+
+  it('parallel records are all kept', async () => {
+    const { id } = await createProject('ledger');
+    await Promise.all([1, 2, 3, 4, 5].map((n) => record(id, 'assets', `call ${n}`, 0.1)));
+    expect((await readLedger(id)).entries).toHaveLength(5);
+    expect(await remaining(id)).toBeCloseTo(4.5, 6);
+  });
+
+  it('parallel state changes are all kept', async () => {
+    const { id } = await createProject('ledger');
+    await Promise.all([markDraft(id, 'script', 'h1'), saveStateFields(id, { budgetUsd: 3 }), markDraft(id, 'narration', 'h2')]);
+    const st = await loadProject(id);
+    expect(st.steps.script.status).toBe('draft');
+    expect(st.steps.narration.status).toBe('draft');
+    expect(st.budgetUsd).toBe(3);
   });
 
   it('takes the budget from SHORTSMITH_BUDGET_USD when set', async () => {

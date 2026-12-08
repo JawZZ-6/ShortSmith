@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { projectDir } from '../config.ts';
+import { withLock } from '../project/lock.ts';
 import { loadProject, saveStateFields } from '../project/state.ts';
 import { writeProjectFile } from '../tools/script.ts';
 
@@ -51,12 +52,14 @@ export async function writeProjectAssets(id: string, data: ProjectAssets): Promi
 
 /** Adds (or updates) an asset in the video's used list. */
 export async function addUsed(id: string, used: UsedAsset): Promise<ProjectAssets> {
-  const data = await readProjectAssets(id);
-  const i = data.used.findIndex((u) => u.assetId === used.assetId);
-  if (i >= 0) data.used[i] = used;
-  else data.used.push(used);
-  await writeProjectAssets(id, data);
-  return data;
+  return withLock(`assets:${id}`, async () => {
+    const data = await readProjectAssets(id);
+    const i = data.used.findIndex((u) => u.assetId === used.assetId);
+    if (i >= 0) data.used[i] = used;
+    else data.used.push(used);
+    await writeProjectAssets(id, data);
+    return data;
+  });
 }
 
 export function planHash(plan: ProjectAssets['plan']): string {
@@ -65,17 +68,19 @@ export function planHash(plan: ProjectAssets['plan']): string {
 
 /** Saves the plan and marks it as a draft the user must approve (any change resets an earlier approval). */
 export async function savePlan(id: string, items: PlanItem[]): Promise<ProjectAssets> {
-  const data = await readProjectAssets(id);
-  const totalUsd = Math.round(items.reduce((s, it) => s + it.estUsd, 0) * 10000) / 10000;
-  data.plan = { items, totalUsd };
-  await writeProjectAssets(id, data);
-  const hash = planHash(data.plan);
-  const state = await loadProject(id);
-  const prev = state.assetPlan;
-  await saveStateFields(id, {
-    assetPlan: { status: prev?.approvedHash === hash ? 'approved' : 'draft', hash, ...(prev?.approvedHash ? { approvedHash: prev.approvedHash } : {}) },
+  return withLock(`assets:${id}`, async () => {
+    const data = await readProjectAssets(id);
+    const totalUsd = Math.round(items.reduce((s, it) => s + it.estUsd, 0) * 10000) / 10000;
+    data.plan = { items, totalUsd };
+    await writeProjectAssets(id, data);
+    const hash = planHash(data.plan);
+    const state = await loadProject(id);
+    const prev = state.assetPlan;
+    await saveStateFields(id, {
+      assetPlan: { status: prev?.approvedHash === hash ? 'approved' : 'draft', hash, ...(prev?.approvedHash ? { approvedHash: prev.approvedHash } : {}) },
+    });
+    return data;
   });
-  return data;
 }
 
 /** Throws unless the current plan is the one the user approved. */
@@ -88,6 +93,31 @@ export async function assertPlanApproved(id: string): Promise<ProjectAssets> {
     throw new Error('The asset plan is not approved by the user (or it changed since). Show it to the user and call approve_asset_plan.');
   }
   return data;
+}
+
+/** A short single-line rendering of a model-supplied string for a prompt the user reads. */
+export function clip(s: string, max = 80): string {
+  const one = s.replace(/\s+/g, ' ').trim();
+  return one.length > max ? one.slice(0, max - 1) + '…' : one;
+}
+
+/** One line per plan item, for the approval prompt: what the user is approving, not the model's account of it. */
+export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): string {
+  return plan.items
+    .map((it) => {
+      const name = clip(it.name, 60);
+      switch (it.action) {
+        case 'reuse':
+          return `- ${name}: reuse ${it.assetId}`;
+        case 'polyhaven':
+          return `- ${name}: Poly Haven ${it.polyhavenId} (free)`;
+        case 'generate':
+          return `- ${name}: generate ${JSON.stringify(it.prompt ?? '')} (${it.quality ?? 'standard'}, about $${it.estUsd.toFixed(2)})`;
+        case 'procedural':
+          return `- ${name}: procedural (free)`;
+      }
+    })
+    .join('\n');
 }
 
 /** One-line summary of a plan for the approval prompt. */

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
+import { withLock } from '../project/lock.ts';
 import { loadProject, type Step } from '../project/state.ts';
 
 /** Default per-video budget (spec §8). */
@@ -53,10 +55,12 @@ export async function remaining(id: string): Promise<number> {
 
 /** Appends a cost. Call only after the paid call succeeded. */
 export async function record(id: string, step: Step, what: string, usd: number): Promise<void> {
-  const l = await readLedger(id);
-  l.entries.push({ at: new Date().toISOString(), step, what, usd });
-  const file = ledgerPath(id);
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, JSON.stringify(l, null, 2) + '\n', 'utf8');
-  await rename(tmp, file);
+  await withLock(`costs:${id}`, async () => {
+    const l = await readLedger(id);
+    l.entries.push({ at: new Date().toISOString(), step, what, usd });
+    const file = ledgerPath(id);
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    await writeFile(tmp, JSON.stringify(l, null, 2) + '\n', 'utf8');
+    await rename(tmp, file);
+  });
 }

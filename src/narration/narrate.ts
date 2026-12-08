@@ -7,6 +7,7 @@ import { projectDir } from '../config.ts';
 import { confirmSpend } from '../cost/confirm.ts';
 import { record } from '../cost/ledger.ts';
 import { draftFromFiles, prepareStep } from '../project/inputs.ts';
+import { withLock } from '../project/lock.ts';
 import { ffmpegPath } from '../render/encode.ts';
 import type { Word } from '../scene/schema.ts';
 import { getProvider } from './config.ts';
@@ -65,8 +66,8 @@ async function defaultAlign(): Promise<AlignFn> {
 
 /**
  * Narrates the approved script (spec §5 step 2): quote → user confirms the cost → synthesize → resample to
- * 44.1 kHz → words.json. Files are written as *.partial and renamed only when everything succeeded; the cost is
- * recorded only after success.
+ * 44.1 kHz → words.json. Files are written as *.partial and renamed only when everything succeeded. The cost is
+ * recorded as soon as the provider has charged; if a later step fails, the paid audio is kept (narration.raw-*.wav).
  */
 export async function runNarrate(server: McpServer, id: string, opts: NarrateOptions = {}): Promise<NarrateResult> {
   const state = await prepareStep(id, 'narration');
@@ -78,19 +79,31 @@ export async function runNarrate(server: McpServer, id: string, opts: NarrateOpt
   const provider = opts.provider ?? configured!.provider;
   const voice = opts.voice ?? configured?.voice ?? 'default';
   const quote = provider.quote(text, voice);
-  const ok = await confirmSpend(server, id, 'narration', `Narration of ${quote.chars} characters (${provider.name}, voice ${voice})`, quote.usd);
-  if (ok !== 'ok') throw new Error(ok.refused);
+  const paid = quote.usd > 0;
 
   const audioDir = path.join(dir, 'audio');
   await mkdir(audioDir, { recursive: true });
-  const raw = path.join(audioDir, 'narration.raw.partial.wav');
+  // Paid audio is kept under a unique name if anything after the synthesis fails, so a retry need not pay again.
+  const raw = path.join(audioDir, paid ? `narration.raw-${Date.now()}.wav` : 'narration.raw.partial.wav');
   const wavPartial = path.join(audioDir, 'narration.partial.wav');
   const wordsPartial = path.join(audioDir, 'words.partial.json');
-  const cleanup = () => Promise.all([raw, wavPartial, wordsPartial].map((f) => rm(f, { force: true, maxRetries: 3, retryDelay: 100 })));
+  let rawWritten = false;
+  const cleanup = () =>
+    Promise.all([...(paid && rawWritten ? [] : [raw]), wavPartial, wordsPartial].map((f) => rm(f, { force: true, maxRetries: 3, retryDelay: 100 })));
   try {
-    const synth = await provider.synthesize(text, voice);
+    // Budget check, the user's OK, the paid call and its ledger entry happen under one lock per video, so parallel
+    // paid calls cannot both pass the budget check.
+    const synth = await withLock(`spend:${id}`, async () => {
+      const ok = await confirmSpend(server, id, 'narration', `Narration of ${quote.chars} characters (${provider.name}, voice ${voice})`, quote.usd);
+      if (ok !== 'ok') throw new Error(ok.refused);
+      const s = await provider.synthesize(text, voice);
+      // Charged from here on: record it before anything else can fail.
+      if (paid) await record(id, 'narration', `Narration of ${quote.chars} characters (${provider.name})`, quote.usd);
+      return s;
+    });
     if (synth.pcm.length < 2) throw new Error(`${provider.name} returned no audio`);
     await writeFile(raw, Buffer.concat([wavHeader(synth.pcm.length, synth.sampleRate), synth.pcm]));
+    rawWritten = true;
     await run(
       ffmpegPath(),
       ['-hide_banner', '-loglevel', 'error', '-y', '-i', raw, '-ar', String(NARRATION_RATE), '-ac', '1', '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-fflags', '+bitexact', '-f', 'wav', wavPartial],
@@ -112,7 +125,6 @@ export async function runNarrate(server: McpServer, id: string, opts: NarrateOpt
     await rename(wavPartial, path.join(audioDir, 'narration.wav'));
     await rename(wordsPartial, path.join(audioDir, 'words.json'));
     await rm(raw, { force: true });
-    if (quote.usd > 0) await record(id, 'narration', `Narration of ${quote.chars} characters (${provider.name})`, quote.usd);
     await draftFromFiles(id, 'narration');
 
     let warning: string | undefined;
@@ -129,6 +141,11 @@ export async function runNarrate(server: McpServer, id: string, opts: NarrateOpt
     };
   } catch (err) {
     await cleanup();
+    if (paid && rawWritten) {
+      throw new Error(
+        `${(err as Error).message} The narration was paid for (about $${quote.usd.toFixed(2)}, recorded in costs.json); the audio you paid for is kept at ${raw}.`,
+      );
+    }
     throw err;
   }
 }

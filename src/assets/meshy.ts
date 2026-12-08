@@ -79,7 +79,7 @@ export function createMeshyProvider(deps: MeshyDeps = {}): TextTo3dProvider {
     quote(_prompt, quality) {
       return quoteTextTo3d(quality);
     },
-    async generate(prompt, quality, onProgress): Promise<GenerateResult> {
+    async generate(prompt, quality, onProgress, onCharged): Promise<GenerateResult> {
       const key = apiKey();
       const q = MESHY_QUALITIES[quality];
       if (!q) throw new Error(`Unknown quality "${quality}"`);
@@ -135,14 +135,17 @@ export function createMeshyProvider(deps: MeshyDeps = {}): TextTo3dProvider {
         if (!res.ok) throw new Error(explain(res.status, await errorText(res)));
         const task = (await res.json()) as Task;
         if (task.status === 'SUCCEEDED') {
+          const credits = task.consumed_credits ?? q.credits;
+          await onCharged?.({ taskId, credits });
+          const lost = `Meshy task ${taskId} succeeded (and was charged), but`;
           const url = task.output?.model_urls?.glb ?? task.model_urls?.glb;
-          if (!url) throw new Error(`Meshy task ${taskId} succeeded but has no GLB`);
+          if (!url) throw new Error(`${lost} it has no GLB. Download it from the Meshy dashboard.`);
           const dl = await request(url, {});
-          if (!dl.ok) throw new Error(`Downloading the Meshy model failed (${dl.status})`);
+          if (!dl.ok) throw new Error(`${lost} downloading the model failed (${dl.status}). Download it from the Meshy dashboard.`);
           const glb = Buffer.from(await dl.arrayBuffer());
-          if (glb.toString('latin1', 0, 4) !== 'glTF') throw new Error('The Meshy download is not a GLB file');
+          if (glb.toString('latin1', 0, 4) !== 'glTF') throw new Error(`${lost} the download is not a GLB file.`);
           onProgress?.(100);
-          return { glb, credits: task.consumed_credits ?? q.credits, taskId };
+          return { glb, credits, taskId };
         }
         if (task.status === 'FAILED' || task.status === 'CANCELED') {
           throw new Error(`Meshy could not generate the model: ${task.task_error?.message || task.status}. Failed tasks are refunded.`);

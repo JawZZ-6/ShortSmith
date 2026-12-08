@@ -4,10 +4,11 @@ import { libraryDir } from '../config.ts';
 import { confirmSpend, usd as money } from '../cost/confirm.ts';
 import { record } from '../cost/ledger.ts';
 import { prepareStep } from '../project/inputs.ts';
+import { withLock } from '../project/lock.ts';
 import { writeProjectFile } from '../tools/script.ts';
 import { MESHY_LICENSE, importModel } from './importer.ts';
 import { getTextTo3dProvider } from './meshy.ts';
-import { addUsed, assertPlanApproved } from './project-assets.ts';
+import { addUsed, assertPlanApproved, clip } from './project-assets.ts';
 import { creditsToUsd, type Quality, type TextTo3dProvider } from './text-to-3d.ts';
 
 export interface GenerateArgs {
@@ -50,12 +51,30 @@ export async function runGenerate(
   if (quality !== planned) throw new Error(`The approved plan generates this asset at "${planned}" quality, not "${quality}".`);
 
   const quote = provider.quote(prompt, quality);
-  const ok = await confirmSpend(server, id, 'assets', `Generating "${args.name}" with ${provider.name} (${quality}, ${quote.credits} credits)`, quote.usd);
-  if (ok !== 'ok') throw new Error(ok.refused);
-
-  const result = await provider.generate(prompt, quality, opts.onProgress);
-  const spent = provider.name === 'fake' ? 0 : creditsToUsd(result.credits);
-  if (spent > 0) await record(id, 'assets', `Text-to-3D "${args.name}" (${provider.name} ${quality}, task ${result.taskId})`, spent);
+  let spent = 0;
+  let charged = false;
+  const onCharged = async ({ taskId, credits }: { taskId: string; credits: number }) => {
+    if (charged) return;
+    charged = true;
+    spent = provider.name === 'fake' ? 0 : creditsToUsd(credits);
+    if (spent > 0) await record(id, 'assets', `Text-to-3D ${JSON.stringify(clip(args.name, 60))} (${provider.name} ${quality}, task ${taskId})`, spent);
+  };
+  // Budget check, the user's OK, the paid call and its ledger entry happen under one lock per video, so parallel
+  // generations cannot both pass the budget check.
+  const result = await withLock(`spend:${id}`, async () => {
+    const what = `Generating ${JSON.stringify(clip(args.name, 60))} from the prompt ${JSON.stringify(prompt)} with ${provider.name} (${quality}, ${quote.credits} credits)`;
+    const ok = await confirmSpend(server, id, 'assets', what, quote.usd);
+    if (ok !== 'ok') throw new Error(ok.refused);
+    let r;
+    try {
+      r = await provider.generate(prompt, quality, opts.onProgress, onCharged);
+    } catch (err) {
+      if (charged && spent > 0) throw new Error(`${(err as Error).message} (${money(spent)} was charged and is recorded in costs.json.)`);
+      throw err;
+    }
+    await onCharged({ taskId: r.taskId, credits: r.credits });
+    return r;
+  });
   const raw = await writeProjectFile(id, `assets/raw/${result.taskId.replace(/[^a-zA-Z0-9_-]/g, '_')}.glb`, result.glb);
 
   let meta;

@@ -127,6 +127,26 @@ Restart Codex. Open the plugin browser (the Plugins Directory in the desktop app
 
 `approve_step`, `approve_asset_plan` and every paid call must be answered by **you**, never by the model. The server asks you directly with an MCP elicitation form. If Codex cannot show the form, nothing is approved: the design fails safe. The skills also tell the model to ask you in chat first. The server-side prompt is the real gate.
 
+The form shows what you are approving, read from the project files rather than from the model's description:
+
+| Step | The form shows |
+|------|----------------|
+| script | The script text |
+| narration | The WAV path |
+| storyboard | The shot list |
+| asset plan | Each item, with prompts and prices |
+| assets | The contact-sheet path |
+| scene | The preview paths |
+| render | The MP4 path |
+
+Every paid call shows its cost and, for text-to-3D, the exact prompt.
+
+### Keep `SHORTSMITH_HOME` out of Codex's reach
+
+Approvals and the budget are stored in `SHORTSMITH_HOME/videos/<id>/state.json`. Codex's sandbox lets the model write files inside the folder you run Codex in, and inside any `writable_roots`. If that area includes `SHORTSMITH_HOME`, the model could edit `state.json` directly and bypass the approval forms.
+
+So start Codex from a folder that does not contain `SHORTSMITH_HOME`. Don't use your home folder or `~/shortsmith`; an empty folder such as `~/shorts-chat` works. Don't add `SHORTSMITH_HOME` to `writable_roots`. The MCP server runs outside the sandbox, so it can still write there.
+
 Codex docs, checked 2026-12-08:
 
 - `approval_policy.granular.mcp_elicitations`: "When `true`, MCP elicitation prompts are allowed to surface instead of being auto-rejected."
