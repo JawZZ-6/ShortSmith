@@ -128,6 +128,8 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
       }
       if (m.type === 'path') checkWindow(mp, m.from, m.to, `path motion of "${o.id}"`);
       if (m.type === 'scale' || m.type === 'fade') checkWindow(mp, m.start, m.end, `${m.type} motion of "${o.id}"`);
+      if (m.type === 'wobble' && m.end !== undefined) checkWindow(mp, m.start, m.end, `wobble motion of "${o.id}"`);
+      if (m.type === 'squash' && m.at > duration) add(`${mp}.at`, `squash of "${o.id}" at ${m.at}s is after the video ends (${duration}s)`);
       if (m.type === 'lookAt') {
         checkTarget(`${mp}.target`, m.target);
         if (m.target === o.id) add(`${mp}.target`, `object "${o.id}" cannot look at itself`);

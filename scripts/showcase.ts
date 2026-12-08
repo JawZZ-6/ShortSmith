@@ -1,0 +1,170 @@
+/**
+ * Builds the feature showcase clips (1080x1920, < 15 s each) into SHORTSMITH_HOME/showcase:
+ *   node scripts/showcase.ts 03 [04 ...]   (no argument: every clip this script knows)
+ * Each clip renders real scenes with the same renderer as render_video (project folders "showcase-*"), then ffmpeg
+ * stacks or joins them and burns in labels. Free and local: procedural assets plus the library's HDRI.
+ */
+import { execFile } from 'node:child_process';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { workspaceRoot } from '../src/config.ts';
+import { importProcedural } from '../src/assets/importer.ts';
+import { listAssets } from '../src/library/write.ts';
+import { createProject } from '../src/project/state.ts';
+import { ffmpegPath } from '../src/render/encode.ts';
+import { renderVideo } from '../src/render/video.ts';
+import { projectDir } from '../src/config.ts';
+
+const run = promisify(execFile);
+export const SHOWCASE = path.join(workspaceRoot(), 'showcase');
+const FONT = 'C\\:/Windows/Fonts/arialbd.ttf';
+
+/** A library asset made from procedural code once, found again by name on later runs. */
+export async function procedural(name: string, code: string, heightM?: number): Promise<string> {
+  const found = (await listAssets()).find((a) => a.name === name && a.source === 'procedural');
+  if (found) return `lib:${found.id}`;
+  const meta = await importProcedural({ name, tags: ['showcase'], code, seed: 1, heightM });
+  return `lib:${meta.id}`;
+}
+
+export const FLOOR_CODE = `
+const c = document.createElement('canvas'); c.width = c.height = 512;
+const g = c.getContext('2d');
+for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#b9ae9f' : '#a99d8c'; g.fillRect(x * 64, y * 64, 64, 64); }
+const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(4, 4);
+const m = new THREE.Mesh(new THREE.BoxGeometry(params.size ?? 8, 0.02, params.size ?? 8), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+m.position.y = -0.01;
+return m;`;
+export const BALL_CODE = `return new THREE.Mesh(new THREE.SphereGeometry(0.15, 48, 32), new THREE.MeshStandardMaterial({ color: '#ff7a2f', roughness: 0.35 }));`;
+export const blockCode = (color: string) =>
+  `return new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshStandardMaterial({ color: '${color}', roughness: 0.5 }));`;
+
+export async function hdri(): Promise<string> {
+  const sky = (await listAssets()).find((a) => a.kind === 'hdri');
+  if (!sky) throw new Error('No HDRI in the library: run npm run e2e once (it downloads a free Poly Haven sky).');
+  return `lib:${sky.id}`;
+}
+
+/** Renders a scene in a fresh "showcase-<name>" project; returns the MP4 path. */
+export async function renderScene(name: string, scene: Record<string, unknown>, files: Record<string, string> = {}): Promise<string> {
+  const { id } = await createProject(`showcase ${name}`);
+  const dir = projectDir(id);
+  for (const [rel, from] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+    await copyFile(from, path.join(dir, rel));
+  }
+  await writeFile(path.join(dir, 'scene.json'), JSON.stringify(scene, null, 2));
+  const t0 = Date.now();
+  const out = await renderVideo(id);
+  console.log(`  rendered ${name} (${id}) in ${((Date.now() - t0) / 1000).toFixed(0)} s on ${out.webglRenderer}`);
+  return out.file;
+}
+
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\u2019").replace(/%/g, '\\%');
+const label = (text: string, y: string, size = 44) =>
+  `drawtext=fontfile='${FONT}':text='${esc(text)}':fontcolor=white:fontsize=${size}:borderw=4:bordercolor=black@0.85:x=(w-tw)/2:y=${y}`;
+
+async function ffmpeg(args: string[]): Promise<void> {
+  await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+}
+
+const ENC = ['-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'];
+
+/** Two 1080x960 videos, one above the other, each with a label at its top. Audio from the bottom one. */
+export async function stack(top: string, topLabel: string, bottom: string, bottomLabel: string, out: string): Promise<void> {
+  await ffmpeg([
+    '-i', top, '-i', bottom,
+    '-filter_complex',
+    `[0:v]${label(topLabel, '40')}[a];[1:v]${label(bottomLabel, '40')}[b];[a][b]vstack=inputs=2[v]`,
+    '-map', '[v]', '-map', '1:a?', ...ENC, out,
+  ]);
+}
+
+/** Full-frame videos joined one after the other, each with its label. */
+export async function join(parts: { file: string; label: string }[], out: string): Promise<void> {
+  const inputs = parts.flatMap((p) => ['-i', p.file]);
+  const chains = parts.map((p, i) => `[${i}:v]${label(p.label, '120', 54)},setsar=1[v${i}];[${i}:a]aresample=48000[a${i}]`);
+  const concat = parts.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${parts.length}:v=1:a=1[v][a]`;
+  await ffmpeg([...inputs, '-filter_complex', [...chains, concat].join(';'), '-map', '[v]', '-map', '[a]', ...ENC, out]);
+}
+
+/** A full-frame clip with one label. */
+export async function labelled(file: string, text: string, out: string): Promise<void> {
+  await ffmpeg(['-i', file, '-vf', label(text, '120', 54), ...ENC, out]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Clips
+
+const half = (duration: number) => ({ width: 1080, height: 960, fps: 30, duration });
+
+async function clip03(): Promise<string> {
+  const floor = await procedural('showcase floor 2', FLOOR_CODE);
+  const ball = await procedural('showcase ball', BALL_CODE);
+  const block = await procedural('showcase block teal', blockCode('#1fa39a'));
+  const sky = await hdri();
+  const make = (principles: boolean) => {
+    const p = <T,>(on: T, off: T) => (principles ? on : off);
+    return {
+      version: 1,
+      format: half(7),
+      environment: { hdri: sky, exposure: 1, rotation: 120 },
+      objects: [
+        { id: 'floor', asset: floor, transform: { position: [0, 0, 0] } },
+        {
+          id: 'ball',
+          asset: ball,
+          transform: { position: [-0.6, 0, 0.3] },
+          motion: [
+            { type: 'path', points: [[0, 0, 0], [0.6, 0.6, 0], [1.2, 0, 0]], from: 0.6, to: 1.6, ease: p('inOut', 'inOut'), ...p({ anticipation: 0.08 }, {}) },
+            ...p(
+              [
+                { type: 'squash', at: 0.35, amount: 0.3, duration: 0.3 },
+                { type: 'squash', at: 1.6, amount: 0.4, duration: 0.45 },
+              ],
+              [],
+            ),
+          ],
+        },
+        {
+          id: 'block',
+          asset: block,
+          transform: { position: [-1.7, 0, -0.5] },
+          motion: [
+            { type: 'path', points: [[0, 0, 0], [1.6, 0, 0]], from: 2.4, to: 3.4, ease: p('out', 'inOut'), ...p({ overshoot: 0.12, followThrough: 14 }, {}) },
+          ],
+        },
+        {
+          id: 'pop',
+          asset: block,
+          transform: { position: [0.55, 0, -0.9], rotation: [0, 25, 0] },
+          motion: [
+            { type: 'scale', from: 0.001, to: 1, start: 4.6, end: 5.3, ease: p('backOut', 'inOut') },
+            ...p([{ type: 'wobble', amplitude: 7, frequency: 4, axis: 'all', start: 5.2, decay: 3, seed: 2 }], []),
+          ],
+        },
+      ],
+      camera: [{ shot: 's1', from: 0, to: 7, type: 'static', position: [0, 0.7, 2.6], lookAt: [0, 0.2, -0.2], fov: 36 }],
+      post: { toneMapping: 'ACES' },
+    };
+  };
+  const without = await renderScene('03 without', make(false));
+  const withP = await renderScene('03 with', make(true));
+  const out = path.join(SHOWCASE, '03-animation-principles.mp4');
+  await stack(without, 'WITHOUT: plain ease in-out', withP, 'WITH: squash, overshoot, follow-through', out);
+  return out;
+}
+
+export const CLIPS: Record<string, () => Promise<string>> = { '03': clip03 };
+
+if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
+  await mkdir(SHOWCASE, { recursive: true });
+  const wanted = process.argv.slice(2);
+  for (const key of wanted.length ? wanted : Object.keys(CLIPS)) {
+    const fn = CLIPS[key];
+    if (!fn) throw new Error(`Unknown clip ${key} (known: ${Object.keys(CLIPS).join(', ')})`);
+    console.log(`clip ${key}…`);
+    console.log(`  → ${await fn()}`);
+  }
+}

@@ -12,11 +12,16 @@ export const AssetRef = z.string().regex(ASSET_REF, 'must look like "lib:<asset-
 export const Target = z.union([z.string().min(1), Vec3]);
 export type Target = z.infer<typeof Target>;
 
-export const Ease = z.enum(['linear', 'in', 'out', 'inOut']);
+export const Ease = z.enum(['linear', 'in', 'out', 'inOut', 'backIn', 'backOut', 'backInOut', 'elasticOut', 'bounceOut', 'spring']);
 export type Ease = z.infer<typeof Ease>;
 
 const time = z.number().finite();
 const nonNegTime = z.number().finite().min(0);
+/** Animation principles on a move: a pull-back before it and an overshoot that settles after it (fractions of the move). */
+const shape = {
+  anticipation: z.number().min(0).max(0.5).optional(),
+  overshoot: z.number().min(0).max(0.5).optional(),
+};
 
 export const MotionSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -25,6 +30,11 @@ export const MotionSchema = z.discriminatedUnion('type', [
     from: nonNegTime,
     to: nonNegTime,
     ease: Ease.default('linear'),
+    ...shape,
+    /** Turn to face along the path (yaw only; the model's -Z is its front). */
+    orient: z.boolean().optional(),
+    /** Degrees of rocking about the travel direction after the path ends (follow-through). */
+    followThrough: z.number().min(0).max(45).optional(),
   }),
   z.strictObject({ type: z.literal('bob'), amplitude: z.number().finite(), period: z.number().positive() }),
   /** speed in radians per second. */
@@ -36,6 +46,7 @@ export const MotionSchema = z.discriminatedUnion('type', [
     start: nonNegTime,
     end: nonNegTime,
     ease: Ease.default('inOut'),
+    ...shape,
   }),
   z.strictObject({
     type: z.literal('fade'),
@@ -46,6 +57,24 @@ export const MotionSchema = z.discriminatedUnion('type', [
     ease: Ease.default('linear'),
   }),
   z.strictObject({ type: z.literal('lookAt'), target: Target }),
+  /** Secondary motion: a seeded, smooth rotation jiggle (degrees, Hz), optionally decaying (per second). */
+  z.strictObject({
+    type: z.literal('wobble'),
+    amplitude: z.number().min(0).max(90),
+    frequency: z.number().positive().max(20),
+    axis: z.enum(['x', 'y', 'z', 'all']).default('all'),
+    start: nonNegTime.default(0),
+    end: nonNegTime.optional(),
+    decay: z.number().min(0).default(0),
+    seed: z.number().int().default(1),
+  }),
+  /** Volume-preserving squash at a time (impacts, landings), springing back with a stretch. */
+  z.strictObject({
+    type: z.literal('squash'),
+    at: nonNegTime,
+    amount: z.number().min(0).max(0.6),
+    duration: z.number().positive().default(0.35),
+  }),
 ]);
 export type Motion = z.infer<typeof MotionSchema>;
 

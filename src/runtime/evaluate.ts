@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
-import { lerp, progress } from './ease.ts';
+import { lerp, mulberry32, progress } from './ease.ts';
 
 type V3 = [number, number, number];
 type Q4 = [number, number, number, number];
@@ -34,17 +34,95 @@ export interface EvaluateContext {
 type PathMotion = Extract<Motion, { type: 'path' }>;
 const curveCache = new WeakMap<PathMotion, CatmullRomCurve3>();
 
-function pathPoint(m: PathMotion, u: number): Vector3 {
-  if (m.points.length === 2) {
-    const [a, b] = m.points;
-    return new Vector3(lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u));
-  }
+function curveOf(m: PathMotion): CatmullRomCurve3 {
   let curve = curveCache.get(m);
   if (!curve) {
     curve = new CatmullRomCurve3(m.points.map((p) => new Vector3(...p)), false, 'centripetal');
     curveCache.set(m, curve);
   }
-  return curve.getPointAt(u); // arc-length parameterized
+  return curve;
+}
+
+/** Point at arc-length fraction u; beyond [0,1] (anticipation, overshoot) it continues along the end tangent. */
+function pathPoint(m: PathMotion, u: number): Vector3 {
+  if (m.points.length === 2) {
+    const [a, b] = m.points;
+    return new Vector3(lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u));
+  }
+  const curve = curveOf(m);
+  if (u >= 0 && u <= 1) return curve.getPointAt(u); // arc-length parameterized
+  const end = u < 0 ? 0 : 1;
+  const over = u < 0 ? u : u - 1;
+  return curve.getPointAt(end).addScaledVector(curve.getTangentAt(end), over * curve.getLength());
+}
+
+/** Direction of travel at arc-length fraction u (unit length; +X for a degenerate path). */
+function pathTangent(m: PathMotion, u: number): Vector3 {
+  const t =
+    m.points.length === 2
+      ? new Vector3(...m.points[1]).sub(new Vector3(...m.points[0]))
+      : curveOf(m).getTangentAt(Math.min(1, Math.max(0, u)));
+  return t.lengthSq() < 1e-12 ? new Vector3(1, 0, 0) : t.normalize();
+}
+
+/** Length of the path in metres. */
+export function pathLength(m: PathMotion): number {
+  if (m.points.length === 2) return new Vector3(...m.points[1]).distanceTo(new Vector3(...m.points[0]));
+  return curveOf(m).getLength();
+}
+
+const pathShape = (m: PathMotion) => ({ anticipation: m.anticipation, overshoot: m.overshoot });
+
+/** Yaw that turns the object's -Z front to face `dir` (horizontal part only). */
+function yawTowards(dir: Vector3): Quaternion {
+  if (dir.x * dir.x + dir.z * dir.z < 1e-12) return new Quaternion();
+  return new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-dir.x, -dir.z));
+}
+
+/** Follow-through after a path ends: damped rocking (2.5 Hz, ~1 s) about the axis across the final travel direction. */
+function followThroughQuat(m: PathMotion, t: number): Quaternion | null {
+  if (!m.followThrough || t <= m.to) return null;
+  const dt = t - m.to;
+  const angle = MathUtils.degToRad(m.followThrough) * Math.sin(2 * Math.PI * 2.5 * dt) * Math.exp(-4 * dt);
+  const dir = pathTangent(m, 1);
+  const axis = new Vector3(0, 1, 0).cross(dir);
+  if (axis.lengthSq() < 1e-12) return null;
+  return new Quaternion().setFromAxisAngle(axis.normalize(), angle);
+}
+
+type WobbleMotion = Extract<Motion, { type: 'wobble' }>;
+const wobblePhases = new WeakMap<WobbleMotion, number[]>();
+
+/** Seeded secondary motion: two sines per axis with seeded phases, enveloped by start/end and decay. */
+function wobbleQuat(m: WobbleMotion, t: number): Quaternion | null {
+  if (t < m.start || (m.end !== undefined && t > m.end)) return null;
+  let phases = wobblePhases.get(m);
+  if (!phases) {
+    const rng = mulberry32(m.seed * 9973 + 17);
+    phases = Array.from({ length: 6 }, () => rng() * 2 * Math.PI);
+    wobblePhases.set(m, phases);
+  }
+  const dt = t - m.start;
+  // Fade in over 0.1 s so the wobble never starts with a jump.
+  const env = Math.min(1, dt / 0.1) * Math.exp(-m.decay * dt);
+  const amp = MathUtils.degToRad(m.amplitude) * env;
+  const w = 2 * Math.PI * m.frequency;
+  const at = (i: number) => amp * (0.65 * Math.sin(w * dt + phases[2 * i]) + 0.35 * Math.sin(w * 1.73 * dt + phases[2 * i + 1]));
+  const axes = m.axis === 'all' ? [0, 1, 2] : [{ x: 0, y: 1, z: 2 }[m.axis]];
+  const e = [0, 0, 0];
+  for (const i of axes) e[i] = at(i);
+  return new Quaternion().setFromEuler(new Euler(e[0], e[1], e[2], 'XYZ'));
+}
+
+type SquashMotion = Extract<Motion, { type: 'squash' }>;
+
+/** Squash factor k at t (y scales by 1-k): a fast squash, then a damped spring back that overshoots into a stretch. */
+function squashAmount(m: SquashMotion, t: number): number {
+  const s = (t - m.at) / m.duration;
+  if (s <= 0 || s >= 1) return 0;
+  if (s < 0.2) return m.amount * (1 - (1 - s / 0.2) ** 2);
+  const r = (s - 0.2) / 0.8;
+  return m.amount * Math.exp(-4 * r) * Math.cos(2 * Math.PI * 1.25 * r) * (1 - r);
 }
 
 const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) } as const;
@@ -75,7 +153,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     let opacity = 1;
     // The path sets the position; every other motion adds to it, whatever the order in the list.
     for (const m of o.motion ?? []) {
-      if (m.type === 'path') pos.copy(base).add(pathPoint(m, progress(m.ease, t, m.from, m.to)));
+      if (m.type === 'path') pos.copy(base).add(pathPoint(m, progress(m.ease, t, m.from, m.to, pathShape(m))));
     }
     for (const m of o.motion ?? []) {
       switch (m.type) {
@@ -83,8 +161,16 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
           pos.y += m.amplitude * Math.sin((2 * Math.PI * t) / m.period);
           break;
         case 'scale':
-          scale.multiplyScalar(lerp(m.from, m.to, progress(m.ease, t, m.start, m.end)));
+          scale.multiplyScalar(lerp(m.from, m.to, progress(m.ease, t, m.start, m.end, { anticipation: m.anticipation, overshoot: m.overshoot })));
           break;
+        case 'squash': {
+          const k = squashAmount(m, t);
+          if (k !== 0) {
+            const side = 1 / Math.sqrt(1 - k);
+            scale.multiply(new Vector3(side, 1 - k, side));
+          }
+          break;
+        }
         case 'fade':
           opacity *= lerp(m.from, m.to, progress(m.ease, t, m.start, m.end));
           break;
@@ -118,9 +204,22 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
         const target = typeof m.target === 'string' ? objectPos(m.target) : new Vector3(...m.target);
         q = faceTowards(pos, target);
       }
+      if (m.type === 'path' && m.orient) {
+        const u = Math.min(1, Math.max(0, progress(m.ease, t, m.from, m.to)));
+        q = yawTowards(pathTangent(m, u)).multiply(q);
+      }
     }
     for (const m of o.motion ?? []) {
       if (m.type === 'rotate') q.multiply(new Quaternion().setFromAxisAngle(AXES[m.axis], m.speed * t));
+      if (m.type === 'path') {
+        // World-space rocking, applied before the object's own rotation.
+        const ft = followThroughQuat(m, t);
+        if (ft) q.premultiply(ft);
+      }
+      if (m.type === 'wobble') {
+        const wq = wobbleQuat(m, t);
+        if (wq) q.multiply(wq);
+      }
     }
     const { scale, opacity } = partial.get(o.id)!;
     const frame: ObjectFrame = { position: tuple3(pos), quaternion: [q.x, q.y, q.z, q.w], scale: tuple3(scale), opacity };
