@@ -17,3 +17,7 @@ These numbers are from the owner's **office PC**, which has an integrated GPU. T
 At this rate a 60 s Short takes about 3 minutes on this PC.
 
 The time per frame goes mostly to the PNG round trip: the browser runs `canvas.toDataURL('image/png')`, the PNG travels to Node as base64, and ffmpeg decodes it again. The GPU draw is a small part. If speed matters later, the first thing to try is capturing raw RGBA or JPEG instead.
+
+## 2026-12-08: narrated smoke (fake TTS)
+
+`SHORTSMITH_TTS=fake node scripts/smoke.ts --narrate` on the same office PC: a 34-word script, narration 13.6 s (fake tone, 0.4 s per word), video 14.1 s with narration and word captions. Render 34.5 s (about 12 frames/s). Whisper alignment of a 4.7 s clip (`test/narration/align.test.ts`, `SHORTSMITH_SLOW=1`): passes within 0.25 s of the reference word starts; the model downloads once (~290 MB). No ElevenLabs call was made (no paid calls allowed in this session).
