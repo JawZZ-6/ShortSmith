@@ -14,7 +14,8 @@
     "build:page": "vite build && vite build -c vite.bake.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.ts"
+    "smoke": "node scripts/smoke.ts",
+    "install:codex": "powershell -ExecutionPolicy Bypass -File scripts/install-codex.ps1"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",

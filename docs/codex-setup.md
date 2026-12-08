@@ -1,87 +1,158 @@
 # Setting up shortsmith in Codex
 
-## What Codex's docs say (checked 2026-12-08)
+Shortsmith has two parts:
 
-I read Codex's MCP page and its config reference before building `approve_step`. The quotes below are from the Markdown versions of those pages:
-<https://learn.chatgpt.com/docs/extend/mcp.md> and <https://learn.chatgpt.com/docs/config-file/config-reference.md>. The old `developers.openai.com/codex/...` URLs now redirect there.
+- the **MCP server** (`bin/shortsmith-mcp.js`, stdio), which does the work: projects, narration, assets, scenes, rendering, approvals and costs
+- the **plugin** (`plugin/`), which gives Codex six skills: `make-short`, `short-script`, `storyboard`, `assets`, `scene-author` and `review`
 
-**MCP elicitation.** Codex can show elicitation prompts, but it rejects them by default. The config reference documents `approval_policy.granular.mcp_elicitations` (boolean): "When `true`, MCP elicitation prompts are allowed to surface instead of being auto-rejected." The docs say nothing about form mode, URL mode or form field types. Whether Codex renders the boolean `approve` field that shortsmith sends is **not documented**, so test it once (see "Check that it works").
+The server is registered in `~/.codex/config.toml`. Codex documents stdio servers there. The plugin is installed from a local marketplace in this repo. The plugin also ships an `mcp.json`, but Codex documents only remote (`streamable-http`) servers in plugins, so the install turns off the plugin's copy of the server and uses the `config.toml` one.
 
-**Per-tool approval.** Codex has a per-tool setting, `[mcp_servers.<id>.tools.<tool>] approval_mode = "..."`, and a server default, `default_tools_approval_mode`. Supported values are `auto`, `prompt`, `writes` and `approve`. Only `writes` is defined in the docs: "The `writes` mode prompts for tools that aren't marked read-only." **The docs do not define `auto`, `prompt` or `approve`.** No documented value is guaranteed to ask the user before every call.
+## 1. Prerequisites
 
-**Local stdio servers.** `config.toml` supports stdio servers with `command`, `args`, `env`, `env_vars` and `cwd`. Plugin `mcp.json` examples only show `"type": "streamable-http"`, and the docs don't say whether a plugin can declare a stdio server. So, as spec §3 planned, register shortsmith in `config.toml` for now.
+- Windows, with a GPU driver that supports WebGL in Chromium (most do)
+- Node.js 22.18 or newer (`node -v`)
+- Codex (CLI, IDE extension or desktop app)
 
-**Timeouts.** "`tool_timeout_sec` (optional): Timeout (seconds) for the server to run a tool. Default: `60`." A render takes minutes, so raise this value. "`startup_timeout_sec` ... Default: `10`."
+Then, in the repo folder:
 
-### What that means for approval
-
-`approve_step` must be answered by **you**, never by the model. The server has two ways to get your answer:
-
-1. **Elicitation (default, recommended).** The server asks you directly. If Codex auto-rejects the prompt, nothing gets approved, so this fails safe. To make it work, allow MCP elicitations in Codex (see the config below).
-2. **`--approval=client`.** The server treats each `approve_step` call as your approval. Use this only if Codex really asks you before every `approve_step` call. The docs don't say which `approval_mode` value does that, so verify it yourself before relying on it.
-
-If you start the server with neither, and the client can't show elicitations, `approve_step` returns an error that tells you how to fix it. No step can be approved until you do.
-
-## Install
-
-1. Install Node.js 22.18 or newer. The server runs its TypeScript sources directly.
-2. In the repo folder, run:
-   ```powershell
-   npm install
-   npx playwright install chromium
-   npm run build:page
-   ```
-3. Choose a workspace folder (default `~/shortsmith`). It holds `library/` (shared assets) and `videos/<slug>/` (one folder per video).
-
-## Register the server in `~/.codex/config.toml`
-
-```toml
-[mcp_servers.shortsmith]
-command = "node"
-args = ["C:\\path\\to\\videomaker\\bin\\shortsmith-mcp.js"]
-startup_timeout_sec = 30
-# Rendering a 60 s video can take several minutes.
-tool_timeout_sec = 1800
-
-[mcp_servers.shortsmith.env]
-SHORTSMITH_HOME = "C:\\Users\\<you>\\shortsmith"
+```powershell
+npm install
+npx playwright install chromium
+npm run build:page
 ```
 
-To let shortsmith's approval prompt reach you, allow MCP elicitations. The granular form of `approval_policy` replaces `on-request`/`never` and controls each prompt category separately. Set the other categories the way you want them. `true` means "let the prompt reach me".
+## 2. API keys (optional, paid)
+
+| Variable | Used for | Without it |
+|----------|----------|------------|
+| `ELEVENLABS_API_KEY` | Narration (about $0.08 per 1,000 characters; a 45 s script costs about $0.02) | Use `SHORTSMITH_TTS = 'fake'`: placeholder tones, real timing and captions |
+| `MESHY_API_KEY` | Text-to-3D models (about $0.30-0.70 each; needs a Meshy Pro plan) | Use the library, Poly Haven and procedural assets |
+
+Set them for your user and restart Codex so it inherits them:
+
+```powershell
+[Environment]::SetEnvironmentVariable('ELEVENLABS_API_KEY', '<your key>', 'User')
+```
+
+```powershell
+[Environment]::SetEnvironmentVariable('MESHY_API_KEY', '<your key>', 'User')
+```
+
+`config.toml` never contains the keys. Its `env_vars` setting forwards them from the environment Codex runs in.
+
+Other settings (set in `[mcp_servers.shortsmith.env]`):
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `SHORTSMITH_HOME` | `~/shortsmith` | Workspace: `library/` (shared assets), `videos/<id>/` (one folder per video) |
+| `SHORTSMITH_TTS` | ElevenLabs | `elevenlabs` or `fake` (free placeholder voice) |
+| `SHORTSMITH_BUDGET_USD` | `5` | Per-video spending limit for paid calls |
+| `SHORTSMITH_GPU` | on | `0` forces the software renderer (slow) |
+
+## 3. Install (script)
+
+`scripts/install-codex.ps1` does everything in sections 4 and 5. It backs up `config.toml` first, and running it again replaces only its own marked blocks. To preview the result without changing anything:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -DryRun
+```
+
+Then run it for real. Add `-Tts fake` for a free trial run without ElevenLabs:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
+```
+
+Options:
+
+- `-ShortsmithHome <folder>`
+- `-CodexConfig <path>`
+- `-SkipMarketplace`
+
+The script refuses to touch a hand-written `[mcp_servers.shortsmith]` section from an earlier manual setup. Delete that section and run the script again.
+
+## 4. What goes into `~/.codex/config.toml` (manual install)
+
+At the top of the file, before any `[table]`:
 
 ```toml
+# Lets shortsmith ask you, not the model, to approve each step and each paid call.
 approval_policy = { granular = { sandbox_approval = true, rules = true, mcp_elicitations = true, request_permissions = true, skill_approval = true } }
 ```
 
-### Optional: client-side approval (`--approval=client`)
+This replaces a plain value such as `approval_policy = "on-request"`. A TOML key may appear only once, so comment out the old line. `mcp_elicitations = true` is the setting that matters: without it, Codex auto-rejects shortsmith's approval prompts, so nothing can ever be approved. That failure is safe, but it blocks the pipeline. The other four categories are set to `true`, which lets their prompts reach you. Adjust them to taste. If you use a `[profiles.*]` section that sets its own `approval_policy`, give it `mcp_elicitations = true` too.
 
-Use this only if the elicitation route doesn't work in your Codex build:
+At the end of the file:
 
 ```toml
 [mcp_servers.shortsmith]
 command = "node"
-args = ["C:\\path\\to\\videomaker\\bin\\shortsmith-mcp.js", "--approval=client"]
+args = ['C:\path\to\videomaker\bin\shortsmith-mcp.js']
+startup_timeout_sec = 30
+# Renders take minutes; the default is 60 s.
 tool_timeout_sec = 1800
+# Forwarded from your environment; never written here.
+env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY"]
 
+[mcp_servers.shortsmith.env]
+SHORTSMITH_HOME = 'C:\Users\<you>\shortsmith'
+SHORTSMITH_TTS = 'elevenlabs'
+
+# The plugin bundles the same server; this config.toml entry is the one that runs.
+[plugins."shortsmith".mcp_servers.shortsmith]
+enabled = false
+```
+
+TOML single-quoted strings keep Windows backslashes as typed.
+
+## 5. Install the plugin (skills)
+
+This repo is a local plugin marketplace: `.agents/plugins/marketplace.json` names it `shortsmith-local` and points to `./plugin`.
+
+```powershell
+codex plugin marketplace add C:\path\to\videomaker
+```
+
+Restart Codex. Open the plugin browser (the Plugins Directory in the desktop app), choose the `shortsmith-local` marketplace and install **Shortsmith**. Codex copies the plugin to `~/.codex/plugins/cache/shortsmith-local/shortsmith/local/` and records `[plugins."shortsmith@shortsmith-local"] enabled = true` in `config.toml`. After you edit the skills, reinstall or upgrade the plugin (`codex plugin marketplace upgrade`) to refresh that copy.
+
+## 6. Check that it works
+
+1. In Codex, ask "list my shortsmith projects". Codex calls `project_list`, which proves the server runs.
+2. Ask "make a 30-second short about rubber ducks". The `make-short` skill starts, writes a script and asks you to approve it.
+3. Say "approve". Codex calls `approve_step`, and **you** must get a form titled "Approve script for …". Answer it; the step becomes approved.
+   - If the tool says "Not approved by user" without showing a form, Codex auto-rejected the elicitation. Check `mcp_elicitations = true` (section 4).
+   - If the tool says the client cannot show approval prompts, your Codex build lacks form elicitation. See "Fallback" below.
+
+## Why approval works this way
+
+`approve_step`, `approve_asset_plan` and every paid call must be answered by **you**, never by the model. The server asks you directly with an MCP elicitation form. If Codex cannot show the form, nothing is approved: the design fails safe. The skills also tell the model to ask you in chat first. The server-side prompt is the real gate.
+
+Codex docs, checked 2026-12-08:
+
+- `approval_policy.granular.mcp_elicitations`: "When `true`, MCP elicitation prompts are allowed to surface instead of being auto-rejected."
+- The docs do not say which form field types Codex renders. Shortsmith sends a single boolean field, so step 3 above is the check.
+
+### Fallback: client-side approval (`--approval=client`)
+
+Use this only if elicitation forms never appear in your Codex build. Add `"--approval=client"` to `args`. The server then treats each `approve_step` call as your approval, and Codex must ask you before every such call:
+
+```toml
 [mcp_servers.shortsmith.tools.approve_step]
-# The docs don't say which value forces a prompt on every call. Try "prompt" first,
-# then run the check below. If Codex doesn't ask you, remove --approval=client.
+approval_mode = "prompt"
+
+[mcp_servers.shortsmith.tools.approve_asset_plan]
 approval_mode = "prompt"
 ```
 
-## Check that it works
+The docs don't define what `prompt` does, so test it. If Codex runs `approve_step` without asking you, remove `--approval=client`. Paid calls (narration, text-to-3D) still need the elicitation form even in this mode.
 
-1. In Codex, ask: "Create a shortsmith project called approval test". Codex then calls `project_create`.
-2. You can't approve a pending step, which is expected. To test approval, create a draft step yourself:
-   ```powershell
-   node -e "import('./src/project/state.ts').then(m => m.markDraft('approval-test', 'script', 'test'))"
-   ```
-   Run this from the repo folder with `SHORTSMITH_HOME` set to the same folder as in `config.toml`.
-3. Ask Codex: "Approve the script step of approval-test". **You** must get a prompt.
-   - Elicitation route: a form titled "Approve script for approval-test?" appears. Approve it, then check `project_status`: `script` is `approved`.
-   - If no prompt appears and the tool says "Not approved by user", Codex rejected the elicitation automatically. Check `approval_policy` above.
-   - Client route: Codex asks before running the tool. **If it runs the tool without asking, your `approval_mode` value is wrong.** Remove `--approval=client` until you find one that asks.
+## Timeouts and long calls
+
+- `render_video`: about 1-5 minutes for a 30-60 s video on a GPU.
+- `asset_generate_3d`: 1-5 minutes.
+
+All of these fit in `tool_timeout_sec = 1800`.
 
 ## GPU
 
-The renderer starts headless Chromium with `--enable-gpu --use-angle=d3d11 --ignore-gpu-blocklist` on Windows. Every preview and render result reports `webglRenderer`. A result that mentions SwiftShader comes with the warning "Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers." To force the software renderer, for example in CI, set `SHORTSMITH_GPU=0`.
+The renderer starts headless Chromium with `--enable-gpu --use-angle=d3d11 --ignore-gpu-blocklist`. Every preview and render result reports `webglRenderer`. A result that mentions SwiftShader comes with the warning "Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers."

@@ -1,0 +1,147 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { connect } from '../helpers/mcp.ts';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const PLUGIN = path.join(ROOT, 'plugin');
+const SKILLS = ['assets', 'make-short', 'review', 'scene-author', 'short-script', 'storyboard'];
+const readJson = async (rel: string) => JSON.parse(await readFile(path.join(ROOT, rel), 'utf8'));
+
+function frontmatter(md: string): Record<string, string> {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md);
+  if (!m) return {};
+  return Object.fromEntries(
+    m[1].split(/\r?\n/).map((l) => {
+      const i = l.indexOf(':');
+      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+    }),
+  );
+}
+
+describe('plugin package', () => {
+  it('plugin.json and the local marketplace agree on the plugin', async () => {
+    const plugin = await readJson('plugin/plugin.json');
+    expect(plugin.name).toBe('shortsmith');
+    expect(plugin.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(plugin.description).toBeTruthy();
+    const market = await readJson('.agents/plugins/marketplace.json');
+    expect(market.name).toBe('shortsmith-local');
+    const entry = market.plugins.find((p: { name: string }) => p.name === plugin.name);
+    expect(entry.source).toEqual({ source: 'local', path: './plugin' });
+    expect(existsSync(path.join(ROOT, entry.source.path, 'plugin.json'))).toBe(true);
+  });
+
+  it('mcp.json declares the shortsmith stdio server', async () => {
+    const mcp = await readJson('plugin/mcp.json');
+    expect(mcp.mcpServers.shortsmith).toMatchObject({ type: 'stdio', command: 'node' });
+    expect(mcp.mcpServers.shortsmith.args[0]).toMatch(/shortsmith-mcp\.js$/);
+  });
+
+  it('has the six skills, each named after its folder with a "Use when" description', async () => {
+    expect((await readdir(path.join(PLUGIN, 'skills'))).sort()).toEqual(SKILLS);
+    for (const s of SKILLS) {
+      const fm = frontmatter(await readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8'));
+      expect(fm.name, s).toBe(s);
+      expect(fm.description, s).toMatch(/^Use when /);
+      expect(fm.description.length, s).toBeLessThanOrEqual(1024);
+    }
+  });
+
+  it('every `tool_name` a skill mentions is a registered server tool', async () => {
+    const mcp = await connect();
+    const tools = new Set((await mcp.client.listTools()).tools.map((t) => t.name));
+    await mcp.close();
+    const unknown: string[] = [];
+    for (const s of SKILLS) {
+      const md = await readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8');
+      for (const [, name] of md.matchAll(/`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`/g)) if (!tools.has(name)) unknown.push(`${s}: ${name}`);
+    }
+    expect(unknown).toEqual([]);
+  });
+});
+
+describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its config module unit-tested; never run here)', () => {
+  let tmp: string;
+  beforeAll(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'shortsmith-codex-'));
+  });
+  afterAll(async () => {
+    await rm(tmp, { recursive: true, force: true });
+  });
+
+  const ps = (command: string) =>
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { encoding: 'utf8' });
+
+  it('parses without errors', () => {
+    for (const f of ['scripts/install-codex.ps1', 'scripts/codex-config.psm1']) {
+      const out = ps(
+        `$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${path.join(ROOT, f)}', [ref]$null, [ref]$e); $e.Count`,
+      );
+      expect(out.trim(), f).toBe('0');
+    }
+  });
+
+  /** Runs Update-ShortsmithCodexConfig on `input`; returns the new text and warnings. */
+  async function update(input: string, n: number): Promise<{ text: string; warnings: string[]; error?: string }> {
+    const inFile = path.join(tmp, `in-${n}.toml`);
+    const outFile = path.join(tmp, `out-${n}.json`);
+    await writeFile(inFile, input);
+    const mod = path.join(ROOT, 'scripts', 'codex-config.psm1');
+    ps(
+      `Import-Module '${mod}' -Force; $t = [IO.File]::ReadAllText('${inFile}'); ` +
+        `try { $r = Update-ShortsmithCodexConfig -Text $t -ServerScript 'C:\\repo\\bin\\shortsmith-mcp.js' -ShortsmithHome 'C:\\Users\\me\\shortsmith' -Tts 'fake'; ` +
+        `$o = @{ text = $r.Text; warnings = @($r.Warnings) } } catch { $o = @{ error = $_.Exception.Message } }; ` +
+        `[IO.File]::WriteAllText('${outFile}', ($o | ConvertTo-Json -Depth 4))`,
+    );
+    const o = JSON.parse(await readFile(outFile, 'utf8'));
+    return { text: o.text ?? '', warnings: o.warnings ?? [], error: o.error };
+  }
+
+  it('adds the server, env, approval policy and plugin override to an empty config', async () => {
+    const { text, warnings } = await update('', 1);
+    expect(warnings).toEqual([]);
+    expect(text).toContain('[mcp_servers.shortsmith]');
+    expect(text).toContain(`args = ['C:\\repo\\bin\\shortsmith-mcp.js']`);
+    expect(text).toMatch(/tool_timeout_sec = 1800/);
+    expect(text).toMatch(/env_vars = \["ELEVENLABS_API_KEY", "MESHY_API_KEY"\]/);
+    expect(text).toContain(`SHORTSMITH_HOME = 'C:\\Users\\me\\shortsmith'`);
+    expect(text).toContain(`SHORTSMITH_TTS = 'fake'`);
+    expect(text).toMatch(/approval_policy = \{ granular = \{[^\n]*mcp_elicitations = true/);
+    expect(text).toContain('[plugins."shortsmith".mcp_servers.shortsmith]');
+  });
+
+  it('puts approval_policy before the first table, replacing a plain top-level value', async () => {
+    const input = 'model = "gpt-6.2-sol"\napproval_policy = "on-request"\n\n[mcp_servers.other]\ncommand = "x"\n';
+    const { text } = await update(input, 2);
+    expect(text).toContain('# (replaced by shortsmith) approval_policy = "on-request"');
+    const active = [...text.matchAll(/^approval_policy\s*=/gm)];
+    expect(active).toHaveLength(1);
+    expect(active[0].index).toBeLessThan(text.indexOf('[mcp_servers.other]'));
+    expect(text).toContain('[mcp_servers.other]\ncommand = "x"');
+  });
+
+  it('is idempotent', async () => {
+    const once = (await update('model = "a"\n[mcp_servers.other]\ncommand = "x"\n', 3)).text;
+    const twice = (await update(once, 4)).text;
+    expect(twice).toBe(once);
+  });
+
+  it('keeps a granular policy that already allows elicitations, and warns about table forms it cannot edit', async () => {
+    const keep = 'approval_policy = { granular = { sandbox_approval = true, rules = true, mcp_elicitations = true, request_permissions = false, skill_approval = true } }\n';
+    const r1 = await update(keep, 5);
+    expect(r1.text.startsWith(keep)).toBe(true);
+    expect([...r1.text.matchAll(/^approval_policy\s*=/gm)]).toHaveLength(1);
+    const r2 = await update('[approval_policy.granular]\nmcp_elicitations = false\n', 6);
+    expect(r2.warnings.join('\n')).toMatch(/mcp_elicitations/);
+    expect([...r2.text.matchAll(/^approval_policy\s*=/gm)]).toHaveLength(0);
+  });
+
+  it('refuses a hand-written [mcp_servers.shortsmith] outside its block', async () => {
+    const r = await update('[mcp_servers.shortsmith]\ncommand = "node"\n', 7);
+    expect(r.error).toMatch(/already has \[mcp_servers\.shortsmith\]/);
+  });
+});
