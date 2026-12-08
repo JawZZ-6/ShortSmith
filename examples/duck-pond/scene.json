@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration": 8
+  },
+  "environment": {
+    "hdri": "lib:sky-kloofendal-01",
+    "exposure": 1,
+    "rotation": 40
+  },
+  "objects": [
+    {
+      "id": "box",
+      "asset": "lib:box-01",
+      "transform": {
+        "position": [
+          -0.6,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          25,
+          0
+        ],
+        "scale": 0.9
+      },
+      "motion": [
+        {
+          "type": "rotate",
+          "axis": "y",
+          "speed": 0.35
+        }
+      ]
+    },
+    {
+      "id": "sphere",
+      "asset": "lib:sphere-01",
+      "transform": {
+        "position": [
+          0.6,
+          0.15,
+          0.3
+        ],
+        "scale": 0.8
+      },
+      "motion": [
+        {
+          "type": "bob",
+          "amplitude": 0.12,
+          "period": 2.4
+        },
+        {
+          "type": "scale",
+          "from": 0.6,
+          "to": 1,
+          "start": 0,
+          "end": 1.2,
+          "ease": "out"
+        }
+      ]
+    }
+  ],
+  "camera": [
+    {
+      "shot": "s1",
+      "from": 0,
+      "to": 4,
+      "type": "orbit",
+      "target": [
+        0,
+        0.55,
+        0
+      ],
+      "distance": 5.6,
+      "height": 0.25,
+      "angle": -15,
+      "speed": 0.12,
+      "fov": 45
+    },
+    {
+      "shot": "s2",
+      "from": 4,
+      "to": 8,
+      "type": "dolly",
+      "fromPos": [
+        0.4,
+        0.5,
+        5.2
+      ],
+      "toPos": [
+        0.75,
+        0.75,
+        2.6
+      ],
+      "lookAt": "sphere",
+      "fov": 45,
+      "ease": "inOut"
+    }
+  ],
+  "post": {
+    "bloom": 0.15,
+    "toneMapping": "ACES"
+  },
+  "captions": {
+    "style": "bold-center",
+    "source": "audio/words.json"
+  }
+}

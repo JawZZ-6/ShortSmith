@@ -1,0 +1,14 @@
+{
+  "id": "sky-kloofendal-01",
+  "name": "Kloofendal 48d Partly Cloudy (Pure Sky), 1k",
+  "tags": ["sky", "clouds", "daylight", "outdoor", "hdri", "fixture"],
+  "kind": "hdri",
+  "source": "polyhaven",
+  "license": "CC0-1.0",
+  "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-08T00:00:00.000Z"
+}
