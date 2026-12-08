@@ -80,7 +80,13 @@ export const MotionSchema = z.discriminatedUnion('type', [
 export type Motion = z.infer<typeof MotionSchema>;
 
 const fov = z.number().gt(1).lt(179);
-const shotBase = { shot: z.string().min(1), from: time, to: time };
+const shotBase = {
+  shot: z.string().min(1),
+  from: time,
+  to: time,
+  /** Handheld sway, 0-1 (seeded by the shot id, so every render is the same). */
+  handheld: z.number().min(0).max(1).optional(),
+};
 
 export const CameraShotSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...shotBase, type: z.literal('static'), position: Vec3, lookAt: Target, fov: fov.default(35) }),
@@ -162,6 +168,18 @@ export const SceneSchema = z.strictObject({
     .strictObject({
       bloom: z.number().min(0).optional(),
       toneMapping: z.enum(['ACES', 'AgX', 'Neutral', 'None']).default('ACES'),
+      /** Film grain, 0-1 (seeded per frame). */
+      grain: z.number().min(0).max(1).optional(),
+      /** Darkened corners, 0-1. */
+      vignette: z.number().min(0).max(1).optional(),
+      /** Colour grade: warmth -1 (cool) to 1 (warm), saturation and contrast around 1. */
+      warmth: z.number().min(-1).max(1).optional(),
+      saturation: z.number().min(0).max(2).optional(),
+      contrast: z.number().min(0.5).max(1.5).optional(),
+      /** Motion-blur shutter angle in degrees (0 = off, 180 = film look). */
+      shutter: z.number().min(0).max(360).optional(),
+      /** Sub-frame samples averaged for motion blur. */
+      motionBlurSamples: z.number().int().min(1).max(16).optional(),
       dof: z
         .strictObject({ focus: z.string().min(1), aperture: z.number().positive().default(0.002), maxblur: z.number().positive().default(0.01) })
         .optional(),
@@ -169,7 +187,17 @@ export const SceneSchema = z.strictObject({
     .optional(),
   /** Rigid-body simulation, baked to physics.json (craft addendum §1). */
   physics: PhysicsSchema.optional(),
-  captions: z.strictObject({ style: z.literal('bold-center'), source: projectFile }).optional(),
+  captions: z
+    .strictObject({
+      style: z.literal('bold-center'),
+      source: projectFile,
+      color: color.optional(),
+      highlight: color.optional(),
+      stroke: color.optional(),
+      placement: z.enum(['lower', 'center', 'upper']).optional(),
+      size: z.number().min(0.5).max(1.6).optional(),
+    })
+    .optional(),
   audio: z
     .strictObject({
       narration: projectFile.optional(),

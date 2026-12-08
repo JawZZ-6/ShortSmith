@@ -1,0 +1,51 @@
+{
+  "name": "clean-studio",
+  "description": "Product-shot studio: neutral tone mapping, crisp, no grain, short shutter, locked-off camera, centred captions.",
+  "palette": {
+    "white": "#f7f7f5",
+    "grey": "#9aa0a6",
+    "blue": "#2f80ed",
+    "ink": "#1b1f24"
+  },
+  "environment": {
+    "exposure": 1,
+    "hdriMood": "studio, softbox, indoor, neutral"
+  },
+  "toneMapping": "Neutral",
+  "fov": {
+    "min": 20,
+    "max": 45,
+    "default": 28
+  },
+  "post": {
+    "bloom": 0,
+    "grain": 0,
+    "vignette": 0.1,
+    "warmth": 0,
+    "saturation": 0.95,
+    "contrast": 1.05,
+    "shutter": 90,
+    "motionBlurSamples": 4
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#2F80ED",
+    "stroke": "#1B1F24",
+    "placement": "center",
+    "size": 0.9
+  },
+  "graphics": {
+    "color": "#1B1F24",
+    "accent": "#2F80ED",
+    "background": "#F7F7F5"
+  },
+  "motion": {
+    "defaultEase": "inOut",
+    "handheld": 0
+  },
+  "sfx": {
+    "impact": "impact-soft",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-room"
+  }
+}

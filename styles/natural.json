@@ -1,0 +1,49 @@
+{
+  "name": "natural",
+  "description": "Plain daylight realism: neutral colours, no grain, no motion blur. shortsmith's original look.",
+  "palette": {
+    "ink": "#1d2533",
+    "paper": "#f4f1ea",
+    "accent": "#ffd400"
+  },
+  "environment": {
+    "exposure": 1,
+    "hdriMood": "daylight, partly cloudy, outdoor"
+  },
+  "toneMapping": "ACES",
+  "fov": {
+    "min": 20,
+    "max": 60,
+    "default": 35
+  },
+  "post": {
+    "bloom": 0,
+    "grain": 0,
+    "vignette": 0,
+    "warmth": 0,
+    "saturation": 1,
+    "contrast": 1,
+    "shutter": 0,
+    "motionBlurSamples": 6
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#FFD400",
+    "stroke": "#000000",
+    "placement": "lower",
+    "size": 1
+  },
+  "graphics": {
+    "color": "#FFFFFF",
+    "accent": "#FFD400",
+    "background": "#111111"
+  },
+  "motion": {
+    "handheld": 0
+  },
+  "sfx": {
+    "impact": "impact-soft",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-room"
+  }
+}

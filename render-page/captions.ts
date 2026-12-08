@@ -76,12 +76,21 @@ export function captionAt(lines: CaptionLine[], t: number): ActiveCaption | null
 
 export const CAPTION_FONT_FAMILY = 'Shortsmith Captions';
 
+export interface CaptionStyle {
+  color?: string;
+  highlight?: string;
+  stroke?: string;
+  placement?: 'lower' | 'center' | 'upper';
+  size?: number;
+}
+const PLACEMENT_Y = { lower: 0.7, center: 0.5, upper: 0.22 } as const;
+
 /** Draws the caption for time t onto a 2D context sized to the frame. */
-export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number): void {
+export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number, style: CaptionStyle = {}): void {
   const c = captionAt(lines, t);
   if (!c) return;
   const { width, height } = ctx.canvas;
-  let size = Math.round(width * 0.085);
+  let size = Math.round(width * 0.085 * (style.size ?? 1));
   const space = () => size * 0.28;
   const measure = () => {
     ctx.font = `800 ${size}px "${CAPTION_FONT_FAMILY}", sans-serif`;
@@ -94,7 +103,7 @@ export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[]
     size = Math.floor((size * maxWidth) / m.total);
     m = measure();
   }
-  const y = Math.round(height * 0.7);
+  const y = Math.round(height * PLACEMENT_Y[style.placement ?? 'lower']);
   let x = (width - m.total) / 2;
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -102,10 +111,10 @@ export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[]
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
   ctx.lineWidth = Math.max(4, size * 0.2);
-  ctx.strokeStyle = '#000000';
+  ctx.strokeStyle = style.stroke ?? '#000000';
   c.line.words.forEach((w, i) => {
     ctx.strokeText(w.text, x, y);
-    ctx.fillStyle = i === c.activeIndex ? '#FFD400' : '#FFFFFF';
+    ctx.fillStyle = i === c.activeIndex ? (style.highlight ?? '#FFD400') : (style.color ?? '#FFFFFF');
     ctx.fillText(w.text, x, y);
     x += m.widths[i] + space();
   });

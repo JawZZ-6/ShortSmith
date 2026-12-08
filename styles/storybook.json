@@ -1,0 +1,52 @@
+{
+  "name": "storybook",
+  "description": "Playful picture-book: bright, soft bloom, light grain, springy overshooting moves, big friendly captions.",
+  "palette": {
+    "sun": "#ffd166",
+    "berry": "#ef476f",
+    "leaf": "#06d6a0",
+    "sky": "#118ab2",
+    "bark": "#3d2c1e"
+  },
+  "environment": {
+    "exposure": 1.15,
+    "hdriMood": "sunny, meadow, bright, clear sky"
+  },
+  "toneMapping": "ACES",
+  "fov": {
+    "min": 25,
+    "max": 55,
+    "default": 35
+  },
+  "post": {
+    "bloom": 0.25,
+    "grain": 0.2,
+    "vignette": 0.25,
+    "warmth": 0.15,
+    "saturation": 1.2,
+    "contrast": 1.04,
+    "shutter": 120,
+    "motionBlurSamples": 6
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#FFD166",
+    "stroke": "#3D2C1E",
+    "placement": "lower",
+    "size": 1.1
+  },
+  "graphics": {
+    "color": "#FFFFFF",
+    "accent": "#EF476F",
+    "background": "#3D2C1E"
+  },
+  "motion": {
+    "defaultEase": "backOut",
+    "handheld": 0.1
+  },
+  "sfx": {
+    "impact": "impact-soft",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-wind"
+  }
+}

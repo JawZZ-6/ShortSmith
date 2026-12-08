@@ -10,7 +10,7 @@ const INPUTS: Partial<Record<Step, string[]>> = {
   narration: ['script.md', 'audio/narration.wav', 'audio/words.json'],
   storyboard: ['storyboard.json'],
   assets: ['assets.json'],
-  scene: ['scene.json'],
+  scene: ['scene.json', 'style.json'],
 };
 
 export function stepInputs(step: Step): string[] {

@@ -13,6 +13,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff2?url';
 import { evaluateScene, type EvaluateContext } from '../src/runtime/evaluate.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
@@ -33,6 +34,7 @@ interface Runtime {
   renderer: THREE.WebGLRenderer;
   composer: EffectComposer;
   bokeh?: BokehPass;
+  film?: ShaderPass;
   objects: Map<string, LoadedObject>;
   ctx: EvaluateContext;
   captions: CaptionLine[];
@@ -40,6 +42,40 @@ interface Runtime {
 }
 
 let rt: Runtime | null = null;
+
+/** Grain (seeded per frame index, so renders repeat exactly) and vignette, applied after tone mapping. */
+const FILM_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    grain: { value: 0 },
+    vignette: { value: 0 },
+    warmth: { value: 0 },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
+    seed: { value: 0 },
+    resolution: { value: new THREE.Vector2(1, 1) },
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float grain; uniform float vignette; uniform float seed; uniform vec2 resolution;
+    uniform float warmth; uniform float saturation; uniform float contrast;
+    varying vec2 vUv;
+    float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423) + seed * 17.0); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      c.rgb *= vec3(1.0 + 0.18 * warmth, 1.0 + 0.03 * warmth, 1.0 - 0.22 * warmth);
+      float l0 = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      c.rgb = mix(vec3(l0), c.rgb, saturation);
+      c.rgb = (c.rgb - 0.5) * contrast + 0.5;
+      c.rgb = clamp(c.rgb, 0.0, 1.0);
+      vec2 d = (vUv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
+      c.rgb *= 1.0 - vignette * smoothstep(0.2, 0.75, length(d));
+      float n = hash(floor(vUv * resolution)) - 0.5;
+      float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      c.rgb += n * grain * 0.16 * (1.0 - 0.6 * luma);
+      gl_FragColor = c;
+    }`,
+};
 
 const TONE: Record<string, THREE.ToneMapping> = {
   ACES: THREE.ACESFilmicToneMapping,
@@ -178,10 +214,23 @@ async function load(scene: Scene, assetUrls: Record<string, string>, words?: Wor
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), scene.post.bloom, 0.4, 0.85));
   }
   composer.addPass(new OutputPass());
+  let film: ShaderPass | undefined;
+  const p = scene.post ?? { toneMapping: 'ACES' };
+  const graded = (p.warmth ?? 0) !== 0 || (p.saturation ?? 1) !== 1 || (p.contrast ?? 1) !== 1;
+  if ((p.grain ?? 0) > 0 || (p.vignette ?? 0) > 0 || graded) {
+    film = new ShaderPass(FILM_SHADER);
+    film.uniforms.grain.value = p.grain ?? 0;
+    film.uniforms.vignette.value = p.vignette ?? 0;
+    film.uniforms.warmth.value = p.warmth ?? 0;
+    film.uniforms.saturation.value = p.saturation ?? 1;
+    film.uniforms.contrast.value = p.contrast ?? 1;
+    film.uniforms.resolution.value = new THREE.Vector2(width, height);
+    composer.addPass(film);
+  }
 
   await loadFont();
   const out = outCanvas.getContext('2d', { alpha: false })!;
-  rt = { scene, three, camera, renderer, composer, bokeh, objects, ctx, captions: groupWords(words ?? []), out };
+  rt = { scene, three, camera, renderer, composer, bokeh, film, objects, ctx, captions: groupWords(words ?? []), out };
   // Compile shaders up front so the first captured frame is not special.
   renderer.compile(three, camera);
   return { webglRenderer: webglRendererName(renderer) };
@@ -223,9 +272,10 @@ async function renderFrame(i: number): Promise<void> {
     (rt.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = camera.position.distanceTo(focusPoint);
   }
 
+  if (rt.film) rt.film.uniforms.seed.value = (i * 0.618034) % 1;
   composer.render(1 / scene.format.fps);
   out.drawImage(rt.renderer.domElement, 0, 0);
-  drawCaptions(out, rt.captions, t);
+  drawCaptions(out, rt.captions, t, scene.captions);
 }
 
 declare global {

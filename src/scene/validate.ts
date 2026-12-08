@@ -5,6 +5,8 @@ import { readAsset, verifyAssetFile } from '../library/read.ts';
 import { mediaDuration } from '../media/probe.ts';
 import { SceneSchema, assetIdOf, parseWordsFile, type Scene, type Target } from './schema.ts';
 import { bodySizes, ensurePhysics } from '../physics/store.ts';
+import { applyStyle } from '../style/apply.ts';
+import { projectStyle } from '../style/store.ts';
 
 export interface ValidationError {
   path: string;
@@ -62,7 +64,7 @@ export function scenePath(projectId: string): string {
   return path.join(projectDir(projectId), 'scene.json');
 }
 
-type ParseResult = { scene: Scene; errors: [] } | { scene: null; errors: ValidationError[] };
+type ParseResult = { scene: Scene; errors: []; warnings: ValidationError[] } | { scene: null; errors: ValidationError[] };
 
 async function parseSceneFile(projectId: string): Promise<ParseResult> {
   let text: string;
@@ -80,11 +82,19 @@ async function parseSceneFile(projectId: string): Promise<ParseResult> {
   } catch (err) {
     return { scene: null, errors: [{ path: '', message: `scene.json is not valid JSON: ${(err as Error).message}` }] };
   }
+  let warnings: ValidationError[] = [];
+  let style;
+  try {
+    style = await projectStyle(projectId);
+  } catch (err) {
+    return { scene: null, errors: [{ path: 'style.json', message: `the project's style.json is invalid: ${(err as Error).message}` }] };
+  }
+  if (style) ({ scene: json, warnings } = applyStyle(json, style));
   const parsed = SceneSchema.safeParse(json);
   if (!parsed.success) {
     return { scene: null, errors: parsed.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })) };
   }
-  return { scene: parsed.data, errors: [] };
+  return { scene: parsed.data, errors: [], warnings };
 }
 
 async function crossCheck(projectId: string, scene: Scene): Promise<ValidationError[]> {
@@ -270,12 +280,14 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors };
+  const warn = parsed.warnings.length ? { warnings: parsed.warnings } : {};
+  if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {
     const bake = (await ensurePhysics(projectId, parsed.scene))!;
     return {
       ok: true,
       errors,
+      ...warn,
       physics: { bodies: parsed.scene.physics.bodies.length, contacts: bake.contacts.length, fellOut: bake.fellOut },
     };
   } catch (err) {

@@ -1,0 +1,51 @@
+{
+  "name": "neon-night",
+  "description": "Night city energy: dark exposure, strong bloom on bright parts, magenta and cyan accents, punchy motion blur.",
+  "palette": {
+    "magenta": "#ff2bd6",
+    "cyan": "#22e4ff",
+    "violet": "#6b2bff",
+    "night": "#0a0618"
+  },
+  "environment": {
+    "exposure": 0.75,
+    "hdriMood": "night, city, dark, neon, moonlit"
+  },
+  "toneMapping": "ACES",
+  "fov": {
+    "min": 22,
+    "max": 55,
+    "default": 30
+  },
+  "post": {
+    "bloom": 0.6,
+    "grain": 0.15,
+    "vignette": 0.45,
+    "warmth": -0.3,
+    "saturation": 1.25,
+    "contrast": 1.12,
+    "shutter": 180,
+    "motionBlurSamples": 6
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#FF2BD6",
+    "stroke": "#120022",
+    "placement": "lower",
+    "size": 1
+  },
+  "graphics": {
+    "color": "#FFFFFF",
+    "accent": "#22E4FF",
+    "background": "#120022"
+  },
+  "motion": {
+    "defaultEase": "out",
+    "handheld": 0.15
+  },
+  "sfx": {
+    "impact": "impact-heavy",
+    "whoosh": "whoosh-fast",
+    "ambience": "ambience-room"
+  }
+}

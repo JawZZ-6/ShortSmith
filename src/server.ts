@@ -8,6 +8,7 @@ import { registerRenderTools } from './tools/render.ts';
 import { registerSceneTools } from './tools/scene.ts';
 import { registerScriptTools } from './tools/script.ts';
 import { registerStoryboardTools } from './tools/storyboard.ts';
+import { registerStyleTools } from './tools/style.ts';
 
 export interface ServerOptions {
   /**
@@ -33,6 +34,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   registerScriptTools(server, opts);
   registerNarrationTools(server, opts);
   registerStoryboardTools(server, opts);
+  registerStyleTools(server, opts);
   registerAssetTools(server, opts);
   registerAssetPlanTools(server, opts);
   registerSceneTools(server, opts);

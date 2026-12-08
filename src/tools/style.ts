@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ServerOptions } from '../server.ts';
+import { listStyles, readStyle, saveStyle, setProjectStyle } from '../style/store.ts';
+import type { StyleInput } from '../style/schema.ts';
+import { toolResult } from './util.ts';
+
+export function registerStyleTools(server: McpServer, _opts: ServerOptions): void {
+  server.registerTool(
+    'style_list',
+    {
+      title: 'List style presets',
+      description:
+        'Lists the look presets in ~/shortsmith/styles (built-in: natural, warm-film, neon-night, clean-studio, storybook, plus the ' +
+        "user's own). Returns { styles: [{ name, description, palette }] }. Show them to the user when choosing a look.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => toolResult(async () => ({ styles: await listStyles() })),
+  );
+
+  server.registerTool(
+    'style_get',
+    {
+      title: 'Read a style preset',
+      description: 'Returns the full style preset (palette, exposure, tone mapping, lens range, post, captions, graphics, motion, sfx).',
+      inputSchema: { name: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ name }) => toolResult(async () => ({ style: await readStyle(name) })),
+  );
+
+  server.registerTool(
+    'style_save',
+    {
+      title: 'Create or edit a style preset',
+      description:
+        'Saves a style preset as ~/shortsmith/styles/<name>.json (name: lowercase letters, digits, dashes). Every field is optional ' +
+        'and defaults to the natural look: description, palette {name: "#rrggbb"}, environment {exposure, hdriMood}, toneMapping ' +
+        '(ACES|AgX|Neutral|None), fov {min,max,default}, post {bloom, grain 0-1, vignette 0-1, shutter 0-360 degrees, ' +
+        'motionBlurSamples}, captions {color, highlight, stroke, placement lower|center|upper, size}, graphics {color, accent, ' +
+        'background}, motion {defaultEase, handheld 0-1}, sfx {impact, whoosh, ambience}. Returns { style }.',
+      inputSchema: { name: z.string(), style: z.record(z.string(), z.unknown()) },
+    },
+    ({ name, style }) => toolResult(async () => ({ style: await saveStyle(name, style as StyleInput) })),
+  );
+
+  server.registerTool(
+    'project_set_style',
+    {
+      title: "Set the video's style",
+      description:
+        "Snapshots a style preset into the project's style.json. The scene inherits it: every field scene.json leaves out " +
+        '(exposure, tone mapping, lens, grain, vignette, motion blur, caption colours, overlay colours, handheld, default ease, ' +
+        'sound roles) comes from the style; validation warns about off-style choices. Changing it later makes an approved scene ' +
+        'stale. Returns { style }.',
+      inputSchema: { id: z.string(), style: z.string().describe('A name from style_list') },
+    },
+    ({ id, style }) => toolResult(async () => ({ style: await setProjectStyle(id, style) })),
+  );
+}

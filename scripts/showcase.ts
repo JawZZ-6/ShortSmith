@@ -14,6 +14,8 @@ import { listAssets } from '../src/library/write.ts';
 import { createProject } from '../src/project/state.ts';
 import { ffmpegPath } from '../src/render/encode.ts';
 import { renderVideo } from '../src/render/video.ts';
+import { setProjectStyle } from '../src/style/store.ts';
+import { readFile } from 'node:fs/promises';
 import { projectDir } from '../src/config.ts';
 
 const run = promisify(execFile);
@@ -47,8 +49,14 @@ export async function hdri(): Promise<string> {
 }
 
 /** Renders a scene in a fresh "showcase-<name>" project; returns the MP4 path. */
-export async function renderScene(name: string, scene: Record<string, unknown>, files: Record<string, string> = {}): Promise<string> {
+export async function renderScene(
+  name: string,
+  scene: Record<string, unknown>,
+  files: Record<string, string> = {},
+  style?: string,
+): Promise<string> {
   const { id } = await createProject(`showcase ${name}`);
+  if (style) await setProjectStyle(id, style);
   const dir = projectDir(id);
   for (const [rel, from] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -137,6 +145,37 @@ async function clip02(): Promise<string> {
   return final;
 }
 
+/** words.json of the Kokoro e2e run, cut to the first `sec` seconds (captions without audio). */
+async function wordsUpTo(sec: number, file: string): Promise<string> {
+  const src = path.join(workspaceRoot(), 'videos', 'e2e-rubber-duck-5', 'audio', 'words.json');
+  const words = JSON.parse(await readFile(src, 'utf8')).words.filter((w: { end: number }) => w.end <= sec);
+  await writeFile(file, JSON.stringify({ words }));
+  return file;
+}
+
+async function clip04(): Promise<string> {
+  const sky = await hdri();
+  const words = await wordsUpTo(4.4, path.join(SHOWCASE, '.words-04.json'));
+  const scene = {
+    version: 1,
+    format: full(4.5),
+    environment: { hdri: sky, rotation: 120 },
+    objects: [
+      { id: 'pond', asset: 'lib:small-pond-04', transform: { position: [0, 0, 0] } },
+      { id: 'duck', asset: 'lib:rubber-duck-toy-01', transform: { position: [0, -0.034, 0], rotation: [0, 35, 0] }, motion: [{ type: 'bob', amplitude: 0.014, period: 2.4 }] },
+    ],
+    camera: [{ shot: 's1', from: 0, to: 4.5, type: 'orbit', target: 'duck', distance: 1.1, height: 0.3, angle: 20, speed: 0.3 }],
+    captions: { style: 'bold-center', source: 'audio/words.json' },
+  };
+  const parts = [];
+  for (const style of ['natural', 'warm-film', 'neon-night']) {
+    parts.push({ file: await renderScene(`04 ${style}`, scene, { 'audio/words.json': words }, style), label: `style: ${style}` });
+  }
+  const out = path.join(SHOWCASE, '04-style-presets.mp4');
+  await join(parts, out);
+  return out;
+}
+
 async function clip03(): Promise<string> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
@@ -194,7 +233,7 @@ async function clip03(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03 };
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });

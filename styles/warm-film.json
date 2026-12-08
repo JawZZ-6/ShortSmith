@@ -1,0 +1,51 @@
+{
+  "name": "warm-film",
+  "description": "Golden-hour film: warm highlights, soft bloom, fine grain, vignette, 180\u00b0 motion blur and a gently handheld camera.",
+  "palette": {
+    "amber": "#ffb547",
+    "rust": "#c4572b",
+    "cream": "#fff4e0",
+    "shadow": "#2b1d14"
+  },
+  "environment": {
+    "exposure": 1.1,
+    "hdriMood": "golden hour, sunset, warm, evening"
+  },
+  "toneMapping": "ACES",
+  "fov": {
+    "min": 24,
+    "max": 50,
+    "default": 32
+  },
+  "post": {
+    "bloom": 0.15,
+    "grain": 0.35,
+    "vignette": 0.35,
+    "warmth": 0.6,
+    "saturation": 1.1,
+    "contrast": 1.06,
+    "shutter": 180,
+    "motionBlurSamples": 6
+  },
+  "captions": {
+    "color": "#FFF4E0",
+    "highlight": "#FFB547",
+    "stroke": "#2B1D14",
+    "placement": "lower",
+    "size": 1
+  },
+  "graphics": {
+    "color": "#FFF4E0",
+    "accent": "#FFB547",
+    "background": "#2B1D14"
+  },
+  "motion": {
+    "defaultEase": "inOut",
+    "handheld": 0.3
+  },
+  "sfx": {
+    "impact": "impact-wood",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-wind"
+  }
+}
