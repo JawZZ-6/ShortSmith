@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withBakery } from '../assets/bakery.ts';
 import { importProcedural } from '../assets/importer.ts';
+import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
 import { addUsed } from '../assets/project-assets.ts';
 import { libraryDir } from '../config.ts';
@@ -99,6 +100,40 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
           ...(meta.stats ? { stats: meta.stats } : {}),
         };
+      }),
+  );
+
+  server.registerTool(
+    'asset_generate_3d',
+    {
+      title: 'Generate a 3D model from text (paid)',
+      description:
+        'Text-to-3D with Meshy, for specific objects the library and Poly Haven do not have. PAID: dryRun=true returns the quote ' +
+        '{ credits, usd } without spending. A real run needs the user-approved asset plan to list this exact prompt as a generate ' +
+        'item, then asks the user to confirm the cost, and respects the per-video budget. Takes 1-5 minutes (progress is reported). ' +
+        'Prompt tips: one object, its material and colour, "realistic", no scene or background. The model is normalized (pivot at ' +
+        'base; heightM scales it) and added to the video. Returns { assetId, ref, usd, credits, stats, thumb }.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        prompt: z.string().min(1).max(800),
+        quality: z.enum(['draft', 'standard', 'high']).optional().describe('draft 15 credits, standard 30 (default), high 35'),
+        name: z.string().min(1),
+        tags: z.array(z.string()),
+        heightM: z.number().positive().optional().describe('Real-world height in metres to scale the model to'),
+        dryRun: z.boolean().optional(),
+      },
+    },
+    ({ id, prompt, quality, name, tags, heightM, dryRun }, extra) =>
+      toolResult(async () => {
+        const token = extra._meta?.progressToken;
+        return runGenerate(server, id, { prompt, quality, name, tags, heightM, dryRun }, {
+          onProgress: (pct) => {
+            if (token === undefined) return;
+            void extra
+              .sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: pct, total: 100, message: `Generating ${name}: ${pct}%` } })
+              .catch(() => {});
+          },
+        });
       }),
   );
 
