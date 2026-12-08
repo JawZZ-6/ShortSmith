@@ -227,7 +227,15 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     else checkTarget(`${p}.target`, c.target);
   });
 
-  if (scene.post?.dof) checkTarget('post.dof.focus', scene.post.dof.focus);
+  const focus = scene.post?.dof?.focus;
+  if (typeof focus === 'string') checkTarget('post.dof.focus', focus);
+  else if (focus) {
+    focus.forEach((k, i) => {
+      checkTarget(`post.dof.focus[${i}].target`, k.target);
+      if (k.at > duration) add(`post.dof.focus[${i}].at`, `focus key at ${k.at}s is after the video ends (${duration}s)`);
+      if (i > 0 && k.at < focus[i - 1].at) add(`post.dof.focus[${i}].at`, 'focus keys must be in time order');
+    });
+  }
 
   // Project files.
   const checkFile = async (p: string, rel: string): Promise<string | null> => {

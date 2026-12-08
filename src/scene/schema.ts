@@ -181,7 +181,15 @@ export const SceneSchema = z.strictObject({
       /** Sub-frame samples averaged for motion blur. */
       motionBlurSamples: z.number().int().min(1).max(16).optional(),
       dof: z
-        .strictObject({ focus: z.string().min(1), aperture: z.number().positive().default(0.002), maxblur: z.number().positive().default(0.01) })
+        .strictObject({
+          /** An object id, or focus keys: at each key's time focus eases to its target over `pull` seconds (a focus pull). */
+          focus: z.union([
+            z.string().min(1),
+            z.array(z.strictObject({ at: nonNegTime, target: Target, pull: z.number().positive().default(0.6) })).min(1),
+          ]),
+          aperture: z.number().positive().default(0.002),
+          maxblur: z.number().positive().default(0.01),
+        })
         .optional(),
     })
     .optional(),

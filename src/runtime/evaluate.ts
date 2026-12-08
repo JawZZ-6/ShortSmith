@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
 import { lerp, mulberry32, progress } from './ease.ts';
 import { trackPose, type PhysicsBake } from '../physics/track.ts';
+import { aimWithHandheld, handheldOffset } from './camera-feel.ts';
 
 type V3 = [number, number, number];
 type Q4 = [number, number, number, number];
@@ -20,6 +21,7 @@ export interface CameraFrame {
   shot: string;
 }
 export interface FrameState {
+  time: number;
   objects: Record<string, ObjectFrame>;
   camera: CameraFrame;
 }
@@ -238,7 +240,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     objects[o.id] = frame;
   }
 
-  return { objects, camera: evaluateCamera(scene, t, resolve, objectPos) };
+  return { time: t, objects, camera: evaluateCamera(scene, t, resolve, objectPos) };
 }
 
 /** The shot active at t: the last one with from <= t (so at a boundary the later shot wins). */
@@ -285,6 +287,11 @@ function evaluateCamera(
       position = target.clone().add(new Vector3(0, h, c.distance));
       break;
     }
+  }
+  if (c.handheld) {
+    const h = handheldOffset(c.shot, t, c.handheld);
+    position.add(new Vector3(...h.position));
+    target = aimWithHandheld(position, target, h.yaw, h.pitch);
   }
   return { position: tuple3(position), target: tuple3(target), fov: c.fov, shot: c.shot };
 }

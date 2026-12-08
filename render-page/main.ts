@@ -15,7 +15,9 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff2?url';
-import { evaluateScene, type EvaluateContext } from '../src/runtime/evaluate.ts';
+import { evaluateScene, type EvaluateContext, type FrameState } from '../src/runtime/evaluate.ts';
+import { blurSampleTimes, focusDistanceAt } from '../src/runtime/camera-feel.ts';
+import { drawOverlays } from './overlays.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
 import type { PhysicsBake } from '../src/physics/track.ts';
 import { CAPTION_FONT_FAMILY, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
@@ -39,6 +41,17 @@ interface Runtime {
   ctx: EvaluateContext;
   captions: CaptionLine[];
   out: CanvasRenderingContext2D;
+  /** Motion-blur accumulation canvas. */
+  accum: CanvasRenderingContext2D;
+  /** Frames per second actually rendered (lower for drafts). */
+  fps: number;
+  /** Drafts skip motion blur. */
+  noBlur: boolean;
+}
+
+export interface LoadOptions {
+  fps?: number;
+  noBlur?: boolean;
 }
 
 let rt: Runtime | null = null;
@@ -103,7 +116,13 @@ function requireUrl(assetUrls: Record<string, string>, ref: string): string {
   return url;
 }
 
-async function load(scene: Scene, assetUrls: Record<string, string>, words?: Word[], physics?: PhysicsBake): Promise<{ webglRenderer: string }> {
+async function load(
+  scene: Scene,
+  assetUrls: Record<string, string>,
+  words?: Word[],
+  physics?: PhysicsBake,
+  opts: LoadOptions = {},
+): Promise<{ webglRenderer: string }> {
   const { width, height } = scene.format;
   const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
   const outCanvas = document.getElementById('out') as HTMLCanvasElement;
@@ -230,18 +249,35 @@ async function load(scene: Scene, assetUrls: Record<string, string>, words?: Wor
 
   await loadFont();
   const out = outCanvas.getContext('2d', { alpha: false })!;
-  rt = { scene, three, camera, renderer, composer, bokeh, film, objects, ctx, captions: groupWords(words ?? []), out };
+  const accumCanvas = document.createElement('canvas');
+  accumCanvas.width = width;
+  accumCanvas.height = height;
+  const accum = accumCanvas.getContext('2d', { alpha: false })!;
+  rt = {
+    scene,
+    three,
+    camera,
+    renderer,
+    composer,
+    bokeh,
+    film,
+    objects,
+    ctx,
+    captions: groupWords(words ?? []),
+    out,
+    accum,
+    fps: opts.fps ?? scene.format.fps,
+    noBlur: opts.noBlur ?? false,
+  };
   // Compile shaders up front so the first captured frame is not special.
   renderer.compile(three, camera);
   return { webglRenderer: webglRendererName(renderer) };
 }
 
-async function renderFrame(i: number): Promise<void> {
-  if (!rt) throw new Error('shortsmith.load() has not been called');
-  const { scene, three, camera, composer, objects, ctx, out } = rt;
-  const t = i / scene.format.fps;
+/** Poses every object and the camera for time t. */
+function applyState(t: number): FrameState {
+  const { scene, camera, objects, ctx } = rt!;
   const state = evaluateScene(scene, t, ctx);
-
   for (const [id, o] of objects) {
     const f = state.objects[id];
     o.root.position.fromArray(f.position);
@@ -259,22 +295,44 @@ async function renderFrame(i: number): Promise<void> {
     }
     if (o.mixer && f.clipTime !== undefined) o.mixer.setTime(f.clipTime);
   }
-
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;
   camera.updateProjectionMatrix();
   camera.lookAt(new THREE.Vector3(...state.camera.target));
   camera.updateMatrixWorld();
+  if (rt!.bokeh) (rt!.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = focusDistanceAt(scene, state, ctx, t);
+  return state;
+}
 
-  if (rt.bokeh && scene.post?.dof) {
-    const f = state.objects[scene.post.dof.focus];
-    const focusPoint = new THREE.Vector3(...f.position).add(new THREE.Vector3(...(ctx.focusOffsets?.[scene.post.dof.focus] ?? [0, 0, 0])));
-    (rt.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = camera.position.distanceTo(focusPoint);
-  }
-
+/**
+ * Draws frame i (t = i / fps). With a shutter, the 3D frame is the average of sub-frame samples (motion blur);
+ * captions and overlays are drawn once, sharp, on top.
+ */
+async function renderFrame(i: number): Promise<void> {
+  if (!rt) throw new Error('shortsmith.load() has not been called');
+  const { scene, composer, out, accum } = rt;
+  const t = i / rt.fps;
+  const times = blurSampleTimes(scene, i, { fps: rt.fps, noBlur: rt.noBlur });
   if (rt.film) rt.film.uniforms.seed.value = (i * 0.618034) % 1;
-  composer.render(1 / scene.format.fps);
-  out.drawImage(rt.renderer.domElement, 0, 0);
+  let state: FrameState | null = null;
+  if (times.length === 1) {
+    state = applyState(times[0]);
+    composer.render(1 / rt.fps);
+    out.globalAlpha = 1;
+    out.drawImage(rt.renderer.domElement, 0, 0);
+  } else {
+    times.forEach((ts, k) => {
+      applyState(ts);
+      composer.render(1 / rt!.fps);
+      accum.globalAlpha = 1 / (k + 1);
+      accum.drawImage(rt!.renderer.domElement, 0, 0);
+    });
+    out.globalAlpha = 1;
+    out.drawImage(accum.canvas, 0, 0);
+    // Overlays anchor to objects where they are at the frame time.
+    state = applyState(t);
+  }
+  drawOverlays(out, scene, state, rt.camera, t);
   drawCaptions(out, rt.captions, t, scene.captions);
 }
 

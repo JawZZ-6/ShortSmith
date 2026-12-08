@@ -176,6 +176,47 @@ async function clip04(): Promise<string> {
   return out;
 }
 
+async function clip08(): Promise<string> {
+  const floor = await procedural('showcase floor 2', FLOOR_CODE);
+  const ball = await procedural('showcase ball', BALL_CODE);
+  const block = await procedural('showcase block 2', blockCode('#29335c'));
+  const sky = await hdri();
+  const make = (feel: boolean) => ({
+    version: 1,
+    format: half(7),
+    environment: { hdri: sky, exposure: 1, rotation: 120 },
+    objects: [
+      { id: 'floor', asset: floor, transform: { position: [0, 0, 0] } },
+      { id: 'duck', asset: 'lib:rubber-duck-toy-01', transform: { position: [-0.12, 0, 0.55], rotation: [0, 25, 0] } },
+      { id: 'block', asset: block, transform: { position: [0.35, 0, -1.6], rotation: [0, 20, 0] } },
+      {
+        id: 'ball',
+        asset: ball,
+        transform: { position: [-1.6, 0, -0.4] },
+        motion: [
+          { type: 'path', points: [[0, 0.05, 0], [1.6, 0.35, 0], [3.2, 0.05, 0]], from: 0.8, to: 1.4, ease: 'linear' },
+          { type: 'path', points: [[3.2, 0.05, 0], [1.6, 0.35, -0.3], [0, 0.05, 0]], from: 4.6, to: 5.2, ease: 'linear' },
+        ].slice(0, 1),
+      },
+    ],
+    camera: [
+      { shot: 's1', from: 0, to: 7, type: 'static', position: [0, 0.32, 1.55], lookAt: [0, 0.12, 0], fov: 40, ...(feel ? { handheld: 0.8 } : {}) },
+    ],
+    post: feel
+      ? {
+          shutter: 270,
+          motionBlurSamples: 10,
+          dof: { focus: [{ at: 0, target: 'duck' }, { at: 2.6, target: 'block', pull: 0.9 }, { at: 5, target: 'duck', pull: 0.6 }], aperture: 0.012, maxblur: 0.014 },
+        }
+      : { shutter: 0 },
+  });
+  const plain = await renderScene('08 plain', make(false));
+  const feel = await renderScene('08 feel', make(true));
+  const out = path.join(SHOWCASE, '08-motion-blur-focus.mp4');
+  await stack(plain, 'WITHOUT: sharp, locked off', feel, 'WITH: motion blur, focus pulls, handheld', out);
+  return out;
+}
+
 async function clip03(): Promise<string> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
@@ -233,7 +274,7 @@ async function clip03(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04 };
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });
