@@ -1,0 +1,298 @@
+/**
+ * Bakery page (spec §8): three.js work for the asset pipeline, run in an offline, isolated Chromium page.
+ * Bundled as an IIFE (global `shortsmithBake`) and injected into about:blank; inputs and outputs are base64.
+ * Nothing here reads the network: glTF side files arrive in memory and are served to the loader as blob URLs.
+ */
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+export const MAX_TEXTURE = 2048;
+
+export interface ModelStats {
+  height_m: number;
+  width_m: number;
+  depth_m: number;
+  triangles: number;
+}
+
+function fromB64(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toB64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ktx2: 'image/ktx2', bin: 'application/octet-stream' };
+
+async function loadGltf(main: string, files: Record<string, string>): Promise<GLTF> {
+  const urls = new Map<string, string>();
+  for (const [name, b64] of Object.entries(files)) {
+    const ext = name.split('.').pop()?.toLowerCase() ?? '';
+    urls.set(name.replace(/\\/g, '/'), URL.createObjectURL(new Blob([fromB64(b64)], { type: MIME[ext] ?? 'application/octet-stream' })));
+  }
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => {
+    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+    const key = decodeURI(url).replace(/^\.\//, '');
+    const hit = urls.get(key);
+    if (!hit) throw new Error(`glTF references "${key}", which was not provided`);
+    return hit;
+  });
+  const mainBytes = fromB64(files[main] ?? '');
+  if (!mainBytes.length) throw new Error(`main file "${main}" is missing`);
+  const loader = new GLTFLoader(manager);
+  return loader.parseAsync(mainBytes.buffer, '');
+}
+
+function countTriangles(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const g = mesh.geometry;
+    n += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+  });
+  return Math.round(n);
+}
+
+function statsOf(root: THREE.Object3D): ModelStats & { min: number[]; max: number[] } {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root, true);
+  if (box.isEmpty()) throw new Error('the model has no geometry');
+  const size = box.getSize(new THREE.Vector3());
+  const r = (x: number) => Math.round(x * 10000) / 10000;
+  return {
+    height_m: r(size.y),
+    width_m: r(size.x),
+    depth_m: r(size.z),
+    triangles: countTriangles(root),
+    min: box.min.toArray().map(r),
+    max: box.max.toArray().map(r),
+  };
+}
+
+/** Wraps `root` so its pivot is the base centre (min y = 0, x/z centred), optionally rotated and scaled to a height. */
+function normalizeObject(root: THREE.Object3D, opts: { targetHeight?: number; rotateY?: number }): THREE.Object3D {
+  const inner = new THREE.Group();
+  inner.name = 'normalized';
+  inner.add(root);
+  const spin = new THREE.Group();
+  spin.rotation.y = THREE.MathUtils.degToRad(opts.rotateY ?? 0);
+  spin.add(inner);
+  const outer = new THREE.Group();
+  outer.name = root.name || 'asset';
+  outer.add(spin);
+  outer.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(spin, true);
+  if (box.isEmpty()) throw new Error('the model has no geometry');
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const scale = opts.targetHeight && opts.targetHeight > 0 ? opts.targetHeight / Math.max(size.y, 1e-6) : 1;
+  // spin is rotated, so offset it in outer space: position spin so the box's base centre lands at the origin.
+  spin.position.set(-center.x, -box.min.y, -center.z);
+  outer.scale.setScalar(scale);
+  outer.updateMatrixWorld(true);
+  return outer;
+}
+
+async function exportGlb(root: THREE.Object3D, animations: THREE.AnimationClip[]): Promise<ArrayBuffer> {
+  const exporter = new GLTFExporter();
+  const out = await exporter.parseAsync(root, { binary: true, maxTextureSize: MAX_TEXTURE, animations, onlyVisible: false });
+  return out as ArrayBuffer;
+}
+
+export async function normalize(args: { main: string; files: Record<string, string>; targetHeight?: number; rotateY?: number }) {
+  const gltf = await loadGltf(args.main, args.files);
+  const root = normalizeObject(gltf.scene, args);
+  const glb = await exportGlb(root, gltf.animations);
+  const { min: _min, max: _max, ...stats } = statsOf(root);
+  return { glb: toB64(glb), stats, animations: gltf.animations.map((a) => a.name) };
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (...args: string[]) => (...a: unknown[]) => Promise<unknown>;
+
+export async function procedural(args: { code: string; params: Record<string, unknown>; seed: number; targetHeight?: number }) {
+  let fn: (...a: unknown[]) => Promise<unknown>;
+  try {
+    fn = new AsyncFunction('THREE', 'params', 'rng', `"use strict";\n${args.code}`);
+  } catch (err) {
+    throw new Error(`the procedural code does not compile: ${(err as Error).message}`);
+  }
+  let result: unknown;
+  try {
+    result = await fn(THREE, args.params ?? {}, mulberry32(args.seed));
+  } catch (err) {
+    throw new Error(`the procedural code threw: ${(err as Error).message}`);
+  }
+  if (!result || !(result as THREE.Object3D).isObject3D) {
+    throw new Error('the procedural code must return a THREE.Object3D (e.g. a Mesh or Group)');
+  }
+  const root = normalizeObject(result as THREE.Object3D, { targetHeight: args.targetHeight });
+  const glb = await exportGlb(root, (result as THREE.Object3D).animations ?? []);
+  const { min: _min, max: _max, ...stats } = statsOf(root);
+  return { glb: toB64(glb), stats };
+}
+
+export async function inspect(args: { glb: string }) {
+  const gltf = await loadGltf('model.glb', { 'model.glb': args.glb });
+  const s = statsOf(gltf.scene);
+  let maxTexture = 0;
+  gltf.scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      for (const v of Object.values(m as unknown as Record<string, unknown>)) {
+        const tex = v as THREE.Texture | null;
+        if (tex && (tex as THREE.Texture).isTexture && tex.image) {
+          const img = tex.image as { width?: number; height?: number };
+          maxTexture = Math.max(maxTexture, img.width ?? 0, img.height ?? 0);
+        }
+      }
+    }
+  });
+  return { ...s, maxTexture, animations: gltf.animations.map((a) => a.name) };
+}
+
+function makeRenderer(size: number): THREE.WebGLRenderer {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
+  r.setPixelRatio(1);
+  r.setSize(size, size, false);
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  return r;
+}
+
+function pngOf(renderer: THREE.WebGLRenderer): string {
+  const url = renderer.domElement.toDataURL('image/png');
+  return url.slice(url.indexOf(',') + 1);
+}
+
+export async function thumbnail(args: { glb?: string; hdr?: string; size?: number }) {
+  const size = args.size ?? 512;
+  const renderer = makeRenderer(size);
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+  try {
+    if (args.hdr) {
+      const url = URL.createObjectURL(new Blob([fromB64(args.hdr)]));
+      const tex = await new HDRLoader().loadAsync(url);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      scene.background = tex;
+      scene.environment = pmrem.fromEquirectangular(tex).texture;
+      const geo = new THREE.SphereGeometry(0.5, 64, 32);
+      const chrome = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.05 }));
+      const matte = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0, roughness: 0.9 }));
+      chrome.position.set(-0.6, 0, 0);
+      matte.position.set(0.6, 0, 0);
+      scene.add(chrome, matte);
+      camera.fov = 50;
+      camera.position.set(0, 0.35, 3.2);
+      camera.lookAt(0, 0.1, 0);
+    } else if (args.glb) {
+      const gltf = await loadGltf('model.glb', { 'model.glb': args.glb });
+      scene.add(gltf.scene);
+      scene.background = new THREE.Color('#c7ccd4');
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      const key = new THREE.DirectionalLight(0xffffff, 1.2);
+      key.position.set(3, 5, 4);
+      scene.add(key);
+      gltf.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltf.scene, true);
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
+      const dir = new THREE.Vector3(0.75, 0.45, 1).normalize();
+      camera.position.copy(sphere.center).addScaledVector(dir, dist);
+      camera.near = dist / 100;
+      camera.far = dist * 10;
+      camera.updateProjectionMatrix();
+      camera.lookAt(sphere.center);
+    } else {
+      throw new Error('thumbnail needs a glb or an hdr');
+    }
+    renderer.render(scene, camera);
+    return pngOf(renderer);
+  } finally {
+    pmrem.dispose();
+    renderer.dispose();
+  }
+}
+
+export interface Card {
+  png: string;
+  title: string;
+  badge: string;
+  note: string;
+}
+
+const BADGE_COLORS: Record<string, string> = { reused: '#2e7d32', downloaded: '#1565c0', generated: '#ad1457', procedural: '#ef6c00' };
+
+function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > max) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+export async function contactSheet(args: { cards: Card[]; title?: string }) {
+  const cols = 3;
+  const cardW = 360;
+  const cardH = 450;
+  const header = 110;
+  const rows = Math.max(1, Math.ceil(args.cards.length / cols));
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cardW;
+  canvas.height = header + rows * cardH;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#14171c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillText(fitText(ctx, args.title ?? 'Assets', canvas.width - 60), 30, 30);
+  for (const [i, card] of args.cards.entries()) {
+    const x = (i % cols) * cardW + 20;
+    const y = header + Math.floor(i / cols) * cardH;
+    const bmp = await createImageBitmap(new Blob([fromB64(card.png)], { type: 'image/png' }));
+    ctx.drawImage(bmp, x, y, 320, 320);
+    ctx.fillStyle = BADGE_COLORS[card.badge] ?? '#555';
+    ctx.font = 'bold 20px sans-serif';
+    const bw = ctx.measureText(card.badge).width + 20;
+    ctx.fillRect(x + 8, y + 8, bw, 32);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(card.badge, x + 18, y + 14);
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(fitText(ctx, card.title, 320), x, y + 332);
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#b8c0cc';
+    ctx.fillText(fitText(ctx, card.note, 320), x, y + 366);
+  }
+  const url = canvas.toDataURL('image/png');
+  return url.slice(url.indexOf(',') + 1);
+}
+
+export const ready = true;
