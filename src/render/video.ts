@@ -12,6 +12,28 @@ export interface RenderResult {
   warning?: string;
 }
 
+const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+/** Renames with retries: on Windows a player or antivirus can briefly hold the target open. */
+async function replaceFile(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (!LOCKED.has(code)) throw err;
+      if (attempt >= 5) {
+        throw new Error(
+          `The video rendered, but ${to} could not be replaced (${code}): it is probably open in a video player. ` +
+            `Close final.mp4 and render again, or use the finished file ${from}.`,
+        );
+      }
+      await new Promise((r) => setTimeout(r, 150 * 2 ** attempt));
+    }
+  }
+}
+
 /**
  * Renders the project's scene to out/final.mp4. Frames go to ffmpeg as they are drawn; the file is written as
  * out/final.partial.mp4 and renamed only on success, so a failed or interrupted render never leaves a final.mp4.
@@ -47,7 +69,6 @@ export async function renderVideo(
     }
     await encoder.finish();
     await stat(partial);
-    await rename(partial, finalFile);
   } catch (err) {
     await encoder.abort();
     await rm(partial, { force: true, maxRetries: 5, retryDelay: 100 });
@@ -55,6 +76,8 @@ export async function renderVideo(
   } finally {
     await renderer.close();
   }
+  // The encode is complete; from here on never delete it.
+  await replaceFile(partial, finalFile);
   return {
     file: finalFile,
     durationSec,

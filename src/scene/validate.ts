@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
+import { mediaDuration } from '../media/probe.ts';
 import { SceneSchema, WordsSchema, assetIdOf, type Scene, type Target } from './schema.ts';
 
 export interface ValidationError {
@@ -21,6 +22,9 @@ export class SceneInvalidError extends Error {
     this.errors = errors;
   }
 }
+
+/** Slack for times that end "at" the video end (one frame is 0.033 s). */
+const TOLERANCE = 0.05;
 
 export function formatPath(parts: readonly PropertyKey[]): string {
   let out = '';
@@ -116,8 +120,12 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
         add(`${base}.asset`, (err as Error).message);
       }
     }
+    let paths = 0;
     o.motion?.forEach((m, j) => {
       const mp = `${base}.motion[${j}]`;
+      if (m.type === 'path' && ++paths > 1) {
+        add(mp, `object "${o.id}" can have only one path motion; put all the waypoints in one path`);
+      }
       if (m.type === 'path') checkWindow(mp, m.from, m.to, `path motion of "${o.id}"`);
       if (m.type === 'scale' || m.type === 'fade') checkWindow(mp, m.start, m.end, `${m.type} motion of "${o.id}"`);
       if (m.type === 'lookAt') {
@@ -187,13 +195,27 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     const abs = await checkFile('captions.source', scene.captions.source);
     if (abs) {
       try {
-        WordsSchema.parse(JSON.parse(await readFile(abs, 'utf8')));
+        const words = WordsSchema.parse(JSON.parse(await readFile(abs, 'utf8')));
+        const late = words.find((w) => w.end > duration + TOLERANCE);
+        if (late) add('captions.source', `caption word "${late.text}" ends at ${late.end}s, after the video ends (${duration}s)`);
       } catch (err) {
         add('captions.source', `"${scene.captions.source}" is not a valid words file ([{text,start,end}]): ${(err as Error).message}`);
       }
     }
   }
-  if (scene.audio?.narration) await checkFile('audio.narration', scene.audio.narration);
+  if (scene.audio?.narration) {
+    const abs = await checkFile('audio.narration', scene.audio.narration);
+    if (abs) {
+      try {
+        const len = await mediaDuration(abs);
+        if (len > duration + TOLERANCE) {
+          add('audio.narration', `narration lasts ${len.toFixed(2)}s but the video is ${duration}s; it would be cut off. Make format.duration at least ${Math.ceil(len * 10) / 10}s.`);
+        }
+      } catch (err) {
+        add('audio.narration', `cannot read "${scene.audio.narration}" as audio: ${(err as Error).message}`);
+      }
+    }
+  }
   if (scene.audio?.music) await checkFile('audio.music.file', scene.audio.music.file);
 
   return errors;

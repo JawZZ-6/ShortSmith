@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
-import { loadProject, markDraft } from '../../src/project/state.ts';
+import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
 import { createProject } from '../../src/project/state.ts';
 import type { ServerOptions } from '../../src/server.ts';
 import { setupWorkspace } from '../helpers/workspace.ts';
@@ -16,6 +16,8 @@ afterEach(async () => {
   mcp = undefined;
   await ws.cleanup();
 });
+
+const mcp_approveDirect = (id: string, step: 'script' | 'narration') => approveStep(id, step);
 
 async function draftScript(): Promise<string> {
   const { id } = await createProject('approve me');
@@ -97,6 +99,34 @@ describe('approve_step', () => {
     await mcp!.call('approve_step', { id, step: 'script' });
     expect(prompts).toEqual([]);
     expect((await loadProject(id)).steps.script.status).toBe('approved');
+  });
+
+  it('refuses a stale step (it must be redone first) without prompting', async () => {
+    const { id } = await createProject('stale one');
+    await markDraft(id, 'script', 'a');
+    await mcp_approveDirect(id, 'script');
+    await markDraft(id, 'narration', 'n');
+    await mcp_approveDirect(id, 'narration');
+    await markDraft(id, 'script', 'b');
+    await mcp_approveDirect(id, 'script'); // narration is now stale
+    const prompts = await withElicitation({ action: 'accept', content: { approve: true } });
+    const res = await mcp!.call('approve_step', { id, step: 'narration' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/stale/);
+    expect(prompts).toEqual([]);
+  });
+
+  it('does not approve a draft that changed while the user was being asked', async () => {
+    const id = await draftScript();
+    mcp = await connect({}, { elicitation: { form: {} } });
+    mcp.client.setRequestHandler(ElicitRequestSchema, async () => {
+      await markDraft(id, 'script', 'changed-during-prompt');
+      return { action: 'accept', content: { approve: true } };
+    });
+    const res = await mcp.call('approve_step', { id, step: 'script' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/changed/);
+    expect((await loadProject(id)).steps.script).toMatchObject({ status: 'draft', inputHash: 'changed-during-prompt' });
   });
 
   it('refuses a pending step before asking the user anything', async () => {

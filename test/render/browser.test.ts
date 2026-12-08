@@ -15,10 +15,17 @@ describe('classifyRenderer', () => {
     for (const name of [
       'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
       'llvmpipe (LLVM 15.0.7, 256 bits)',
-      'Microsoft Basic Render Driver (Software)',
     ]) {
-      expect(classifyRenderer(name)).toEqual({ isSoftware: true, warning: SOFTWARE_WARNING });
+      expect(classifyRenderer(name).isSoftware).toBe(true);
     }
+    expect(classifyRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)').warning).toBe(
+      SOFTWARE_WARNING,
+    );
+  });
+  it('flags Windows WARP (Microsoft Basic Render Driver) as software, naming it in the warning', () => {
+    const r = classifyRenderer('ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)');
+    expect(r.isSoftware).toBe(true);
+    expect(r.warning).toBe('Rendering on CPU (Microsoft Basic Render Driver); expect slow renders. Check GPU drivers.');
   });
   it('accepts a hardware ANGLE renderer without a warning', () => {
     expect(classifyRenderer('ANGLE (Vendor, Some GPU Direct3D11 vs_5_0 ps_5_0, D3D11)')).toEqual({ isSoftware: false });

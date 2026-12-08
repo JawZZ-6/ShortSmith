@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { projectDir } from '../../src/config.ts';
+import { writeSine } from '../helpers/media.ts';
 import path from 'node:path';
 import { validateScene } from '../../src/scene/validate.ts';
 import { readAsset } from '../../src/library/read.ts';
@@ -141,6 +143,45 @@ describe('validateScene', () => {
   it('rejects a project file path that escapes the project folder', async () => {
     const r = await check((s) => (s.audio = { narration: '../../secret.wav' }));
     expect(errorAt(r, 'audio.narration').message).toMatch(/inside the project/);
+  });
+
+  it('rejects narration longer than the video (it would be cut off)', async () => {
+    const scene = basicScene();
+    scene.audio = { narration: 'audio/narration.wav' };
+    const id = await makeProject(scene);
+    writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 3);
+    const r = await validateScene(id);
+    expect(errorAt(r, 'audio.narration').message).toMatch(/3(.0+)?s.*2s|cut off/);
+  });
+
+  it('accepts narration that fits inside the video', async () => {
+    const scene = basicScene();
+    scene.audio = { narration: 'audio/narration.wav' };
+    const id = await makeProject(scene);
+    writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 1.5);
+    expect(await validateScene(id)).toEqual({ ok: true, errors: [] });
+  });
+
+  it('rejects caption words that end after the video', async () => {
+    const scene = basicScene();
+    scene.captions = { style: 'bold-center', source: 'audio/words.json' };
+    const id = await makeProject(scene);
+    await mkdir(path.join(projectDir(id), 'audio'), { recursive: true });
+    await writeFile(
+      path.join(projectDir(id), 'audio', 'words.json'),
+      JSON.stringify([{ text: 'hello', start: 0, end: 1 }, { text: 'late', start: 1.8, end: 2.6 }]),
+    );
+    expect(errorAt(await validateScene(id), 'captions.source').message).toContain('late');
+  });
+
+  it('rejects a second path motion on the same object', async () => {
+    const r = await check((s) => {
+      s.objects[0].motion = [
+        { type: 'path', points: [[0, 0, 0], [1, 0, 0]], from: 0, to: 1 },
+        { type: 'path', points: [[1, 0, 0], [2, 0, 0]], from: 1, to: 2 },
+      ];
+    });
+    expect(errorAt(r, 'objects[0].motion[1]').message).toMatch(/one path/);
   });
 
   it('rejects duplicate object ids', async () => {

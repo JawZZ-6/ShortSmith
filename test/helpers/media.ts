@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
@@ -18,4 +18,14 @@ export function probe(file: string): Probe {
 export function writeSine(file: string, seconds: number, freq = 440): void {
   mkdirSync(path.dirname(file), { recursive: true });
   execFileSync(ffmpegPath as unknown as string, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=${seconds}:sample_rate=48000`, file]);
+}
+
+/** Mean volume (dB) of the audio between start and start+seconds. */
+export function meanVolume(file: string, start: number, seconds: number): number {
+  const r = spawnSync(ffmpegPath as unknown as string, ['-hide_banner', '-ss', String(start), '-t', String(seconds), '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], {
+    encoding: 'utf8',
+  });
+  const m = /mean_volume: (-?[\d.]+|-inf) dB/.exec(r.stderr);
+  if (!m) throw new Error(`no volumedetect output:\n${r.stderr}`);
+  return m[1] === '-inf' ? -Infinity : Number(m[1]);
 }

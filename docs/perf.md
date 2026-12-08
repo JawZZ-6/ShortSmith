@@ -11,7 +11,7 @@ These numbers are from the owner's **office PC**, which has an integrated GPU. T
 | Without those flags | SwiftShader (software) |
 | Smoke example | `examples/duck-pond`: 8 s, 1080×1920, 30 fps, HDRI + bloom + captions, 2 objects |
 | Preview, 2 frames (includes browser start) | 4.2 s |
-| Full render, 240 frames (includes browser start and encode) | 24.1 s, about 9.9 frames/s, about 3× real time |
+| Full render, 240 frames (includes browser start and encode) | 24.1 s on the first run, 20.0 s on a re-run after the review fixes; about 10-12 frames/s, about 2.5-3× real time |
 | Output | H.264 High, yuv420p, 30/1, AAC silent track, 8.000 s |
 
 At this rate a 60 s Short takes about 3 minutes on this PC.

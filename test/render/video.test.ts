@@ -1,12 +1,14 @@
 // @gpu — renders real frames in headless Chromium and encodes with ffmpeg.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { holdOpenExclusive } from '../helpers/lock.ts';
 import path from 'node:path';
 import { renderVideo } from '../../src/render/video.ts';
 import { audioFilterGraph } from '../../src/render/encode.ts';
 import { projectDir } from '../../src/config.ts';
 import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
-import { probe, writeSine } from '../helpers/media.ts';
+import { meanVolume, probe, writeSine } from '../helpers/media.ts';
 
 describe('audioFilterGraph', () => {
   it('ducks music under the narration with sidechaincompress', () => {
@@ -56,13 +58,34 @@ describe('renderVideo', () => {
     const scene = basicScene();
     scene.audio = { narration: 'audio/narration.wav', music: { file: 'audio/music.wav', gain: -18 } };
     const id = await makeProject(scene, 'video audio');
-    writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 2, 440);
+    writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 1, 440); // ends a second before the video
     writeSine(path.join(projectDir(id), 'audio', 'music.wav'), 0.7, 220); // shorter than the video: loops
     const res = await renderVideo(id);
     const p = probe(res.file);
     expect(p.streams.filter((s) => s.codec_type === 'audio').map((s) => s.codec_name)).toEqual(['aac']);
     expect(Math.abs(Number(p.format.duration) - 2)).toBeLessThanOrEqual(0.05);
+    // After the narration ends the music must still be audible (not cut off with the voice).
+    expect(meanVolume(res.file, 1.3, 0.5)).toBeGreaterThan(-45);
   });
+
+  it.skipIf(process.platform !== 'win32')(
+    'keeps the finished encode as final.partial.mp4 when final.mp4 is locked by another program',
+    async () => {
+      const id = await makeProject(basicScene(), 'video locked');
+      const out = path.join(projectDir(id), 'out');
+      await mkdir(out, { recursive: true });
+      const finalFile = path.join(out, 'final.mp4');
+      await writeFile(finalFile, 'old render');
+      const holder = holdOpenExclusive(finalFile, 25);
+      try {
+        await holder.ready;
+        await expect(renderVideo(id)).rejects.toThrow(/close final\.mp4/i);
+        expect(existsSync(path.join(out, 'final.partial.mp4'))).toBe(true);
+      } finally {
+        holder.kill();
+      }
+    },
+  );
 
   it('leaves no final.mp4 or final.partial.mp4 when rendering fails at frame 30, and rethrows', async () => {
     const id = await makeProject(basicScene(), 'video fail');

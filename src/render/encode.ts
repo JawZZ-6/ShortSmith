@@ -27,7 +27,8 @@ export function audioFilterGraph(plan: AudioPlan): string {
   const norm = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
   if (plan.narration && plan.music) {
     return [
-      `[1:a]${norm},asplit=2[narr][key]`,
+      // Pad the key too: sidechaincompress stops when its key input ends.
+      `[1:a]${norm},apad,asplit=2[narr][key]`,
       `[2:a]${norm},volume=${fmt(plan.music.gain)}dB[mus]`,
       `[mus][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]`,
       `[narr][ducked]amix=inputs=2:duration=longest:normalize=0,${fit}[aout]`,

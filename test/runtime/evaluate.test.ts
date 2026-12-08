@@ -91,6 +91,18 @@ describe('evaluateScene: object motion', () => {
     close(evaluateScene(st, 0.5).objects.a.position, [0.5, 0.1, 0]);
   });
 
+  it('motions stack regardless of order: bob listed before path still applies', () => {
+    const st = scene({
+      objects: [
+        obj([
+          { type: 'bob', amplitude: 0.1, period: 2 },
+          { type: 'path', points: [[0, 0, 0], [2, 0, 0]], from: 0, to: 2, ease: 'linear' },
+        ]),
+      ],
+    });
+    close(evaluateScene(st, 0.5).objects.a.position, [0.5, 0.1, 0]);
+  });
+
   it('rotate: spins about the axis at speed rad/s', () => {
     const r = scene({ objects: [obj([{ type: 'rotate', axis: 'y', speed: Math.PI / 2 }])] });
     const q = evaluateScene(r, 1).objects.a.quaternion; // 90° about Y

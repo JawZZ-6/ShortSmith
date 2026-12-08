@@ -73,13 +73,12 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     const pos = base.clone();
     const scale = baseScale(o);
     let opacity = 1;
+    // The path sets the position; every other motion adds to it, whatever the order in the list.
+    for (const m of o.motion ?? []) {
+      if (m.type === 'path') pos.copy(base).add(pathPoint(m, progress(m.ease, t, m.from, m.to)));
+    }
     for (const m of o.motion ?? []) {
       switch (m.type) {
-        case 'path': {
-          const p = pathPoint(m, progress(m.ease, t, m.from, m.to));
-          pos.copy(base).add(p);
-          break;
-        }
         case 'bob':
           pos.y += m.amplitude * Math.sin((2 * Math.PI * t) / m.period);
           break;

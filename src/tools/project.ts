@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { projectDir } from '../config.ts';
-import { STEPS, approveStep, createProject, loadProject, type Step } from '../project/state.ts';
+import { STEPS, approveStep, assertApprovable, createProject, loadProject, type Step } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
 import { toolResult } from './util.ts';
 
@@ -24,13 +24,11 @@ function supportsFormElicitation(server: McpServer): boolean {
 async function approveTool(server: McpServer, opts: ServerOptions, id: string, step: Step): Promise<CallToolResult> {
   return toolResult(async () => {
     const state = await loadProject(id);
-    const status = state.steps[step].status;
-    if (status !== 'draft' && status !== 'stale') {
-      throw new Error(`Cannot approve "${step}": it is ${status} (only draft or stale steps can be approved)`);
-    }
+    assertApprovable(state, step);
+    const shown = state.steps[step].inputHash;
     if (opts.approval === 'client') {
       // The client is configured to make the user approve this very tool call.
-      return approveStep(id, step);
+      return approveStep(id, step, shown);
     }
     if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
     const answer = await server.server.elicitInput(
@@ -43,7 +41,7 @@ async function approveTool(server: McpServer, opts: ServerOptions, id: string, s
             approve: {
               type: 'boolean',
               title: `Approve ${step}`,
-              description: `Approving lets the next step start.${status === 'stale' ? ' (This step was re-done after an earlier change.)' : ''}`,
+              description: `Approving lets the next step start.${shown ? ` (version ${shown.slice(0, 8)})` : ''}`,
             },
           },
           required: ['approve'],
@@ -51,7 +49,7 @@ async function approveTool(server: McpServer, opts: ServerOptions, id: string, s
       },
       { timeout: APPROVAL_TIMEOUT_MS },
     );
-    if (answer.action === 'accept' && answer.content?.approve === true) return approveStep(id, step);
+    if (answer.action === 'accept' && answer.content?.approve === true) return approveStep(id, step, shown);
     return {
       approved: false,
       message:
@@ -92,7 +90,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
     {
       title: 'Approve a step (user only)',
       description:
-        'Asks the USER to approve a draft or stale step; the user answers, not the model. Call it only after showing the user ' +
+        'Asks the USER to approve a draft step (a stale step must be redone first); the user answers, not the model. Call it only after showing the user ' +
         'the step\'s result. Returns the new project state, or "Not approved by user".',
       inputSchema: { id: z.string(), step: z.enum(STEPS as [Step, ...Step[]]) },
     },

@@ -30,8 +30,18 @@ export interface OpenOptions {
 
 export const SOFTWARE_WARNING = 'Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers.';
 
+const SOFTWARE_RENDERERS: [RegExp, string][] = [
+  [/SwiftShader/i, 'SwiftShader'],
+  [/Basic Render Driver|\bWARP\b/i, 'Microsoft Basic Render Driver'],
+  [/llvmpipe/i, 'llvmpipe'],
+  [/softpipe|Software/i, 'a software renderer'],
+];
+
 export function classifyRenderer(name: string): { isSoftware: boolean; warning?: string } {
-  return /SwiftShader|llvmpipe|Software/i.test(name) ? { isSoftware: true, warning: SOFTWARE_WARNING } : { isSoftware: false };
+  for (const [re, label] of SOFTWARE_RENDERERS) {
+    if (re.test(name)) return { isSoftware: true, warning: `Rendering on CPU (${label}); expect slow renders. Check GPU drivers.` };
+  }
+  return { isSoftware: false };
 }
 
 const PAGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist', 'render-page');

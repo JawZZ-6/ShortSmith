@@ -91,6 +91,24 @@ describe('project state', () => {
     expect(after.steps.storyboard.status).toBe('approved');
   });
 
+  it('a stale step cannot be approved until it is redone (markDraft)', async () => {
+    const s = await createProject('redo');
+    await approveThrough(s.id, 'storyboard');
+    await markDraft(s.id, 'narration', 'new-narration');
+    await approveStep(s.id, 'narration');
+    await expect(approveStep(s.id, 'storyboard')).rejects.toThrow(/stale.*redo/i);
+    await markDraft(s.id, 'storyboard', 'redone');
+    expect((await approveStep(s.id, 'storyboard')).steps.storyboard.status).toBe('approved');
+  });
+
+  it('approveStep with an expected hash refuses when the draft changed meanwhile', async () => {
+    const s = await createProject('race');
+    await markDraft(s.id, 'script', 'seen-by-user');
+    await markDraft(s.id, 'script', 'edited-later');
+    await expect(approveStep(s.id, 'script', 'seen-by-user')).rejects.toThrow(/changed/);
+    expect((await loadProject(s.id)).steps.script.status).toBe('draft');
+  });
+
   it('approveStep on a pending step throws', async () => {
     const s = await createProject('pending');
     await expect(approveStep(s.id, 'script')).rejects.toThrow(/pending/);

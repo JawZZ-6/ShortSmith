@@ -106,11 +106,25 @@ export async function markDraft(id: string, step: Step, inputHash: string): Prom
   return state;
 }
 
-export async function approveStep(id: string, step: Step): Promise<ProjectState> {
+/** Throws unless the step is a draft (stale steps must be redone, which makes them drafts again). */
+export function assertApprovable(state: ProjectState, step: Step): void {
+  const status = state.steps[step].status;
+  if (status === 'stale') {
+    throw new Error(`Cannot approve "${step}": it is stale because an earlier step changed. Redo it first (that makes it a draft), then approve.`);
+  }
+  if (status !== 'draft') throw new Error(`Cannot approve "${step}": it is ${status} (only draft steps can be approved)`);
+}
+
+/**
+ * Approves a draft step. Pass expectedHash (the inputHash the user was shown) to refuse when the draft
+ * changed in the meantime.
+ */
+export async function approveStep(id: string, step: Step, expectedHash?: string): Promise<ProjectState> {
   const state = await loadProject(id);
   const cur = state.steps[step];
-  if (cur.status !== 'draft' && cur.status !== 'stale') {
-    throw new Error(`Cannot approve "${step}": it is ${cur.status} (only draft or stale steps can be approved)`);
+  assertApprovable(state, step);
+  if (expectedHash !== undefined && cur.inputHash !== expectedHash) {
+    throw new Error(`Not approved: "${step}" changed while the user was being asked. Show the user the new version and ask again.`);
   }
   const changed = cur.approvedHash !== cur.inputHash;
   const now = new Date().toISOString();
