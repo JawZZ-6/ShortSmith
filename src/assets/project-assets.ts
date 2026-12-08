@@ -1,0 +1,97 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import { projectDir } from '../config.ts';
+import { loadProject, saveStateFields } from '../project/state.ts';
+import { writeProjectFile } from '../tools/script.ts';
+
+/**
+ * assets.json of a video (spec §5 step 4): the asset plan the user approves before anything is fetched or generated,
+ * and the list of library assets this video uses (what the contact sheet shows).
+ */
+export const PlanItemSchema = z.strictObject({
+  name: z.string().min(1).describe('What the asset is for, e.g. "the duck"'),
+  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural']),
+  assetId: z.string().optional().describe('reuse: the library id'),
+  polyhavenId: z.string().optional().describe('polyhaven: the Poly Haven asset id'),
+  prompt: z.string().max(800).optional().describe('generate: the text-to-3D prompt'),
+  quality: z.enum(['draft', 'standard', 'high']).optional(),
+  note: z.string().optional(),
+  estUsd: z.number().min(0).default(0),
+});
+export type PlanItem = z.infer<typeof PlanItemSchema>;
+
+export const UsedAssetSchema = z.strictObject({
+  assetId: z.string(),
+  origin: z.enum(['reused', 'downloaded', 'generated', 'procedural']),
+  usd: z.number().min(0),
+});
+export type UsedAsset = z.infer<typeof UsedAssetSchema>;
+
+export const ProjectAssetsSchema = z.strictObject({
+  version: z.literal(1),
+  plan: z.strictObject({ items: z.array(PlanItemSchema), totalUsd: z.number() }).nullable(),
+  used: z.array(UsedAssetSchema),
+});
+export type ProjectAssets = z.infer<typeof ProjectAssetsSchema>;
+
+export async function readProjectAssets(id: string): Promise<ProjectAssets> {
+  try {
+    return ProjectAssetsSchema.parse(JSON.parse(await readFile(path.join(projectDir(id), 'assets.json'), 'utf8')));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, plan: null, used: [] };
+    throw new Error(`assets.json of "${id}" is invalid: ${(err as Error).message}`);
+  }
+}
+
+export async function writeProjectAssets(id: string, data: ProjectAssets): Promise<void> {
+  await writeProjectFile(id, 'assets.json', JSON.stringify(ProjectAssetsSchema.parse(data), null, 2) + '\n');
+}
+
+/** Adds (or updates) an asset in the video's used list. */
+export async function addUsed(id: string, used: UsedAsset): Promise<ProjectAssets> {
+  const data = await readProjectAssets(id);
+  const i = data.used.findIndex((u) => u.assetId === used.assetId);
+  if (i >= 0) data.used[i] = used;
+  else data.used.push(used);
+  await writeProjectAssets(id, data);
+  return data;
+}
+
+export function planHash(plan: ProjectAssets['plan']): string {
+  return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+}
+
+/** Saves the plan and marks it as a draft the user must approve (any change resets an earlier approval). */
+export async function savePlan(id: string, items: PlanItem[]): Promise<ProjectAssets> {
+  const data = await readProjectAssets(id);
+  const totalUsd = Math.round(items.reduce((s, it) => s + it.estUsd, 0) * 10000) / 10000;
+  data.plan = { items, totalUsd };
+  await writeProjectAssets(id, data);
+  const hash = planHash(data.plan);
+  const state = await loadProject(id);
+  const prev = state.assetPlan;
+  await saveStateFields(id, {
+    assetPlan: { status: prev?.approvedHash === hash ? 'approved' : 'draft', hash, ...(prev?.approvedHash ? { approvedHash: prev.approvedHash } : {}) },
+  });
+  return data;
+}
+
+/** Throws unless the current plan is the one the user approved. */
+export async function assertPlanApproved(id: string): Promise<ProjectAssets> {
+  const state = await loadProject(id);
+  const data = await readProjectAssets(id);
+  if (!data.plan || !state.assetPlan) throw new Error('There is no asset plan yet. Save one with save_asset_plan and ask the user to approve it (approve_asset_plan).');
+  const hash = planHash(data.plan);
+  if (state.assetPlan.status !== 'approved' || state.assetPlan.approvedHash !== hash) {
+    throw new Error('The asset plan is not approved by the user (or it changed since). Show it to the user and call approve_asset_plan.');
+  }
+  return data;
+}
+
+/** One-line summary of a plan for the approval prompt. */
+export function summarizePlan(plan: NonNullable<ProjectAssets['plan']>): string {
+  const n = (a: PlanItem['action']) => plan.items.filter((i) => i.action === a).length;
+  return `${n('reuse')} reused, ${n('polyhaven')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural`;
+}

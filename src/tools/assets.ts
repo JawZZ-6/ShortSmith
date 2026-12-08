@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { withBakery } from '../assets/bakery.ts';
+import { importProcedural } from '../assets/importer.ts';
+import { addUsed } from '../assets/project-assets.ts';
+import { libraryDir } from '../config.ts';
+import { readAsset } from '../library/read.ts';
 import { searchLibrary } from '../library/search.ts';
+import { updateMeta } from '../library/write.ts';
+import { prepareStep } from '../project/inputs.ts';
 import type { ServerOptions } from '../server.ts';
 import { toolResult } from './util.ts';
 
@@ -22,5 +31,54 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
       annotations: { readOnlyHint: true },
     },
     ({ query, tags, kind }) => toolResult(async () => ({ hits: await searchLibrary({ query, tags, kind }) })),
+  );
+
+  server.registerTool(
+    'asset_create_procedural',
+    {
+      title: 'Bake a procedural asset',
+      description:
+        'Creates a library asset from three.js code, for simple shapes and props (last resort after library, Poly Haven and ' +
+        'text-to-3D). `code` is the BODY of `async function create(THREE, params, rng)` and must return a THREE.Object3D ' +
+        '(Mesh/Group) built in metres with realistic PBR materials (MeshStandardMaterial/MeshPhysicalMaterial). rng() is a ' +
+        'seeded random in [0,1); Math.random is not deterministic. The code runs once in an isolated offline page (no network, ' +
+        'no files, 20 s limit); the result is normalized (pivot at base, optional heightM) and stored as model.glb. Free. ' +
+        'Adds the asset to the video. Returns { assetId, ref, stats, thumb }. Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        code: z.string().min(1),
+        name: z.string().min(1),
+        tags: z.array(z.string()),
+        heightM: z.number().positive().optional().describe('Scale the result to this height in metres'),
+        params: z.record(z.string(), z.unknown()).optional(),
+        seed: z.number().int().optional(),
+      },
+    },
+    ({ id, code, name, tags, heightM, params, seed }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const meta = await importProcedural({ name, tags, code, params, seed, heightM });
+        await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
+        return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+      }),
+  );
+
+  server.registerTool(
+    'asset_thumbnail',
+    {
+      title: 'Render an asset thumbnail',
+      description: 'Renders (or re-renders) thumb.png of a library asset: a 3/4 studio view for models, sky + spheres for HDRIs. Returns { thumb }.',
+      inputSchema: { assetId: z.string() },
+    },
+    ({ assetId }) =>
+      toolResult(async () => {
+        const { meta, modelPath } = await readAsset(assetId);
+        const bytes = await readFile(modelPath);
+        const png = await withBakery((b) => b.thumbnail(meta.kind === 'hdri' ? { hdr: bytes } : { glb: bytes }));
+        const thumb = path.join(libraryDir(), assetId, 'thumb.png');
+        await writeFile(thumb, png);
+        if (meta.thumb !== 'thumb.png') await updateMeta(assetId, { thumb: 'thumb.png' });
+        return { thumb };
+      }),
   );
 }

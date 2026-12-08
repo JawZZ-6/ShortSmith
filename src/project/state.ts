@@ -22,6 +22,10 @@ export interface ProjectState {
   language: 'en';
   createdAt: string;
   steps: Record<Step, StepState>;
+  /** Per-video budget in USD (overrides SHORTSMITH_BUDGET_USD). */
+  budgetUsd?: number;
+  /** First half of the assets checkpoint: the asset plan the user approved (hash of assets.json's plan). */
+  assetPlan?: { status: 'draft' | 'approved'; hash: string; approvedHash?: string };
 }
 
 export class StepOrderError extends Error {
@@ -99,6 +103,14 @@ export function assertCanRun(state: ProjectState, step: Step): void {
   const prev = STEPS[i - 1];
   const status = state.steps[prev].status;
   if (status !== 'approved') throw new StepOrderError(step, prev, status);
+}
+
+/** Updates top-level fields of state.json (not the steps). */
+export async function saveStateFields(id: string, patch: Partial<Pick<ProjectState, 'budgetUsd' | 'assetPlan'>>): Promise<ProjectState> {
+  const state = await loadProject(id);
+  Object.assign(state, patch);
+  await saveState(state);
+  return state;
 }
 
 /**
