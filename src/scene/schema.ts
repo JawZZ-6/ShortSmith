@@ -160,3 +160,12 @@ export interface Word {
   end: number;
 }
 export const WordsSchema = z.array(z.strictObject({ text: z.string(), start: z.number().min(0), end: z.number().min(0) }));
+
+/** audio/words.json: the narration object ({ language, provider, voice, words }) or a bare array of words. */
+export const WordsFileSchema = z.union([WordsSchema, z.looseObject({ words: WordsSchema })]);
+
+/** The words of a parsed words.json, in either format. */
+export function parseWordsFile(json: unknown): Word[] {
+  const parsed = WordsFileSchema.parse(json);
+  return Array.isArray(parsed) ? parsed : parsed.words;
+}

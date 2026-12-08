@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { readAsset } from '../library/read.ts';
-import { WordsSchema, assetIdOf, type Scene, type Word } from '../scene/schema.ts';
+import { assetIdOf, parseWordsFile, type Scene, type Word } from '../scene/schema.ts';
 import { loadScene, resolveProjectFile } from '../scene/validate.ts';
 
 export interface Renderer {
@@ -126,7 +126,7 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
   }
   let words: Word[] | undefined;
   if (scene.captions) {
-    words = WordsSchema.parse(JSON.parse(await readFile(resolveProjectFile(projectId, scene.captions.source), 'utf8')));
+    words = parseWordsFile(JSON.parse(await readFile(resolveProjectFile(projectId, scene.captions.source), 'utf8')));
   }
 
   const server = await startServer(files);

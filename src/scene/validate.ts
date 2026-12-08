@@ -3,7 +3,7 @@ import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
 import { mediaDuration } from '../media/probe.ts';
-import { SceneSchema, WordsSchema, assetIdOf, type Scene, type Target } from './schema.ts';
+import { SceneSchema, assetIdOf, parseWordsFile, type Scene, type Target } from './schema.ts';
 
 export interface ValidationError {
   path: string;
@@ -195,11 +195,11 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     const abs = await checkFile('captions.source', scene.captions.source);
     if (abs) {
       try {
-        const words = WordsSchema.parse(JSON.parse(await readFile(abs, 'utf8')));
+        const words = parseWordsFile(JSON.parse(await readFile(abs, 'utf8')));
         const late = words.find((w) => w.end > duration + TOLERANCE);
         if (late) add('captions.source', `caption word "${late.text}" ends at ${late.end}s, after the video ends (${duration}s)`);
       } catch (err) {
-        add('captions.source', `"${scene.captions.source}" is not a valid words file ([{text,start,end}]): ${(err as Error).message}`);
+        add('captions.source', `"${scene.captions.source}" is not a valid words file ({ words: [{text,start,end}] }): ${(err as Error).message}`);
       }
     }
   }
