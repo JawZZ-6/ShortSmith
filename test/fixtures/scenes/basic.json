@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "format": { "width": 1080, "height": 1920, "fps": 30, "duration": 2 },
+  "environment": { "exposure": 1, "background": "#1d2533" },
+  "objects": [
+    {
+      "id": "box",
+      "asset": "lib:box-01",
+      "transform": { "position": [0, 0, 0], "rotation": [0, 30, 0] },
+      "motion": [{ "type": "rotate", "axis": "y", "speed": 0.6 }]
+    }
+  ],
+  "camera": [
+    { "shot": "s1", "from": 0, "to": 1, "type": "static", "position": [0, 1.2, 3.2], "lookAt": "box", "fov": 40 },
+    { "shot": "s2", "from": 1, "to": 2, "type": "orbit", "target": "box", "distance": 3.2, "height": 1.2, "fov": 40, "speed": 0.4 }
+  ]
+}

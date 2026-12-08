@@ -1,0 +1,20 @@
+{
+  "id": "box-01",
+  "name": "Box (1 m)",
+  "tags": [
+    "box",
+    "cube",
+    "fixture"
+  ],
+  "kind": "object",
+  "source": "procedural",
+  "license": "CC0-1.0",
+  "realSize": {
+    "height_m": 1
+  },
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-08T00:00:00.000Z"
+}

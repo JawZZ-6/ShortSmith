@@ -1,0 +1,162 @@
+import { z } from 'zod';
+
+/** Scene file schema (spec §6.5). Units: metres, Y-up, -Z forward; times in seconds; angles in degrees. */
+
+export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
+export type Vec3 = z.infer<typeof Vec3>;
+
+const ASSET_REF = /^lib:[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const AssetRef = z.string().regex(ASSET_REF, 'must look like "lib:<asset-id>" (lowercase, digits, dashes)');
+
+/** An object id, or a fixed point in world space. */
+export const Target = z.union([z.string().min(1), Vec3]);
+export type Target = z.infer<typeof Target>;
+
+export const Ease = z.enum(['linear', 'in', 'out', 'inOut']);
+export type Ease = z.infer<typeof Ease>;
+
+const time = z.number().finite();
+const nonNegTime = z.number().finite().min(0);
+
+export const MotionSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('path'),
+    points: z.array(Vec3).min(2, 'a path needs at least 2 points'),
+    from: nonNegTime,
+    to: nonNegTime,
+    ease: Ease.default('linear'),
+  }),
+  z.strictObject({ type: z.literal('bob'), amplitude: z.number().finite(), period: z.number().positive() }),
+  /** speed in radians per second. */
+  z.strictObject({ type: z.literal('rotate'), axis: z.enum(['x', 'y', 'z']), speed: z.number().finite() }),
+  z.strictObject({
+    type: z.literal('scale'),
+    from: z.number().finite(),
+    to: z.number().finite(),
+    start: nonNegTime,
+    end: nonNegTime,
+    ease: Ease.default('inOut'),
+  }),
+  z.strictObject({
+    type: z.literal('fade'),
+    from: z.number().min(0).max(1),
+    to: z.number().min(0).max(1),
+    start: nonNegTime,
+    end: nonNegTime,
+    ease: Ease.default('linear'),
+  }),
+  z.strictObject({ type: z.literal('lookAt'), target: Target }),
+]);
+export type Motion = z.infer<typeof MotionSchema>;
+
+const fov = z.number().gt(1).lt(179);
+const shotBase = { shot: z.string().min(1), from: time, to: time };
+
+export const CameraShotSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...shotBase, type: z.literal('static'), position: Vec3, lookAt: Target, fov: fov.default(35) }),
+  /** Circles the target. speed: radians/second; angle: start angle in degrees (0 = on +Z side). */
+  z.strictObject({
+    ...shotBase,
+    type: z.literal('orbit'),
+    target: Target,
+    distance: z.number().positive(),
+    fov: fov.default(35),
+    speed: z.number().finite().default(0),
+    height: z.number().finite().default(0),
+    angle: z.number().finite().default(0),
+  }),
+  z.strictObject({
+    ...shotBase,
+    type: z.literal('dolly'),
+    fromPos: Vec3,
+    toPos: Vec3,
+    lookAt: Target,
+    fov: fov.default(35),
+    ease: Ease.default('inOut'),
+  }),
+  z.strictObject({ ...shotBase, type: z.literal('follow'), target: z.string().min(1), offset: Vec3, fov: fov.default(35) }),
+  z.strictObject({
+    ...shotBase,
+    type: z.literal('crane'),
+    target: Target,
+    fromHeight: z.number().finite(),
+    toHeight: z.number().finite(),
+    distance: z.number().positive(),
+    fov: fov.default(35),
+    ease: Ease.default('inOut'),
+  }),
+]);
+export type CameraShot = z.infer<typeof CameraShotSchema>;
+
+export const ObjectSchema = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'use letters, digits, "-" and "_"'),
+  asset: AssetRef.optional(),
+  custom: z.string().optional(),
+  transform: z.strictObject({
+    position: Vec3,
+    /** Euler XYZ, degrees. */
+    rotation: Vec3.optional(),
+    scale: z.union([z.number().positive(), Vec3]).optional(),
+  }),
+  motion: z.array(MotionSchema).optional(),
+  animation: z.strictObject({ clip: z.string().min(1), loop: z.boolean().default(true) }).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+export type SceneObject = z.infer<typeof ObjectSchema>;
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
+const projectFile = z.string().min(1);
+
+export const SceneSchema = z.strictObject({
+  version: z.literal(1),
+  format: z.strictObject({
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    fps: z.number().int().positive().max(120),
+    duration: z.number().positive(),
+  }),
+  environment: z
+    .strictObject({
+      hdri: AssetRef.optional(),
+      exposure: z.number().positive().default(1),
+      /** Background colour when there is no HDRI, or to hide the HDRI backdrop. */
+      background: color.optional(),
+      /** Rotate the HDRI around Y, degrees. */
+      rotation: z.number().finite().default(0),
+      fog: z.strictObject({ color, near: z.number().min(0), far: z.number().positive() }).nullable().optional(),
+    })
+    .default({ exposure: 1, rotation: 0 }),
+  objects: z.array(ObjectSchema),
+  camera: z.array(CameraShotSchema).min(1, 'the scene needs at least one camera shot'),
+  post: z
+    .strictObject({
+      bloom: z.number().min(0).optional(),
+      toneMapping: z.enum(['ACES', 'AgX', 'Neutral', 'None']).default('ACES'),
+      dof: z
+        .strictObject({ focus: z.string().min(1), aperture: z.number().positive().default(0.002), maxblur: z.number().positive().default(0.01) })
+        .optional(),
+    })
+    .optional(),
+  captions: z.strictObject({ style: z.literal('bold-center'), source: projectFile }).optional(),
+  audio: z
+    .strictObject({
+      narration: projectFile.optional(),
+      music: z.strictObject({ file: projectFile, gain: z.number().max(0).default(-18) }).optional(),
+    })
+    .optional(),
+});
+export type Scene = z.infer<typeof SceneSchema>;
+/** What a scene author writes (defaults not yet applied). */
+export type SceneInput = z.input<typeof SceneSchema>;
+
+/** Strips "lib:" from an asset ref. */
+export function assetIdOf(ref: string): string {
+  return ref.startsWith('lib:') ? ref.slice(4) : ref;
+}
+
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+export const WordsSchema = z.array(z.strictObject({ text: z.string(), start: z.number().min(0), end: z.number().min(0) }));

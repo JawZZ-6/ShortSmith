@@ -1,0 +1,216 @@
+import { access, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDir } from '../config.ts';
+import { readAsset, verifyAssetFile } from '../library/read.ts';
+import { SceneSchema, WordsSchema, assetIdOf, type Scene, type Target } from './schema.ts';
+
+export interface ValidationError {
+  path: string;
+  message: string;
+}
+export interface ValidationResult {
+  ok: boolean;
+  errors: ValidationError[];
+}
+
+export class SceneInvalidError extends Error {
+  readonly errors: ValidationError[];
+  constructor(projectId: string, errors: ValidationError[]) {
+    super(`scene.json of "${projectId}" is invalid:\n` + errors.map((e) => `  ${e.path || '(root)'}: ${e.message}`).join('\n'));
+    this.name = 'SceneInvalidError';
+    this.errors = errors;
+  }
+}
+
+export function formatPath(parts: readonly PropertyKey[]): string {
+  let out = '';
+  for (const p of parts) {
+    if (typeof p === 'number') out += `[${p}]`;
+    else out += out === '' ? String(p) : `.${String(p)}`;
+  }
+  return out;
+}
+
+/** Resolves a project-relative file path; throws if it points outside the project folder. */
+export function resolveProjectFile(projectId: string, rel: string): string {
+  const dir = projectDir(projectId);
+  const abs = path.resolve(dir, rel);
+  const relBack = path.relative(dir, abs);
+  if (relBack === '' || relBack.startsWith('..') || path.isAbsolute(relBack)) {
+    throw new Error(`"${rel}" must be a file inside the project folder`);
+  }
+  return abs;
+}
+
+export function scenePath(projectId: string): string {
+  return path.join(projectDir(projectId), 'scene.json');
+}
+
+type ParseResult = { scene: Scene; errors: [] } | { scene: null; errors: ValidationError[] };
+
+async function parseSceneFile(projectId: string): Promise<ParseResult> {
+  let text: string;
+  try {
+    text = await readFile(scenePath(projectId), 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { scene: null, errors: [{ path: '', message: `scene.json not found in ${projectDir(projectId)}` }] };
+    }
+    throw err;
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    return { scene: null, errors: [{ path: '', message: `scene.json is not valid JSON: ${(err as Error).message}` }] };
+  }
+  const parsed = SceneSchema.safeParse(json);
+  if (!parsed.success) {
+    return { scene: null, errors: parsed.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })) };
+  }
+  return { scene: parsed.data, errors: [] };
+}
+
+async function crossCheck(projectId: string, scene: Scene): Promise<ValidationError[]> {
+  const errors: ValidationError[] = [];
+  const add = (p: string, message: string) => errors.push({ path: p, message });
+  const { width, height, duration } = scene.format;
+
+  if (width % 2 !== 0) add('format.width', `width ${width} must be even (H.264 yuv420p needs even sizes)`);
+  if (height % 2 !== 0) add('format.height', `height ${height} must be even (H.264 yuv420p needs even sizes)`);
+
+  // Objects: ids, assets, motion windows.
+  const ids = new Set<string>();
+  scene.objects.forEach((o, i) => {
+    if (ids.has(o.id)) add(`objects[${i}].id`, `duplicate object id "${o.id}"`);
+    ids.add(o.id);
+  });
+  const checkTarget = (p: string, t: Target | undefined) => {
+    if (typeof t === 'string' && !ids.has(t)) add(p, `unknown object "${t}" (known: ${[...ids].join(', ') || 'none'})`);
+  };
+  const checkWindow = (p: string, start: number, end: number, what: string) => {
+    if (end <= start) add(p, `${what} must end after it starts (${start}s → ${end}s)`);
+    if (end > duration) add(p, `${what} ends at ${end}s, after the video ends (${duration}s)`);
+  };
+
+  for (const [i, o] of scene.objects.entries()) {
+    const base = `objects[${i}]`;
+    if (o.custom !== undefined) {
+      add(`${base}.custom`, 'custom objects arrive in phase 2');
+    } else if (o.asset === undefined) {
+      add(base, `object "${o.id}" needs an "asset"`);
+    } else {
+      const id = assetIdOf(o.asset);
+      try {
+        const { meta, modelPath } = await readAsset(id);
+        if (meta.kind === 'hdri') {
+          add(`${base}.asset`, `asset "${id}" is an HDRI; use it as environment.hdri, not as an object`);
+        } else {
+          const problem = await verifyAssetFile(id, meta, modelPath);
+          if (problem) add(`${base}.asset`, problem);
+          else if (o.animation && !meta.animations.includes(o.animation.clip)) {
+            add(`${base}.animation.clip`, `asset "${id}" has no clip "${o.animation.clip}" (has: ${meta.animations.join(', ') || 'none'})`);
+          }
+        }
+      } catch (err) {
+        add(`${base}.asset`, (err as Error).message);
+      }
+    }
+    o.motion?.forEach((m, j) => {
+      const mp = `${base}.motion[${j}]`;
+      if (m.type === 'path') checkWindow(mp, m.from, m.to, `path motion of "${o.id}"`);
+      if (m.type === 'scale' || m.type === 'fade') checkWindow(mp, m.start, m.end, `${m.type} motion of "${o.id}"`);
+      if (m.type === 'lookAt') {
+        checkTarget(`${mp}.target`, m.target);
+        if (m.target === o.id) add(`${mp}.target`, `object "${o.id}" cannot look at itself`);
+      }
+    });
+  }
+
+  if (scene.environment.hdri) {
+    const id = assetIdOf(scene.environment.hdri);
+    try {
+      const { meta, modelPath } = await readAsset(id);
+      if (meta.kind !== 'hdri') add('environment.hdri', `asset "${id}" is a ${meta.kind}, not an HDRI`);
+      else {
+        const problem = await verifyAssetFile(id, meta, modelPath);
+        if (problem) add('environment.hdri', problem);
+      }
+    } catch (err) {
+      add('environment.hdri', (err as Error).message);
+    }
+  }
+
+  // Camera: each shot has positive length inside the video; shots tile [0, duration] in order.
+  const shotIds = new Set<string>();
+  scene.camera.forEach((c, i) => {
+    const p = `camera[${i}]`;
+    if (shotIds.has(c.shot)) add(`${p}.shot`, `duplicate shot id "${c.shot}"`);
+    shotIds.add(c.shot);
+    if (c.from === c.to) add(p, `shot "${c.shot}" has zero length (${c.from}s → ${c.to}s)`);
+    else if (c.to < c.from) add(p, `shot "${c.shot}" ends before it starts (${c.from}s → ${c.to}s)`);
+    if (c.from < 0) add(`${p}.from`, `shot "${c.shot}" starts before 0s`);
+    if (c.to > duration) add(`${p}.to`, `shot "${c.shot}" ends at ${c.to}s, after the video ends (${duration}s)`);
+    if (i === 0 && c.from !== 0) add(`${p}.from`, `first shot "${c.shot}" must start at 0s (starts at ${c.from}s)`);
+    if (i > 0) {
+      const prev = scene.camera[i - 1];
+      if (c.from < prev.to) add(`${p}.from`, `shots "${prev.shot}" and "${c.shot}" overlap (${prev.shot} ends at ${prev.to}s, ${c.shot} starts at ${c.from}s)`);
+      else if (c.from > prev.to) add(`${p}.from`, `gap between shots "${prev.shot}" and "${c.shot}" (${prev.to}s → ${c.from}s)`);
+    }
+    if (i === scene.camera.length - 1 && c.to < duration) {
+      add(`${p}.to`, `last shot "${c.shot}" ends at ${c.to}s but the video lasts ${duration}s`);
+    }
+    if (c.type === 'static' || c.type === 'dolly') checkTarget(`${p}.lookAt`, c.lookAt);
+    else checkTarget(`${p}.target`, c.target);
+  });
+
+  if (scene.post?.dof) checkTarget('post.dof.focus', scene.post.dof.focus);
+
+  // Project files.
+  const checkFile = async (p: string, rel: string): Promise<string | null> => {
+    let abs: string;
+    try {
+      abs = resolveProjectFile(projectId, rel);
+    } catch (err) {
+      add(p, (err as Error).message);
+      return null;
+    }
+    try {
+      await access(abs);
+      return abs;
+    } catch {
+      add(p, `file "${rel}" not found in the project folder`);
+      return null;
+    }
+  };
+  if (scene.captions) {
+    const abs = await checkFile('captions.source', scene.captions.source);
+    if (abs) {
+      try {
+        WordsSchema.parse(JSON.parse(await readFile(abs, 'utf8')));
+      } catch (err) {
+        add('captions.source', `"${scene.captions.source}" is not a valid words file ([{text,start,end}]): ${(err as Error).message}`);
+      }
+    }
+  }
+  if (scene.audio?.narration) await checkFile('audio.narration', scene.audio.narration);
+  if (scene.audio?.music) await checkFile('audio.music.file', scene.audio.music.file);
+
+  return errors;
+}
+
+export async function validateScene(projectId: string): Promise<ValidationResult> {
+  const parsed = await parseSceneFile(projectId);
+  if (!parsed.scene) return { ok: false, errors: parsed.errors };
+  const errors = await crossCheck(projectId, parsed.scene);
+  return { ok: errors.length === 0, errors };
+}
+
+/** Loads scene.json with defaults applied; throws SceneInvalidError unless it validates. */
+export async function loadScene(projectId: string): Promise<Scene> {
+  const parsed = await parseSceneFile(projectId);
+  if (!parsed.scene) throw new SceneInvalidError(projectId, parsed.errors);
+  const errors = await crossCheck(projectId, parsed.scene);
+  if (errors.length) throw new SceneInvalidError(projectId, errors);
+  return parsed.scene;
+}
