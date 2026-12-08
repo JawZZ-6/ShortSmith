@@ -11,7 +11,7 @@ Realism comes from assets: scanned or generated models with real materials, and 
 
 1. **Library** (`asset_search`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy").
 2. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
-3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`.
+3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
 4. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
 
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).

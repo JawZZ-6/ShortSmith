@@ -86,14 +86,14 @@ describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its 
   });
 
   /** Runs Update-ShortsmithCodexConfig on `input`; returns the new text and warnings. */
-  async function update(input: string, n: number): Promise<{ text: string; warnings: string[]; error?: string }> {
+  async function update(input: string, n: number, extra = "-Tts 'fake'"): Promise<{ text: string; warnings: string[]; error?: string }> {
     const inFile = path.join(tmp, `in-${n}.toml`);
     const outFile = path.join(tmp, `out-${n}.json`);
     await writeFile(inFile, input);
     const mod = path.join(ROOT, 'scripts', 'codex-config.psm1');
     ps(
       `Import-Module '${mod}' -Force; $t = [IO.File]::ReadAllText('${inFile}'); ` +
-        `try { $r = Update-ShortsmithCodexConfig -Text $t -ServerScript 'C:\\repo\\bin\\shortsmith-mcp.js' -ShortsmithHome 'C:\\Users\\me\\shortsmith' -Tts 'fake'; ` +
+        `try { $r = Update-ShortsmithCodexConfig -Text $t -ServerScript 'C:\\repo\\bin\\shortsmith-mcp.js' -ShortsmithHome 'C:\\Users\\me\\shortsmith' ${extra}; ` +
         `$o = @{ text = $r.Text; warnings = @($r.Warnings) } } catch { $o = @{ error = $_.Exception.Message } }; ` +
         `[IO.File]::WriteAllText('${outFile}', ($o | ConvertTo-Json -Depth 4))`,
     );
@@ -112,6 +112,17 @@ describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its 
     expect(text).toContain(`SHORTSMITH_TTS = 'fake'`);
     expect(text).toMatch(/approval_policy = \{ granular = \{[^\n]*mcp_elicitations = true/);
     expect(text).toContain('[plugins."shortsmith".mcp_servers.shortsmith]');
+  });
+
+  it('defaults to free mode: Kokoro voice, $0 budget, text-to-3D off; paid settings are explicit', async () => {
+    const free = (await update('', 8, '')).text;
+    expect(free).toContain(`SHORTSMITH_TTS = 'kokoro'`);
+    expect(free).toContain(`SHORTSMITH_BUDGET_USD = '0'`);
+    expect(free).toContain(`SHORTSMITH_TEXT_TO_3D = 'off'`);
+    const paid = (await update('', 9, "-Tts 'elevenlabs' -BudgetUsd '5' -TextTo3d 'meshy'")).text;
+    expect(paid).toContain(`SHORTSMITH_TTS = 'elevenlabs'`);
+    expect(paid).toContain(`SHORTSMITH_BUDGET_USD = '5'`);
+    expect(paid).toContain(`SHORTSMITH_TEXT_TO_3D = 'meshy'`);
   });
 
   it('puts approval_policy before the first table, replacing a plain top-level value', async () => {

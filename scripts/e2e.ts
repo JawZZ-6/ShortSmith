@@ -5,6 +5,8 @@
  * calls the tools in pipeline order. This script stands in for the user: it answers every approval form "yes" and logs
  * what the user would have been asked. Downloads a real CC0 model and HDRI from Poly Haven (free) and bakes a procedural
  * pond. Uses SHORTSMITH_HOME (default ~/shortsmith). Prints the MP4 path at the end.
+ *
+ * `--tts kokoro` narrates with the free local Kokoro voice instead of placeholder tones (first run downloads ~370 MB).
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,8 +17,10 @@ import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-env.SHORTSMITH_TTS = 'fake';
+const ttsArg = process.argv.indexOf('--tts');
+env.SHORTSMITH_TTS = ttsArg > 0 && process.argv[ttsArg + 1] === 'kokoro' ? 'kokoro' : 'fake';
 env.SHORTSMITH_TEXT_TO_3D = 'fake';
+env.SHORTSMITH_BUDGET_USD = '0';
 delete env.ELEVENLABS_API_KEY;
 delete env.MESHY_API_KEY;
 

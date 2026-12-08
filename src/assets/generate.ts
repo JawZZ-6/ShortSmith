@@ -7,7 +7,7 @@ import { prepareStep } from '../project/inputs.ts';
 import { withLock } from '../project/lock.ts';
 import { writeProjectFile } from '../tools/script.ts';
 import { MESHY_LICENSE, importModel } from './importer.ts';
-import { getTextTo3dProvider } from './meshy.ts';
+import { assertTextTo3dEnabled, getTextTo3dProvider } from './meshy.ts';
 import { addUsed, assertPlanApproved, clip } from './project-assets.ts';
 import { creditsToUsd, type Quality, type TextTo3dProvider } from './text-to-3d.ts';
 
@@ -32,6 +32,7 @@ export async function runGenerate(
   opts: { provider?: TextTo3dProvider; onProgress?: (pct: number) => void } = {},
 ) {
   await prepareStep(id, 'assets');
+  assertTextTo3dEnabled();
   const provider = opts.provider ?? getTextTo3dProvider();
   const prompt = args.prompt.trim();
   if (!prompt) throw new Error('Give a prompt');

@@ -14,6 +14,7 @@ import {
   summarizePlan,
   type PlanItem,
 } from '../assets/project-assets.ts';
+import { assertTextTo3dEnabled } from '../assets/meshy.ts';
 import { quoteTextTo3d } from '../assets/text-to-3d.ts';
 import { libraryDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
@@ -45,6 +46,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         const priced: PlanItem[] = [];
         for (const [i, it] of items.entries()) {
           const where = `items[${i}] ("${it.name}")`;
+          if (it.action === 'generate') assertTextTo3dEnabled();
           if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
           if (it.action === 'reuse') {

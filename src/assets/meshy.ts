@@ -171,6 +171,15 @@ export const fakeTextTo3d: TextTo3dProvider = {
   },
 };
 
+/** Free mode: SHORTSMITH_TEXT_TO_3D=off turns paid text-to-3D off entirely (no quotes, no plan items, no calls). */
+export function assertTextTo3dEnabled(): void {
+  if (process.env.SHORTSMITH_TEXT_TO_3D?.trim() === 'off') {
+    throw new Error(
+      'Text-to-3D is off (free mode: SHORTSMITH_TEXT_TO_3D=off). Use a library asset, a free Poly Haven model or a procedural asset instead.',
+    );
+  }
+}
+
 export function getTextTo3dProvider(): TextTo3dProvider {
   return process.env.SHORTSMITH_TEXT_TO_3D?.trim() === 'fake' ? fakeTextTo3d : createMeshyProvider();
 }

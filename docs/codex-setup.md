@@ -21,7 +21,15 @@ npx playwright install chromium
 npm run build:page
 ```
 
-## 2. API keys (optional, paid)
+## 2. Free mode (default) and paid mode
+
+shortsmith installs in **free mode**: nothing it does can cost money.
+
+- **Voice:** Kokoro (Apache-2.0, 82M parameters) runs on this computer's CPU. The first narration downloads its model (about 90 MB) and the Whisper word aligner used for captions (about 280 MB) into `SHORTSMITH_HOME/models`. After that, a 45 s script takes a few seconds. Kokoro's English phonemizer is eSpeak NG (GPL-3.0), bundled by the `kokoro-js` package as WebAssembly. That's fine for making videos; keep it in mind only if you ever redistribute shortsmith.
+- **Text-to-3D:** off (`SHORTSMITH_TEXT_TO_3D = 'off'`). Assets come from the library, Poly Haven (CC0) and procedural models.
+- **Budget:** `SHORTSMITH_BUDGET_USD = '0'`, so the server refuses any paid call even if a key is set.
+
+Paid mode (`install-codex.ps1 -Mode paid`) switches the voice to ElevenLabs, turns Meshy text-to-3D on and sets a $5 per-video budget. It needs these keys:
 
 | Variable | Used for | Without it |
 |----------|----------|------------|
@@ -45,8 +53,10 @@ Other settings (set in `[mcp_servers.shortsmith.env]`):
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `SHORTSMITH_HOME` | `~/shortsmith` | Workspace: `library/` (shared assets), `videos/<id>/` (one folder per video) |
-| `SHORTSMITH_TTS` | ElevenLabs | `elevenlabs` or `fake` (free placeholder voice) |
-| `SHORTSMITH_BUDGET_USD` | `5` | Per-video spending limit for paid calls |
+| `SHORTSMITH_TTS` | `kokoro` (install default) | `kokoro` (free, local), `elevenlabs` (paid) or `fake` (placeholder tones, for tests). Unset means `elevenlabs` |
+| `SHORTSMITH_BUDGET_USD` | `0` (install default) | Per-video spending limit for paid calls. Unset means `5` |
+| `SHORTSMITH_TEXT_TO_3D` | `off` (install default) | `off` refuses text-to-3D; anything else allows Meshy |
+| `SHORTSMITH_KOKORO_DTYPE` | `q8` | Kokoro model precision: `q8` (about 90 MB), `fp32` (about 330 MB, slightly cleaner) or `q4` |
 | `SHORTSMITH_GPU` | on | `0` forces the software renderer (slow) |
 
 ## 3. Install (script)
@@ -57,14 +67,23 @@ Other settings (set in `[mcp_servers.shortsmith.env]`):
 powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -DryRun
 ```
 
-Then run it for real. Add `-Tts fake` for a free trial run without ElevenLabs:
+Then run it for real. This installs free mode:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
 ```
 
+For paid mode (ElevenLabs voice, Meshy text-to-3D, $5 budget) instead:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -Mode paid
+```
+
 Options:
 
+- `-Mode free|paid` (default `free`)
+- `-Tts kokoro|elevenlabs|fake` overrides the voice the mode picks
+- `-BudgetUsd <amount>` overrides the mode's budget (`0` free, `5` paid)
 - `-ShortsmithHome <folder>`
 - `-CodexConfig <path>`
 - `-SkipMarketplace`
@@ -96,7 +115,9 @@ env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY"]
 
 [mcp_servers.shortsmith.env]
 SHORTSMITH_HOME = 'C:\Users\<you>\shortsmith'
-SHORTSMITH_TTS = 'elevenlabs'
+SHORTSMITH_TTS = 'kokoro'
+SHORTSMITH_BUDGET_USD = '0'
+SHORTSMITH_TEXT_TO_3D = 'off'
 
 # The plugin bundles the same server; this config.toml entry is the one that runs.
 [plugins."shortsmith".mcp_servers.shortsmith]

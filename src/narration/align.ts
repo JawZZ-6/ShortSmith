@@ -144,3 +144,11 @@ export async function alignWords(wavPath: string, scriptText: string): Promise<W
     .map((c) => ({ text: c.text.trim(), start: c.timestamp[0], end: c.timestamp[1] ?? c.timestamp[0] }));
   return mapOntoScript(scriptWords(scriptText), recognized, audio.length / 16000);
 }
+
+/** What local Whisper hears in `wavPath`, as plain text: a check that narration is real, intelligible speech. */
+export async function transcribe(wavPath: string): Promise<string> {
+  const audio = await decode16k(wavPath);
+  const asr = await loadAsr();
+  const result = await asr(audio, { chunk_length_s: 30, stride_length_s: 5 });
+  return result.text.trim();
+}

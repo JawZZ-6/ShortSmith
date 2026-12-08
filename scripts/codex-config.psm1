@@ -29,7 +29,10 @@ function Update-ShortsmithCodexConfig {
     [AllowEmptyString()][string]$Text = '',
     [Parameter(Mandatory)][string]$ServerScript,
     [Parameter(Mandatory)][string]$ShortsmithHome,
-    [string]$Tts = 'elevenlabs'
+    # Free mode by default: local Kokoro voice, no spending, no text-to-3D.
+    [string]$Tts = 'kokoro',
+    [string]$BudgetUsd = '0',
+    [string]$TextTo3d = 'off'
   )
   $warnings = New-Object System.Collections.Generic.List[string]
   if ($null -eq $Text) { $Text = '' }
@@ -95,6 +98,8 @@ function Update-ShortsmithCodexConfig {
       '[mcp_servers.shortsmith.env]',
       "SHORTSMITH_HOME = $(ConvertTo-TomlString $ShortsmithHome)",
       "SHORTSMITH_TTS = $(ConvertTo-TomlString $Tts)",
+      "SHORTSMITH_BUDGET_USD = $(ConvertTo-TomlString $BudgetUsd)",
+      "SHORTSMITH_TEXT_TO_3D = $(ConvertTo-TomlString $TextTo3d)",
       '',
       '# The plugin bundles the same server; this config.toml entry is the one that runs.',
       '[plugins."shortsmith".mcp_servers.shortsmith]',

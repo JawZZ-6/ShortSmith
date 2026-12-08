@@ -7,7 +7,10 @@
   2. Adds (or refreshes) two marked blocks in it:
      - approval_policy with granular mcp_elicitations = true, so shortsmith's approval prompts reach you
      - [mcp_servers.shortsmith]: node bin/shortsmith-mcp.js, tool_timeout_sec = 1800, SHORTSMITH_HOME,
-       SHORTSMITH_TTS, and env_vars forwarding ELEVENLABS_API_KEY and MESHY_API_KEY from your environment
+       SHORTSMITH_TTS, SHORTSMITH_BUDGET_USD, SHORTSMITH_TEXT_TO_3D, and env_vars forwarding ELEVENLABS_API_KEY
+       and MESHY_API_KEY from your environment
+     Free mode is the default: the local Kokoro voice, a $0 budget (every paid call is refused) and text-to-3D off.
+     -Mode paid switches to ElevenLabs, a $5 budget per video and Meshy text-to-3D.
   3. Writes plugin/mcp.json with this repo's absolute path.
   4. Registers this repo as the local plugin marketplace "shortsmith-local" (codex plugin marketplace add).
   Running it again replaces its own blocks and changes nothing else. Use -DryRun to see the result first.
@@ -15,14 +18,20 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -DryRun
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -Tts fake
+  powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1 -Mode paid -BudgetUsd 2
 #>
 [CmdletBinding()]
 param(
   # Workspace for the shared asset library and the video projects.
   [string]$ShortsmithHome = (Join-Path $HOME 'shortsmith'),
-  # Narration voice: elevenlabs (paid, needs ELEVENLABS_API_KEY) or fake (free placeholder beeps, for trying the pipeline).
-  [ValidateSet('elevenlabs', 'fake')][string]$Tts = 'elevenlabs',
+  # free (default): Kokoro voice, $0 budget, text-to-3D off. paid: ElevenLabs, $5 budget per video, Meshy text-to-3D.
+  [ValidateSet('free', 'paid')][string]$Mode = 'free',
+  # Override the mode's voice: kokoro (free, local), elevenlabs (paid, needs ELEVENLABS_API_KEY), fake (placeholder tones).
+  [ValidateSet('', 'kokoro', 'elevenlabs', 'fake')][string]$Tts = '',
+  # Override the mode's per-video spending limit in USD.
+  [string]$BudgetUsd = '',
   [string]$CodexConfig = (Join-Path $HOME '.codex\config.toml'),
   # Skip `codex plugin marketplace add`.
   [switch]$SkipMarketplace,
@@ -48,7 +57,11 @@ if (-not (Test-Path (Join-Path $repo 'dist\index.html')) -or -not (Test-Path (Jo
 
 # config.toml
 $old = if (Test-Path $CodexConfig) { [IO.File]::ReadAllText($CodexConfig) } else { '' }
-$r = Update-ShortsmithCodexConfig -Text $old -ServerScript $server -ShortsmithHome $ShortsmithHome -Tts $Tts
+if (-not $Tts) { $Tts = if ($Mode -eq 'paid') { 'elevenlabs' } else { 'kokoro' } }
+if (-not $BudgetUsd) { $BudgetUsd = if ($Mode -eq 'paid') { '5' } else { '0' } }
+if ($BudgetUsd -notmatch '^\d+(\.\d+)?$') { throw "-BudgetUsd must be a number, not '$BudgetUsd'." }
+$textTo3d = if ($Mode -eq 'paid') { 'meshy' } else { 'off' }
+$r = Update-ShortsmithCodexConfig -Text $old -ServerScript $server -ShortsmithHome $ShortsmithHome -Tts $Tts -BudgetUsd $BudgetUsd -TextTo3d $textTo3d
 if ($DryRun) {
   Write-Host "--- $CodexConfig would become: ---"
   Write-Host $r.Text
@@ -82,13 +95,16 @@ if (-not $SkipMarketplace) {
   }
 }
 
-# API keys: forwarded from the environment Codex starts in.
-foreach ($k in 'ELEVENLABS_API_KEY', 'MESHY_API_KEY') {
-  $set = [Environment]::GetEnvironmentVariable($k, 'User') -or [Environment]::GetEnvironmentVariable($k, 'Process')
-  if (-not $set) {
-    Write-Host "$k is not set. To set it for your user: [Environment]::SetEnvironmentVariable('$k', '<key>', 'User')"
+# API keys: only needed in paid mode; forwarded from the environment Codex starts in.
+if ($Mode -eq 'paid') {
+  foreach ($k in 'ELEVENLABS_API_KEY', 'MESHY_API_KEY') {
+    $set = [Environment]::GetEnvironmentVariable($k, 'User') -or [Environment]::GetEnvironmentVariable($k, 'Process')
+    if (-not $set) {
+      Write-Host "$k is not set. To set it for your user: [Environment]::SetEnvironmentVariable('$k', '<key>', 'User')"
+    }
   }
 }
-if ($Tts -eq 'elevenlabs') { Write-Host 'Narration uses ElevenLabs (paid, a few cents per video). For a free dry run: -Tts fake' }
+Write-Host "Mode: $Mode (voice $Tts, budget `$$BudgetUsd per video, text-to-3D $textTo3d)."
+if ($Tts -eq 'kokoro') { Write-Host 'The free Kokoro voice downloads its model (about 90 MB) on the first narration, and the word aligner (about 280 MB) too.' }
 Write-Host ''
 Write-Host 'Next: restart Codex, install "Shortsmith" from the plugin browser (marketplace "shortsmith-local"), and see docs/TESTING-TOMORROW.md.'

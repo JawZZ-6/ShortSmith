@@ -254,6 +254,23 @@ describe('asset_generate_3d', () => {
     expect(prompts[0]).toContain(JSON.stringify(PROMPT));
   });
 
+  it('free mode (SHORTSMITH_TEXT_TO_3D=off) refuses generation, quotes and generate plan items', async () => {
+    const id = await project();
+    process.env.SHORTSMITH_TEXT_TO_3D = 'off';
+    try {
+      const { provider, calls } = mock([]);
+      await expect(runGenerate(mcp.server, id, { prompt: PROMPT, name: 'L', tags: [] }, { provider })).rejects.toThrow(/Text-to-3D is off/);
+      await expect(runGenerate(mcp.server, id, { prompt: PROMPT, name: 'L', tags: [], dryRun: true }, { provider })).rejects.toThrow(/Text-to-3D is off/);
+      expect(calls).toEqual([]);
+      const res = await mcp.call('save_asset_plan', { id, items: [{ name: 'l', action: 'generate', prompt: PROMPT }] });
+      expect(res.isError).toBe(true);
+      expect(res.text).toMatch(/Text-to-3D is off/);
+      expect(prompts).toEqual([]);
+    } finally {
+      delete process.env.SHORTSMITH_TEXT_TO_3D;
+    }
+  });
+
   it('over budget → refused without asking', async () => {
     process.env.SHORTSMITH_BUDGET_USD = '0.5';
     const id = await project();

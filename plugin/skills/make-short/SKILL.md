@@ -43,7 +43,7 @@ When the user wants to change an earlier, approved step: redo that step, get it 
 
 ## Costs
 
-Narration with ElevenLabs and text-to-3D with Meshy cost money. The server asks the user to confirm each paid call and enforces a per-video budget (default $5). Always show the estimated cost at the checkpoint before the paid work. Never retry a paid call that failed without telling the user; a failed generation may still have been charged.
+By default shortsmith runs in **free mode**: the Kokoro voice runs on this computer, text-to-3D is off and the budget is $0, so nothing can be charged. Plan with free sources only (library, Poly Haven, procedural). If the user installed paid mode, narration with ElevenLabs and text-to-3D with Meshy cost money: the server asks the user to confirm each paid call and enforces a per-video budget (default $5). Always show the estimated cost at the checkpoint before the paid work. Never retry a paid call that failed without telling the user; a failed generation may still have been charged.
 
 ## Model choice
 
