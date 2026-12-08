@@ -1,0 +1,235 @@
+/**
+ * Browser runtime. Exposes window.shortsmith = { load, renderFrame }.
+ * Frame i is drawn at t = i / fps; nothing here reads the wall clock.
+ * The 3D view renders to #gl (WebGL); #out (2D) gets the 3D frame plus captions and is what gets captured.
+ */
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff2?url';
+import { evaluateScene, type EvaluateContext } from '../src/runtime/evaluate.ts';
+import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
+import { CAPTION_FONT_FAMILY, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
+
+interface LoadedObject {
+  root: THREE.Object3D;
+  materials: THREE.Material[];
+  baseOpacity: Map<THREE.Material, number>;
+  mixer?: THREE.AnimationMixer;
+}
+
+interface Runtime {
+  scene: Scene;
+  three: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  composer: EffectComposer;
+  bokeh?: BokehPass;
+  objects: Map<string, LoadedObject>;
+  ctx: EvaluateContext;
+  captions: CaptionLine[];
+  out: CanvasRenderingContext2D;
+}
+
+let rt: Runtime | null = null;
+
+const TONE: Record<string, THREE.ToneMapping> = {
+  ACES: THREE.ACESFilmicToneMapping,
+  AgX: THREE.AgXToneMapping,
+  Neutral: THREE.NeutralToneMapping,
+  None: THREE.NoToneMapping,
+};
+
+function webglRendererName(renderer: THREE.WebGLRenderer): string {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  return String(name);
+}
+
+async function loadFont(): Promise<void> {
+  const face = new FontFace(CAPTION_FONT_FAMILY, `url(${fontUrl})`, { weight: '800' });
+  await face.load();
+  document.fonts.add(face);
+}
+
+function requireUrl(assetUrls: Record<string, string>, ref: string): string {
+  const url = assetUrls[ref];
+  if (!url) throw new Error(`No URL for asset ${ref}`);
+  return url;
+}
+
+async function load(scene: Scene, assetUrls: Record<string, string>, words?: Word[]): Promise<{ webglRenderer: string }> {
+  const { width, height } = scene.format;
+  const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
+  const outCanvas = document.getElementById('out') as HTMLCanvasElement;
+  outCanvas.width = width;
+  outCanvas.height = height;
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas: glCanvas,
+    antialias: true,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = TONE[scene.post?.toneMapping ?? 'ACES'];
+  renderer.toneMappingExposure = scene.environment.exposure;
+
+  const three = new THREE.Scene();
+  const env = scene.environment;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rot = THREE.MathUtils.degToRad(env.rotation);
+  if (env.hdri) {
+    let hdr: THREE.DataTexture;
+    try {
+      hdr = await new HDRLoader().loadAsync(requireUrl(assetUrls, env.hdri));
+    } catch (err) {
+      throw new Error(`Failed to load HDRI ${env.hdri}: ${(err as Error).message ?? err}`);
+    }
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    three.environment = pmrem.fromEquirectangular(hdr).texture;
+    three.background = env.background ? new THREE.Color(env.background) : hdr;
+  } else {
+    // Studio-style fallback lighting so objects never render with no light setup.
+    three.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    three.background = new THREE.Color(env.background ?? '#202a38');
+  }
+  three.environmentRotation.set(0, rot, 0);
+  three.backgroundRotation.set(0, rot, 0);
+  if (env.fog) three.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
+
+  // Objects. Each glb is fetched once and cloned per use.
+  const gltfCache = new Map<string, Promise<GLTF>>();
+  const loader = new GLTFLoader();
+  const objects = new Map<string, LoadedObject>();
+  const ctx: EvaluateContext = { clipDurations: {}, focusOffsets: {} };
+  for (const o of scene.objects) {
+    if (!o.asset) continue;
+    const url = requireUrl(assetUrls, o.asset);
+    let p = gltfCache.get(url);
+    if (!p) {
+      p = loader.loadAsync(url);
+      gltfCache.set(url, p);
+    }
+    let gltf: GLTF;
+    try {
+      gltf = await p;
+    } catch (err) {
+      throw new Error(`Failed to load asset ${o.asset} for object "${o.id}": ${(err as Error).message ?? err}`);
+    }
+    const root = cloneSkinned(gltf.scene);
+    root.name = o.id;
+    const materials: THREE.Material[] = [];
+    const baseOpacity = new Map<THREE.Material, number>();
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const own = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.clone());
+      mesh.material = Array.isArray(mesh.material) ? own : own[0];
+      for (const m of own) {
+        materials.push(m);
+        baseOpacity.set(m, m.opacity);
+      }
+    });
+    // Aim point: the model's bounding-box centre (models are normalized with the pivot at the base).
+    const box = new THREE.Box3().setFromObject(root);
+    if (!box.isEmpty()) {
+      const c = box.getCenter(new THREE.Vector3());
+      const s = o.transform.scale ?? 1;
+      const sv = typeof s === 'number' ? [s, s, s] : s;
+      ctx.focusOffsets![o.id] = [c.x * sv[0], c.y * sv[1], c.z * sv[2]] as Vec3;
+    }
+    let mixer: THREE.AnimationMixer | undefined;
+    if (o.animation) {
+      const clip = THREE.AnimationClip.findByName(gltf.animations, o.animation.clip);
+      if (!clip) throw new Error(`Asset ${o.asset} has no animation clip "${o.animation.clip}"`);
+      mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(clip).play();
+      ctx.clipDurations![o.id] = clip.duration;
+    }
+    three.add(root);
+    objects.set(o.id, { root, materials, baseOpacity, mixer });
+  }
+
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 2000);
+
+  const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, target);
+  composer.setPixelRatio(1);
+  composer.setSize(width, height);
+  composer.addPass(new RenderPass(three, camera));
+  let bokeh: BokehPass | undefined;
+  if (scene.post?.dof) {
+    bokeh = new BokehPass(three, camera, { focus: 5, aperture: scene.post.dof.aperture, maxblur: scene.post.dof.maxblur });
+    composer.addPass(bokeh);
+  }
+  if (scene.post?.bloom) {
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), scene.post.bloom, 0.4, 0.85));
+  }
+  composer.addPass(new OutputPass());
+
+  await loadFont();
+  const out = outCanvas.getContext('2d', { alpha: false })!;
+  rt = { scene, three, camera, renderer, composer, bokeh, objects, ctx, captions: groupWords(words ?? []), out };
+  // Compile shaders up front so the first captured frame is not special.
+  renderer.compile(three, camera);
+  return { webglRenderer: webglRendererName(renderer) };
+}
+
+async function renderFrame(i: number): Promise<void> {
+  if (!rt) throw new Error('shortsmith.load() has not been called');
+  const { scene, three, camera, composer, objects, ctx, out } = rt;
+  const t = i / scene.format.fps;
+  const state = evaluateScene(scene, t, ctx);
+
+  for (const [id, o] of objects) {
+    const f = state.objects[id];
+    o.root.position.fromArray(f.position);
+    o.root.quaternion.fromArray(f.quaternion);
+    o.root.scale.fromArray(f.scale);
+    o.root.visible = f.opacity > 0.001;
+    for (const m of o.materials) {
+      const base = o.baseOpacity.get(m) ?? 1;
+      m.opacity = base * f.opacity;
+      const fading = f.opacity < 0.999;
+      if (m.transparent !== (fading || base < 1)) {
+        m.transparent = fading || base < 1;
+        m.needsUpdate = true;
+      }
+    }
+    if (o.mixer && f.clipTime !== undefined) o.mixer.setTime(f.clipTime);
+  }
+
+  camera.position.fromArray(state.camera.position);
+  camera.fov = state.camera.fov;
+  camera.updateProjectionMatrix();
+  camera.lookAt(new THREE.Vector3(...state.camera.target));
+  camera.updateMatrixWorld();
+
+  if (rt.bokeh && scene.post?.dof) {
+    const f = state.objects[scene.post.dof.focus];
+    const focusPoint = new THREE.Vector3(...f.position).add(new THREE.Vector3(...(ctx.focusOffsets?.[scene.post.dof.focus] ?? [0, 0, 0])));
+    (rt.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = camera.position.distanceTo(focusPoint);
+  }
+
+  composer.render(1 / scene.format.fps);
+  out.drawImage(rt.renderer.domElement, 0, 0);
+  drawCaptions(out, rt.captions, t);
+}
+
+declare global {
+  interface Window {
+    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; ready: true };
+  }
+}
+window.shortsmith = { load, renderFrame, ready: true };
