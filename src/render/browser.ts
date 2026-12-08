@@ -8,6 +8,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { readAsset } from '../library/read.ts';
 import { assetIdOf, parseWordsFile, type Scene, type Word } from '../scene/schema.ts';
 import { loadScene, resolveProjectFile } from '../scene/validate.ts';
+import { ensurePhysics } from '../physics/store.ts';
 
 export interface Renderer {
   scene: Scene;
@@ -106,6 +107,7 @@ async function startServer(files: Map<string, string>): Promise<{ origin: string
 export async function openRenderer(projectId: string, opts: OpenOptions = {}): Promise<Renderer> {
   // Validation first: a missing or corrupt asset fails here, with its id and path, before any browser starts.
   const scene = await loadScene(projectId);
+  const physics = await ensurePhysics(projectId, scene);
   const gpu = opts.gpu ?? process.env.SHORTSMITH_GPU !== '0';
 
   try {
@@ -155,7 +157,7 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     let webglRenderer: string;
     try {
       ({ webglRenderer } = await withTimeout(
-        page.evaluate(([s, u, w]) => window.shortsmith.load(s, u, w), [scene, assetUrls, words] as const),
+        page.evaluate(([s, u, w, ph]) => window.shortsmith.load(s, u, w, ph ?? undefined), [scene, assetUrls, words, physics] as const),
         loadMs,
         'Loading the scene in the render page',
       ));

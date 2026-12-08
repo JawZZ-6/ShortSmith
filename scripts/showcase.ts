@@ -99,6 +99,44 @@ export async function labelled(file: string, text: string, out: string): Promise
 
 const half = (duration: number) => ({ width: 1080, height: 960, fps: 30, duration });
 
+const full = (duration: number) => ({ width: 1080, height: 1920, fps: 30, duration });
+
+async function clip02(): Promise<string> {
+  const floor = await procedural('showcase floor 2', FLOOR_CODE);
+  const ball = await procedural('showcase ball', BALL_CODE);
+  const colors = ['#e4572e', '#f3a712', '#29335c', '#1fa39a'];
+  const blocks = await Promise.all(colors.map((c, i) => procedural(`showcase block ${i}`, blockCode(c))));
+  const sky = await hdri();
+  const drops: [number, number, number][] = [
+    [0, 0.9, 0],
+    [0.06, 1.5, 0.04],
+    [-0.08, 2.1, -0.03],
+    [0.2, 2.8, 0.06],
+  ];
+  const objects: Record<string, unknown>[] = [{ id: 'floor', asset: floor, transform: { position: [0, 0, 0] } }];
+  const bodies: Record<string, unknown>[] = [];
+  drops.forEach((p, i) => {
+    objects.push({ id: `b${i}`, asset: blocks[i], transform: { position: p, rotation: [i * 17, i * 31, i * 11] } });
+    bodies.push({ object: `b${i}`, type: 'dynamic', restitution: 0.25, friction: 0.7, angularVelocity: [i * 0.7, 0.5, -i * 0.4] });
+  });
+  objects.push({ id: 'ball', asset: ball, transform: { position: [-0.05, 3.2, 0.05] } });
+  bodies.push({ object: 'ball', type: 'dynamic', collider: 'sphere', restitution: 0.75, start: 2.6, velocity: [0.15, 0, 0] });
+  const out = await renderScene('02 physics', {
+    version: 1,
+    format: full(8),
+    environment: { hdri: sky, exposure: 1, rotation: 120 },
+    objects,
+    camera: [
+      { shot: 's1', from: 0, to: 4.5, type: 'dolly', fromPos: [0, 1.1, 3.4], toPos: [0, 0.9, 2.8], lookAt: [0, 0.45, 0], fov: 35 },
+      { shot: 's2', from: 4.5, to: 8, type: 'orbit', target: [0, 0.3, 0], distance: 2.2, height: 0.6, angle: 10, speed: 0.18, fov: 35 },
+    ],
+    physics: { bodies },
+  });
+  const final = path.join(SHOWCASE, '02-physics-drop.mp4');
+  await labelled(out, 'Physics: baked with Rapier', final);
+  return final;
+}
+
 async function clip03(): Promise<string> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
@@ -156,7 +194,7 @@ async function clip03(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '03': clip03 };
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });

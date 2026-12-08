@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PhysicsSchema } from '../physics/schema.ts';
 
 /** Scene file schema (spec §6.5). Units: metres, Y-up, -Z forward; times in seconds; angles in degrees. */
 
@@ -166,6 +167,8 @@ export const SceneSchema = z.strictObject({
         .optional(),
     })
     .optional(),
+  /** Rigid-body simulation, baked to physics.json (craft addendum §1). */
+  physics: PhysicsSchema.optional(),
   captions: z.strictObject({ style: z.literal('bold-center'), source: projectFile }).optional(),
   audio: z
     .strictObject({

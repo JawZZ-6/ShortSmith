@@ -16,6 +16,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff2?url';
 import { evaluateScene, type EvaluateContext } from '../src/runtime/evaluate.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
+import type { PhysicsBake } from '../src/physics/track.ts';
 import { CAPTION_FONT_FAMILY, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
 
 interface LoadedObject {
@@ -66,7 +67,7 @@ function requireUrl(assetUrls: Record<string, string>, ref: string): string {
   return url;
 }
 
-async function load(scene: Scene, assetUrls: Record<string, string>, words?: Word[]): Promise<{ webglRenderer: string }> {
+async function load(scene: Scene, assetUrls: Record<string, string>, words?: Word[], physics?: PhysicsBake): Promise<{ webglRenderer: string }> {
   const { width, height } = scene.format;
   const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
   const outCanvas = document.getElementById('out') as HTMLCanvasElement;
@@ -112,7 +113,7 @@ async function load(scene: Scene, assetUrls: Record<string, string>, words?: Wor
   const gltfCache = new Map<string, Promise<GLTF>>();
   const loader = new GLTFLoader();
   const objects = new Map<string, LoadedObject>();
-  const ctx: EvaluateContext = { clipDurations: {}, focusOffsets: {} };
+  const ctx: EvaluateContext = { clipDurations: {}, focusOffsets: {}, ...(physics ? { physics } : {}) };
   for (const o of scene.objects) {
     if (!o.asset) continue;
     const url = requireUrl(assetUrls, o.asset);

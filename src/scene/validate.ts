@@ -4,14 +4,26 @@ import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
 import { mediaDuration } from '../media/probe.ts';
 import { SceneSchema, assetIdOf, parseWordsFile, type Scene, type Target } from './schema.ts';
+import { bodySizes, ensurePhysics } from '../physics/store.ts';
 
 export interface ValidationError {
   path: string;
   message: string;
 }
+export interface PhysicsSummary {
+  bodies: number;
+  /** Impacts recorded (they drive automatic impact sounds). */
+  contacts: number;
+  /** Bodies that fell below physics.killY, and when. */
+  fellOut: { object: string; t: number }[];
+}
 export interface ValidationResult {
   ok: boolean;
   errors: ValidationError[];
+  /** Not blocking: things the user may want to fix (off-style choices). Present only when there are some. */
+  warnings?: ValidationError[];
+  /** Present when the scene has physics and validated: the bake's summary. */
+  physics?: PhysicsSummary;
 }
 
 export class SceneInvalidError extends Error {
@@ -137,6 +149,37 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     });
   }
 
+  if (scene.physics) {
+    const sizes = await bodySizes(scene);
+    const seen = new Set<string>();
+    const DRIVERS = new Set(['path', 'bob', 'rotate', 'lookAt']);
+    scene.physics.bodies.forEach((b, i) => {
+      const p = `physics.bodies[${i}]`;
+      const o = scene.objects.find((x) => x.id === b.object);
+      if (!o) {
+        add(`${p}.object`, `unknown object "${b.object}" (known: ${[...ids].join(', ') || 'none'})`);
+        return;
+      }
+      if (seen.has(b.object)) add(`${p}.object`, `object "${b.object}" already has a physics body`);
+      seen.add(b.object);
+      const driver = b.type === 'kinematic' ? undefined : (o.motion ?? []).find((m) => DRIVERS.has(m.type));
+      if (driver) {
+        add(
+          `${p}.object`,
+          `"${o.id}" has a ${driver.type} motion and a ${b.type} physics body: the ${driver.type} and physics would both drive it. ` +
+            'Remove the motion, or make the body "kinematic" (it then follows its motion and pushes dynamic bodies).',
+        );
+      }
+      if (b.size === undefined && !sizes[o.id]) {
+        add(`${p}.collider`, `the asset of "${o.id}" has no measured size; give the body a "size" ([w, h, d] in metres)`);
+      }
+      if (b.start > duration) add(`${p}.start`, `starts at ${b.start}s, after the video ends (${duration}s)`);
+      b.impulses.forEach((imp, j) => {
+        if (imp.at > duration) add(`${p}.impulses[${j}].at`, `impulse at ${imp.at}s is after the video ends (${duration}s)`);
+      });
+    });
+  }
+
   if (scene.environment.hdri) {
     const id = assetIdOf(scene.environment.hdri);
     try {
@@ -227,7 +270,17 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  return { ok: errors.length === 0, errors };
+  if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors };
+  try {
+    const bake = (await ensurePhysics(projectId, parsed.scene))!;
+    return {
+      ok: true,
+      errors,
+      physics: { bodies: parsed.scene.physics.bodies.length, contacts: bake.contacts.length, fellOut: bake.fellOut },
+    };
+  } catch (err) {
+    return { ok: false, errors: [{ path: 'physics', message: `the physics bake failed: ${(err as Error).message}` }] };
+  }
 }
 
 /** Loads scene.json with defaults applied; throws SceneInvalidError unless it validates. */

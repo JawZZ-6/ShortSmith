@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
 import { lerp, mulberry32, progress } from './ease.ts';
+import { trackPose, type PhysicsBake } from '../physics/track.ts';
 
 type V3 = [number, number, number];
 type Q4 = [number, number, number, number];
@@ -29,6 +30,8 @@ export interface EvaluateContext {
   clipDurations?: Record<string, number>;
   /** World-space vector from an object's origin (its base) to the point the camera should aim at. */
   focusOffsets?: Record<string, Vec3>;
+  /** Baked rigid-body tracks (physics.json); a tracked object's position and rotation come from its track. */
+  physics?: PhysicsBake;
 }
 
 type PathMotion = Extract<Motion, { type: 'path' }>;
@@ -151,6 +154,8 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     const pos = base.clone();
     const scale = baseScale(o);
     let opacity = 1;
+    const tracked = ctx.physics ? trackPose(ctx.physics, o.id, t) : null;
+    if (tracked) pos.set(...tracked.position);
     // The path sets the position; every other motion adds to it, whatever the order in the list.
     for (const m of o.motion ?? []) {
       if (m.type === 'path') pos.copy(base).add(pathPoint(m, progress(m.ease, t, m.from, m.to, pathShape(m))));
@@ -199,6 +204,8 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     const pos = positions.get(o.id)!;
     const r = o.transform.rotation ?? [0, 0, 0];
     let q = new Quaternion().setFromEuler(new Euler(MathUtils.degToRad(r[0]), MathUtils.degToRad(r[1]), MathUtils.degToRad(r[2]), 'XYZ'));
+    const tracked = ctx.physics ? trackPose(ctx.physics, o.id, t) : null;
+    if (tracked) q = tracked.quaternion;
     for (const m of o.motion ?? []) {
       if (m.type === 'lookAt') {
         const target = typeof m.target === 'string' ? objectPos(m.target) : new Vector3(...m.target);
