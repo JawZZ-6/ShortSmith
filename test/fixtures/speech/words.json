@@ -1,0 +1,62 @@
+﻿{
+    "text":  "The quick brown fox jumps over the lazy dog near the quiet river bank.",
+    "voice":  "Windows System.Speech default voice",
+    "words":  [
+                  {
+                      "text":  "The",
+                      "start":  0.1
+                  },
+                  {
+                      "text":  "quick",
+                      "start":  0.215
+                  },
+                  {
+                      "text":  "brown",
+                      "start":  0.505
+                  },
+                  {
+                      "text":  "jumps",
+                      "start":  1.19
+                  },
+                  {
+                      "text":  "over",
+                      "start":  1.49
+                  },
+                  {
+                      "text":  "fox",
+                      "start":  0.83
+                  },
+                  {
+                      "text":  "the",
+                      "start":  1.75
+                  },
+                  {
+                      "text":  "dog",
+                      "start":  2.22
+                  },
+                  {
+                      "text":  "lazy",
+                      "start":  1.855
+                  },
+                  {
+                      "text":  "near",
+                      "start":  2.53
+                  },
+                  {
+                      "text":  "the",
+                      "start":  2.775
+                  },
+                  {
+                      "text":  "quiet",
+                      "start":  2.87
+                  },
+                  {
+                      "text":  "river",
+                      "start":  3.26
+                  },
+                  {
+                      "text":  "bank",
+                      "start":  3.56
+                  }
+              ]
+}
