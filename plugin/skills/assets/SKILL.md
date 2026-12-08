@@ -1,0 +1,82 @@
+---
+name: assets
+description: Use when choosing, finding, downloading, generating or building the 3D models and skies (HDRIs) for a shortsmith video (step 4), or when the user asks about the asset library, Poly Haven, Meshy, text-to-3D or asset costs.
+---
+
+# Assets
+
+Realism comes from assets: scanned or generated models with real materials, and an HDRI sky that lights the scene. This step has two checkpoints: the **plan** (with its cost, before anything is spent) and the **result** (a contact sheet).
+
+## Where assets come from, in this order
+
+1. **Library** (`asset_search`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy").
+2. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
+3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`.
+4. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
+
+Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
+
+## Step 4a: the plan
+
+1. For each distinct asset in the storyboard, decide its source using the order above. Search the library and Poly Haven before deciding.
+2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polyhaven / generate / procedural) and the matching field: `assetId` for reuse, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate. The server prices each generate item.
+3. Show the user a table: asset, source, id or prompt, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it.
+4. On the user's explicit yes, call `approve_asset_plan`. The server asks the user to confirm. If the user changes the plan, save it again and show it again.
+
+## Step 4b: get them
+
+Only after the plan is approved:
+
+- reuse → `use_asset` with the library id
+- polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
+- generate → `asset_generate_3d` with exactly the plan's prompt and quality, a `name`, `tags` and `heightM` (real height in metres). The server asks the user to confirm the cost again.
+- procedural → `asset_create_procedural`
+
+Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
+
+Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost), and on an explicit yes call `approve_step` with step "assets".
+
+If an asset looks wrong, replace it (search again, a different Poly Haven id, a better prompt) and make a new contact sheet. A new paid generation not in the approved plan needs the plan changed and approved first.
+
+## Text-to-3D prompts
+
+- One object, nothing else: no scene, no ground, no background, no "on a table".
+- Say what it is, its shape, material, colour and condition: "a small wooden fishing boat, weathered blue paint, rope coiled on the deck, realistic".
+- Add "realistic" or "photorealistic" for this pipeline's look; avoid "cartoon" unless the user wants it.
+- No text, logos or brand names. No people's likenesses.
+- `quality`: draft (15 credits) for background props, standard (30, default) for most, high (35) for the hero object in close-ups.
+
+## Procedural code contract
+
+`code` is the **body** of `async function create(THREE, params, rng)` and must `return` a THREE.Object3D.
+
+- Units are metres, Y is up. The server puts the pivot at the base; `heightM` rescales.
+- Use MeshStandardMaterial or MeshPhysicalMaterial with sensible roughness/metalness and colours. Never MeshBasicMaterial or default grey.
+- Use `rng()` for randomness (seeded, reproducible), never Math.random.
+- No network, no files, no textures from URLs, no DOM. 20 s time limit. Keep it under about 200k triangles.
+- `params` are yours to define and pass; `seed` changes the random variation.
+
+Example, a ground of rounded stones:
+
+```js
+const g = new THREE.Group();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: '#6b6153', roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+g.add(ground);
+const stone = new THREE.MeshStandardMaterial({ color: '#8a857c', roughness: 0.8 });
+for (let i = 0; i < (params.count ?? 40); i++) {
+  const r = 0.05 + rng() * 0.15;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), stone);
+  m.scale.y = 0.5 + rng() * 0.3;
+  const a = rng() * Math.PI * 2, d = 1 + rng() * 4.5;
+  m.position.set(Math.cos(a) * d, r * m.scale.y * 0.6, Math.sin(a) * d);
+  g.add(m);
+}
+return g;
+```
+
+## Naming and tags
+
+- `name`: what it is, plainly: "Rubber duck", "Stony ground", "Cargo ship". The server makes the id from it ("rubber-duck-01").
+- `tags`: 3-6 lowercase words a future search would use: what it is, its category, material, setting ("duck", "toy", "rubber", "bath", "yellow").
+- Library assets are shared by every video; good names and tags make the next video cheaper.
