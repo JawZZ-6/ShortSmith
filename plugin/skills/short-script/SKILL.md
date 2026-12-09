@@ -23,7 +23,7 @@ The script is exactly what the voice says. Nothing else. It is saved with `save_
 1. Ask the user for the topic, audience and tone if they did not say. One question, not a form.
 2. Write the script. Save it with `save_script`.
 3. Show the user the full text, the word count and `estimatedSec`, and one line on the hook and the ending you chose.
-4. Follow the checkpoint protocol of the `make-short` skill: wait for an explicit approval, then call `approve_step` with step "script". On changes, revise and save again.
+4. Follow the checkpoint protocol of the `make-short` skill: the script is a form step, so right after showing it call `approve_step` with step "script" (no extra "approve?" in chat; the form asks). If the user declines or asks for changes, revise, save again and repeat.
 
 Saving a changed script after it was approved makes the narration and every later step stale; tell the user that before saving such a change.
 

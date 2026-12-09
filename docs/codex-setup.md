@@ -110,8 +110,10 @@ args = ['C:\path\to\videomaker\bin\shortsmith-mcp.js']
 startup_timeout_sec = 30
 # Renders take minutes; the default is 60 s.
 tool_timeout_sec = 1800
+# Run shortsmith's tools without Codex's own "allow this tool?" prompt (see "Fewer prompts" below).
+default_tools_approval_mode = "auto"
 # Forwarded from your environment; never written here.
-env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY", "SHORTSMITH_BLENDER", "SHORTSMITH_GPU_TIER"]
+env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY", "SHORTSMITH_BLENDER", "SHORTSMITH_GPU_TIER", "SHORTSMITH_CHECKPOINT_FORMS"]
 
 [mcp_servers.shortsmith.env]
 SHORTSMITH_HOME = 'C:\Users\<you>\shortsmith'
@@ -140,7 +142,7 @@ Restart Codex. Open the plugin browser (the Plugins Directory in the desktop app
 
 1. In Codex, ask "list my shortsmith projects". Codex calls `project_list`, which proves the server runs.
 2. Ask "make a 30-second short about rubber ducks". The `make-short` skill starts, writes a script and asks you to approve it.
-3. Say "approve". Codex calls `approve_step`, and **you** must get a form titled "Approve script for …". Answer it; the step becomes approved.
+3. Codex shows the script and calls `approve_step`, and **you** must get a form titled "Approve script for …". Answer it; the step becomes approved.
    - If the tool says "Not approved by user" without showing a form, Codex auto-rejected the elicitation. Codex's **Full access** mode declines every MCP form by itself: switch the chat to a mode that asks for approval. Otherwise check `mcp_elicitations = true` (section 4).
    - If the tool says the client cannot show approval prompts, your Codex build lacks form elicitation. See "Fallback" below.
 
@@ -156,21 +158,32 @@ The server compares `dist/build.json` with the code it started with. If the page
 
 ## Why approval works this way
 
-`approve_step`, `approve_asset_plan` and every paid call must be answered by **you**, never by the model. The server asks you directly with an MCP elicitation form. If Codex cannot show the form, nothing is approved: the design fails safe. The skills also tell the model to ask you in chat first. The server-side prompt is the real gate.
+A video has two kinds of checkpoint:
 
-The form shows what you are approving, read from the project files rather than from the model's description:
+| Checkpoint | How you approve it |
+|------------|--------------------|
+| script | A form showing the script text |
+| narration | Say yes in chat after listening to the WAV |
+| storyboard | A form showing the shot list |
+| asset plan | Say yes in chat; a form with each price only when the plan costs money |
+| assets (contact sheet, motion tests) | Say yes in chat |
+| scene (preview frames, draft video) | Say yes in chat |
+| final render | The resolution and frame-rate form; accepting it starts the final and approves it |
+| every paid call | A form with the cost (and the exact text-to-3D prompt) |
 
-| Step | The form shows |
-|------|----------------|
-| script | The script text |
-| narration | The WAV path |
-| storyboard | The shot list |
-| asset plan | Each item, with prompts and prices |
-| assets | The contact-sheet path |
-| scene | The preview paths |
-| render | The MP4 path |
+The forms are MCP elicitations that **you** answer, never the model, and they show what you approve read from the project files rather than from the model's description. If Codex cannot show a form, nothing is approved: the design fails safe. On a form step the model shows the result and lets the form ask, so you are not asked twice. On a chat step the model must wait for your yes before it calls `approve_step`.
 
-Every paid call shows its cost and, for text-to-3D, the exact prompt.
+To get a form at every checkpoint again (the original behaviour), set a user environment variable and restart Codex:
+
+```powershell
+[Environment]::SetEnvironmentVariable('SHORTSMITH_CHECKPOINT_FORMS', 'all', 'User')
+```
+
+### Fewer prompts: Codex's own tool approvals
+
+Separately from shortsmith's forms, Codex can ask "allow this tool?" before each MCP tool call. The installer sets `default_tools_approval_mode = "auto"` for shortsmith, and every shortsmith tool declares MCP annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`), so Codex runs them without asking. Only `asset_remove` (deletes a library asset) is marked destructive, so Codex still asks before it. Shell commands Codex runs outside its sandbox still ask, as before.
+
+The Codex config reference lists `auto | prompt | writes | approve` for `default_tools_approval_mode` but doesn't define them; third-party write-ups describe `auto` as running tools that aren't marked destructive. If Codex still asks before each shortsmith tool, try `"approve"` in its place.
 
 ### Keep `SHORTSMITH_HOME` out of Codex's reach
 

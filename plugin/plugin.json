@@ -2,14 +2,14 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "shortsmith",
   "version": "0.1.0",
-  "description": "Make narrated vertical short videos (YouTube Shorts, TikTok, Reels) from a script, with realistic three.js 3D scenes, step by step with your approval at every checkpoint.",
+  "description": "Make narrated vertical short videos (YouTube Shorts, TikTok, Reels) from a script, with realistic three.js 3D scenes, step by step, with your approval at the checkpoints that matter.",
   "keywords": ["video", "shorts", "three.js", "3d", "narration", "tts"],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Shortsmith",
         "shortDescription": "Script to narrated 3D short video, one approved step at a time",
-        "longDescription": "Shortsmith writes a short script, narrates it, storyboards the shots, gathers realistic 3D assets (asset library, Poly Haven, text-to-3D, procedural), builds a three.js scene and renders a captioned 1080x1920 MP4. Every step stops for your approval, and paid calls show their cost first.",
+        "longDescription": "Shortsmith writes a short script, narrates it, storyboards the shots, gathers realistic 3D assets (asset library, Poly Haven, text-to-3D, procedural), builds a three.js scene and renders a captioned 1080x1920 MP4. It stops for your approval at the script, the storyboard and the final render (other checkpoints are a quick yes in chat), and paid calls show their cost first.",
         "developerName": "shortsmith",
         "category": "Productivity"
       }

@@ -36,6 +36,7 @@ export function registerScriptTools(server: McpServer, _opts: ServerOptions): vo
         'as a draft for the user to approve. Returns { file, words, estimatedSec } (150 words per minute). Saving changed text ' +
         'after approval makes narration and later steps stale.',
       inputSchema: { id: z.string(), text: z.string().describe('The narration text') },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, text }) =>
       toolResult(async () => {

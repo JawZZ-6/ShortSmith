@@ -18,6 +18,7 @@ export function registerNarrationTools(server: McpServer, _opts: ServerOptions):
       inputSchema: { id: z.string(), voice: z.string().optional().describe(
         'Provider voice id; omit for the configured default. Kokoro voices: af_heart (default), af_bella, af_nicole, am_michael, am_fenrir, bf_emma, bm_george and more (a* American, b* British; *f female, *m male)',
       ) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     ({ id, voice }) => toolResult(() => runNarrate(server, id, voice ? { voice } : {})),
   );

@@ -14,7 +14,7 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
         'Lists the look presets in ~/shortsmith/styles (built-in: natural, warm-film, neon-night, clean-studio, storybook, plus the ' +
         "user's own). Returns { styles: [{ name, description, palette }] }. Show them to the user when choosing a look.",
       inputSchema: {},
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () => toolResult(async () => ({ styles: await listStyles() })),
   );
@@ -25,7 +25,7 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
       title: 'Read a style preset',
       description: 'Returns the full style preset (palette, exposure, tone mapping, lens range, post, captions, graphics, motion, sfx).',
       inputSchema: { name: z.string() },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ name }) => toolResult(async () => ({ style: await readStyle(name) })),
   );
@@ -41,6 +41,7 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
         'motionBlurSamples}, captions {color, highlight, stroke, placement lower|center|upper, size}, graphics {color, accent, ' +
         'background}, motion {defaultEase, handheld 0-1}, sfx {impact, whoosh, ambience}. Returns { style }.',
       inputSchema: { name: z.string(), style: z.record(z.string(), z.unknown()) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ name, style }) => toolResult(async () => ({ style: await saveStyle(name, style as StyleInput) })),
   );
@@ -55,6 +56,7 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
         'sound roles) comes from the style; validation warns about off-style choices. Changing it later makes an approved scene ' +
         'stale. Returns { style }.',
       inputSchema: { id: z.string(), style: z.string().describe('A name from style_list') },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, style }) => toolResult(async () => ({ style: await setProjectStyle(id, style) })),
   );

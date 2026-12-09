@@ -93,13 +93,15 @@ What should happen, one checkpoint at a time. The model must stop and wait for y
 
 | Step | What you see | You do |
 |------|--------------|--------|
-| script | The narration text, word count, estimated seconds | Reply "approve" (or ask for changes). Then **an approval form appears**: tick it. |
-| narration | Path to `audio/narration.wav`, duration, cost $0 (Kokoro; the first run downloads about 370 MB of models, so give it a few minutes) | Listen to the WAV, then approve and tick the form |
-| storyboard | A shot table with times, on-screen description, camera and assets | Approve and tick |
-| asset plan | Each asset: reuse / Poly Haven / generate / procedural, with the total cost | Approve and tick |
-| assets | Path to `assets/contact-sheet.png` | Look at it, then approve and tick |
-| scene | 3-6 preview PNG paths | Look at them, then approve and tick |
-| render | Path to `out/final.mp4` (the render takes 1-3 minutes) | Watch it, then approve and tick |
+| script | The narration text, word count, estimated seconds, and **an approval form** | Tick the form (or decline and say what to change) |
+| narration | Path to `audio/narration.wav`, duration, cost $0 (Kokoro; the first run downloads about 370 MB of models, so give it a few minutes) | Listen to the WAV, then say "yes" in chat (no form) |
+| storyboard | A shot table with times, on-screen description, camera and assets, and **a form** | Tick the form |
+| asset plan | Each asset and its source, with the total cost | Say "yes" in chat (a form only if it costs money) |
+| assets | Path to `assets/contact-sheet.png` and the motion tests | Look, then say "yes" in chat |
+| scene | 3-6 preview PNG paths, and a draft video if you want one | Look, then say "yes" in chat |
+| render | **A form** for resolution and frame rate, then the path to `out/final.mp4` | Pick and accept; that is the final approval |
+
+Codex should not ask "allow this tool?" before shortsmith's tools (only before deleting a library asset). Set `SHORTSMITH_CHECKPOINT_FORMS=all` (user environment variable) to get a form at every step again.
 
 Things to watch for, and report back:
 

@@ -9,6 +9,7 @@ import { STEPS, approveStep, assertApprovable, createProject, loadProject, type 
 import type { ServerOptions } from '../server.ts';
 import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
+import { finalRenderApprovesItself, stepNeedsForm } from '../project/checkpoints.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
 import { describeForApproval } from '../project/describe.ts';
 import { buildGuard } from '../version.ts';
@@ -25,12 +26,19 @@ export const NO_APPROVAL_CHANNEL =
 async function approveTool(server: McpServer, opts: ServerOptions, id: string, step: Step): Promise<CallToolResult> {
   return toolResult(async () => {
     const state = await loadProject(id);
+    if (step === 'render' && finalRenderApprovesItself() && state.steps.render.status === 'approved') {
+      return { approved: true, message: 'The final render was already approved on its form when it was rendered. Nothing else to approve.' };
+    }
     assertApprovable(state, step);
     await assertDraftCurrent(state, step);
     await assertUpstreamUnchanged(state, step);
     const shown = state.steps[step].inputHash;
     if (opts.approval === 'client') {
       // The client is configured to make the user approve this very tool call.
+      return approveStep(id, step, shown);
+    }
+    if (!stepNeedsForm(step)) {
+      // A light checkpoint: the user's yes in chat is the approval (the skills ask for it); no second form.
       return approveStep(id, step, shown);
     }
     if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
@@ -58,6 +66,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       title: 'Create a video project',
       description: 'Creates a new video project folder (videos/<slug>/) with every step pending. Returns { id, dir }.',
       inputSchema: { name: z.string().min(1).describe('Human name for the video; it is slugified into the id') },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ name }) =>
       toolResult(async () => {
@@ -76,7 +85,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
         'And { sources: { polypizza, blender } }: whether the free Poly Pizza key and Blender are set up (plan with what is available). ' +
         'And { gpu: { tier, modelTriangles, sceneTriangles } }: "high" on a dedicated graphics card, with the triangle limits the warnings use.',
       inputSchema: { id: z.string().describe('Project id from project_create') },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) =>
       toolResult(async () => ({
@@ -95,7 +104,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
         'Lists the video projects, newest first: { projects: [{ id, createdAt, next, steps }] } where next is the first step that ' +
         'is not approved ("done" when all are). Use it to resume work on a video.',
       inputSchema: {},
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     () =>
       toolResult(async () => {
@@ -126,7 +135,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       title: 'Read a project file',
       description: `Returns { file, content } of one of the project's text files: ${READABLE.join(', ')}.`,
       inputSchema: { id: z.string(), file: z.string() },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ id, file }) =>
       toolResult(async () => {
@@ -145,11 +154,15 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
   server.registerTool(
     'approve_step',
     {
-      title: 'Approve a step (user only)',
+      title: 'Approve a step',
       description:
-        'Asks the USER to approve a draft step (a stale step must be redone first); the user answers, not the model. Call it only after showing the user ' +
-        'the step\'s result. Returns the new project state, or "Not approved by user".',
+        'Approves a draft step (a stale step must be redone first). script and storyboard show the USER an approval form, and ' +
+        'the user answers it, not you: call it right after showing the result, without asking in chat first (the form is the ' +
+        'question). narration, assets and scene have no form: ask in chat, and call it only after the user said yes to that ' +
+        'step. The render step approves itself when the final render finishes. Returns the new project state, or ' +
+        '"Not approved by user".',
       inputSchema: { id: z.string(), step: z.enum(STEPS as [Step, ...Step[]]) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, step }) => approveTool(server, opts, id, step),
   );

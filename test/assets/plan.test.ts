@@ -64,6 +64,25 @@ describe('asset plan', () => {
     expect((await loadProject(id)).assetPlan?.status).toBe('approved');
   });
 
+  it('a free plan is approved without a form (the user said yes in chat); SHORTSMITH_CHECKPOINT_FORMS=all brings the form back', async () => {
+    const id = await project();
+    await mcp.call('save_asset_plan', { id, items: ITEMS.filter((i) => i.action !== 'generate') });
+    const ok = await mcp.call('approve_asset_plan', { id });
+    expect(ok.json()).toEqual({ approved: true });
+    expect(prompts).toEqual([]);
+    expect((await loadProject(id)).assetPlan?.status).toBe('approved');
+
+    const id2 = await project();
+    await mcp.call('save_asset_plan', { id: id2, items: ITEMS.filter((i) => i.action !== 'generate') });
+    process.env.SHORTSMITH_CHECKPOINT_FORMS = 'all';
+    try {
+      await mcp.call('approve_asset_plan', { id: id2 });
+    } finally {
+      delete process.env.SHORTSMITH_CHECKPOINT_FORMS;
+    }
+    expect(prompts).toHaveLength(1);
+  });
+
   it('parallel additions to the used list are all kept', async () => {
     const id = await project();
     await Promise.all(['a-01', 'b-01', 'c-01', 'd-01'].map((assetId) => addUsed(id, { assetId, origin: 'downloaded', usd: 0 })));

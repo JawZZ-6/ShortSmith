@@ -16,6 +16,7 @@ export function registerSceneTools(server: McpServer, _opts: ServerOptions): voi
         'with no gaps/overlaps and fit its duration, and that object references resolve. Returns { ok, errors[{path,message}] }. ' +
         'When ok, the scene step becomes draft (ready for the user to approve). Needs the assets step approved.',
       inputSchema: { id: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) =>
       toolResult(async () => {
@@ -35,6 +36,7 @@ export function registerSceneTools(server: McpServer, _opts: ServerOptions): voi
         'like validate_scene. Returns { ok, errors[{path,message}] }; when ok the scene step becomes a draft. Then render ' +
         'preview_frames for the user. Needs the assets step approved.',
       inputSchema: { id: z.string(), scene: z.record(z.string(), z.unknown()) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, scene }) =>
       toolResult(async () => {

@@ -24,6 +24,7 @@ import { draftFromFiles, prepareStep } from '../project/inputs.ts';
 import { loadProject, saveStateFields } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
 import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
+import { assetPlanNeedsForm } from '../project/checkpoints.ts';
 import { NO_APPROVAL_CHANNEL } from './project.ts';
 import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
@@ -63,6 +64,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         '(free artist-made models, many rigged) or Poly Haven (free, CC0), generate with text-to-3D (paid) or bake procedurally. The server prices each generate item. Show the plan and its ' +
         'total to the user, then call approve_asset_plan. Nothing is fetched or generated here. Returns { plan, status, summary }.',
       inputSchema: { id: z.string(), items: z.array(PlanItemSchema.omit({ estUsd: true })).min(1) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, items }) =>
       toolResult(async () => {
@@ -105,11 +107,13 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
   server.registerTool(
     'approve_asset_plan',
     {
-      title: 'Approve the asset plan (user only)',
+      title: 'Approve the asset plan',
       description:
-        'Asks the USER to approve the saved asset plan and its estimated cost; the user answers, not the model. Call it only after ' +
-        'showing the user the plan. Paid generation is refused until the plan is approved. Returns { approved }.',
+        'Approves the saved asset plan. A free plan has no form: show the plan, ask in chat, and call it only after the user said ' +
+        'yes. A plan that costs money shows the USER a form with the cost, which the user answers, not you. Paid generation is ' +
+        'refused until the plan is approved. Returns { approved }.',
       inputSchema: { id: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id }) =>
       toolResult(async () => {
@@ -118,8 +122,12 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         if (!data.plan) throw new Error('There is no asset plan yet. Save one with save_asset_plan.');
         const shown = planHash(data.plan);
         let yes: boolean;
+        const estUsd = data.plan.totalUsd;
         if (opts.approval === 'client') {
           // The client is configured to make the user approve this very tool call.
+          yes = true;
+        } else if (!assetPlanNeedsForm(estUsd)) {
+          // A free plan: the user's yes in chat is the approval (the skills ask for it); no second form.
           yes = true;
         } else {
           if (!supportsFormElicitation(server)) throw new Error(NO_APPROVAL_CHANNEL);
@@ -145,6 +153,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
       title: 'Use a library asset in this video',
       description: "Adds an existing library asset (found with asset_search) to this video's asset list, marked \"reused\". Returns { assetId, ref }.",
       inputSchema: { id: z.string(), assetId: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, assetId }) =>
       toolResult(async () => {
@@ -175,6 +184,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           .optional()
           .describe('Per asset id, the clips to show in its motion test, e.g. { "alien-captain-01": ["Float", "Sniff", "Eat", "Talk"] }'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, motionClips }) =>
       toolResult(async () => {

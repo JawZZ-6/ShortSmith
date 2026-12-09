@@ -144,4 +144,60 @@ describe('approve_step', () => {
     expect(res.text).toContain('pending');
     expect(prompts).toEqual([]);
   });
+
+  it('narration, assets and scene are approved without a form (the user said yes in chat)', async () => {
+    const { id } = await createProject('light steps');
+    await markDraft(id, 'script', 's');
+    await approveStep(id, 'script');
+    await markDraft(id, 'narration', 'n');
+    const prompts = await withElicitation({ action: 'decline' });
+    const res = await mcp!.call('approve_step', { id, step: 'narration' });
+    expect(res.isError, res.text).toBe(false);
+    expect(prompts).toEqual([]);
+    expect((await loadProject(id)).steps.narration.status).toBe('approved');
+  });
+
+  it('storyboard still shows a form', async () => {
+    const { id } = await createProject('key steps');
+    for (const s of ['script', 'narration'] as const) {
+      await markDraft(id, s, s);
+      await approveStep(id, s);
+    }
+    await markDraft(id, 'storyboard', 'b');
+    const prompts = await withElicitation({ action: 'decline' });
+    const res = await mcp!.call('approve_step', { id, step: 'storyboard' });
+    expect(res.text).toContain('Not approved by user');
+    expect(prompts).toHaveLength(1);
+    expect((await loadProject(id)).steps.storyboard.status).toBe('draft');
+  });
+
+  it('SHORTSMITH_CHECKPOINT_FORMS=all shows a form at every step again', async () => {
+    const { id } = await createProject('all forms');
+    await markDraft(id, 'script', 's');
+    await approveStep(id, 'script');
+    await markDraft(id, 'narration', 'n');
+    const prompts = await withElicitation({ action: 'decline' });
+    process.env.SHORTSMITH_CHECKPOINT_FORMS = 'all';
+    try {
+      const res = await mcp!.call('approve_step', { id, step: 'narration' });
+      expect(res.text).toContain('Not approved by user');
+    } finally {
+      delete process.env.SHORTSMITH_CHECKPOINT_FORMS;
+    }
+    expect(prompts).toHaveLength(1);
+    expect((await loadProject(id)).steps.narration.status).toBe('draft');
+  });
+
+  it('approving a render the final form already approved is a friendly no-op', async () => {
+    const { id } = await createProject('rendered');
+    for (const s of ['script', 'narration', 'storyboard', 'assets', 'scene', 'render'] as const) {
+      await markDraft(id, s, s);
+      await approveStep(id, s);
+    }
+    const prompts = await withElicitation({ action: 'decline' });
+    const res = await mcp!.call('approve_step', { id, step: 'render' });
+    expect(res.isError).toBe(false);
+    expect(res.json()).toMatchObject({ approved: true });
+    expect(prompts).toEqual([]);
+  });
 });

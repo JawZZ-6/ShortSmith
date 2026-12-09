@@ -55,11 +55,11 @@ Every scene needs an environment: pick an HDRI that matches the mood (sunset, ov
 1. For each distinct asset in the storyboard, decide its source using the order above. Search the library and Poly Haven before deciding.
 2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polypizza / polyhaven / generate / procedural / import / character / author) and the matching field: `assetId` for reuse, `polypizzaId` for polypizza, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` for import (the file must already be on disk: the server refuses a path that does not exist), `subject` (prop / machine / scenery) for author. Give procedural items a `subject` too. The server prices each generate item.
 3. Show the user a table: asset, source, id or prompt, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it.
-4. On the user's explicit yes, call `approve_asset_plan`. The server asks the user to confirm. If the user changes the plan, save it again and show it again.
+4. A free plan is a chat step: ask "Good to go, or anything to change?" and on the user's explicit yes call `approve_asset_plan` (no form). A plan that costs money is a form step: call `approve_asset_plan` right after showing it; the form shows the user each price. If the user changes the plan, save it again and show it again.
 
 ## Step 4b: get them
 
-Only after the plan is approved:
+Only after the plan is approved (then fetch and build without asking the user before each download or build):
 
 - reuse → `use_asset` with the library id
 - polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
@@ -76,7 +76,7 @@ To take an asset off the video (a replaced version, a model you no longer need),
 
 Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
 
-Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost), and on an explicit yes call `approve_step` with step "assets".
+Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost) with your motion-test critique (below), ask "Good to go, or anything to change?", and on an explicit yes call `approve_step` with step "assets" (a chat step: no form).
 
 For every animated model the sheet also writes a **motion test** (`motion[]`: `assets/motion-<assetId>.png`): a turntable, then one row per clip with six frames across it, each row titled with the clip length and, when the model holds still for 0.5 s or more, the longest freeze. Look at every motion test before showing it, and critique it honestly to the user, using the review skill's motion checks: frozen holds over about 1.5 s, the same pose in every frame, a creature that moves like a jointed doll (rigid parts, no squash or follow-through), the wrong posture for the species (a monkey standing like a person), an uncanny face. If it fails, say so and go back to the character decision order; do not hope the scene hides it. To look at one asset on its own (or refresh a stale picture), `asset_thumbnail` renders its `thumb.png`.
 
