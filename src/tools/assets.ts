@@ -101,8 +101,13 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
     {
       title: 'Build a rigged character',
       description:
-        'Creates a procedural rigged person (stylized puppet look: rounded body parts, vertex colours, eyes, hair) with a ' +
-        'Mixamo-named skeleton and five clips: Idle (3 s), Walk (1.1 s), Run (0.68 s), Jump (1.5 s, not looping) and Wave (2 s). ' +
+        'Creates a procedural rigged character (stylized puppet look: rounded body parts, vertex colours, a face) with a ' +
+        'Mixamo-named skeleton. style: "human" (default), "cartoon" (big head and eyes, mitten hands) or "alien" (big cranium, ' +
+        'almond eyes, antennae, slim suit; humanoid aliens, robots-with-faces stay as machines). Clips: Idle (3 s loop), Walk ' +
+        '(1.1 s), Run (0.68 s), Jump (1.5 s, once), Wave (2 s), and acting clips Talk (3 s loop, gestures while speaking), ' +
+        'Point (1.8 s, right arm forward), Nod (1 s), Sniff (2 s, head up, three sniffs), Eat (2.2 s, right hand to mouth: attach ' +
+        'the food to mixamorigRightHand), PickUp (2 s, crouch and come up carrying in both hands), Float (3 s loop, hovering off ' +
+        'the ground) and LookAround (4 s loop). One-shots start and end standing, so chain them with animation.then. ' +
         'It faces -Z and stands in a T-pose until a clip plays, so always give it an animation in the scene. ' +
         'meta.character.clips has each clip durationSec, and strideM (metres one cycle covers) for Walk and Run: use ' +
         '"matchSpeed": true with a path so the feet do not slide. The same seed gives the same person; colours can be set. ' +
@@ -114,11 +119,13 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         heightM: z.number().min(0.3).max(3).optional().describe('Height in metres (default 1.75; a child about 1.2)'),
         seed: z.number().int().optional().describe('Picks skin, hair and clothes colours (default 1)'),
         build: z.enum(['slim', 'average', 'stocky']).optional(),
+        style: z.enum(['human', 'cartoon', 'alien']).optional().describe('Body and face style (default human)'),
+        antennae: z.boolean().optional().describe('Alien only: antennae on the head (default true)'),
         palette: z
-          .object({ skin: z.string(), hair: z.string(), shirt: z.string(), pants: z.string(), shoes: z.string() })
+          .object({ skin: z.string(), hair: z.string(), shirt: z.string(), pants: z.string(), shoes: z.string(), eyes: z.string() })
           .partial()
           .optional()
-          .describe('Colours as #rrggbb, overriding the seed'),
+          .describe('Colours as #rrggbb, overriding the seed. On an alien, hair colours the antenna tips and shirt/pants the suit'),
       },
     },
     ({ id, name, tags, ...params }) =>

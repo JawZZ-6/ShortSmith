@@ -265,13 +265,14 @@ export async function thumbnail(args: { glb?: string; hdr?: string; size?: numbe
       scene.background = new THREE.Color('#c7ccd4');
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
       const key = new THREE.DirectionalLight(0xffffff, 1.2);
-      key.position.set(3, 5, 4);
+      key.position.set(3, 5, -4);
       scene.add(key);
       gltf.scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(gltf.scene, true);
       const sphere = box.getBoundingSphere(new THREE.Sphere());
       const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
-      const dir = new THREE.Vector3(0.75, 0.45, 1).normalize();
+      // Models face -Z (meta.forward), so look from the front three-quarter side.
+      const dir = new THREE.Vector3(0.75, 0.45, -1).normalize();
       camera.position.copy(sphere.center).addScaledVector(dir, dist);
       camera.near = dist / 100;
       camera.far = dist * 10;
@@ -346,18 +347,20 @@ export async function contactSheet(args: { cards: Card[]; title?: string }) {
  * through 360°), then one row per clip with frames spread evenly over the clip. Same camera and scale everywhere, so
  * dead stops, freezes and stiff poses show up before the user approves the model.
  */
-export async function motionStrip(args: { glb: string; size?: number; frames?: number; maxClips?: number }) {
+export async function motionStrip(args: { glb: string; size?: number; frames?: number; maxClips?: number; clips?: string[] }) {
   const size = args.size ?? 220;
   const n = Math.max(2, args.frames ?? 6);
   const gltf = await loadGltf('model.glb', { 'model.glb': args.glb });
-  const clips = gltf.animations.slice(0, args.maxClips ?? 4);
+  // The clips the shots will use, in that order, when named; otherwise the first few.
+  const named = args.clips?.length ? args.clips.map((c) => gltf.animations.find((a) => a.name === c)).filter((a): a is THREE.AnimationClip => !!a) : [];
+  const clips = named.length ? named.slice(0, args.maxClips ?? 6) : gltf.animations.slice(0, args.maxClips ?? 4);
   const renderer = makeRenderer(size);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#c7ccd4');
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   const key = new THREE.DirectionalLight(0xffffff, 1.2);
-  key.position.set(3, 5, 4);
+  key.position.set(3, 5, -4);
   scene.add(key);
   const root = gltf.scene;
   scene.add(root);
@@ -387,7 +390,7 @@ export async function motionStrip(args: { glb: string; size?: number; frames?: n
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
   const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05;
-  camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.45, 0.3, 1).normalize(), dist);
+  camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.45, 0.3, -1).normalize(), dist);
   camera.near = dist / 100;
   camera.far = dist * 10;
   camera.updateProjectionMatrix();

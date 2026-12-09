@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { importCharacter, retargetAsset } from '../../src/assets/character.ts';
+import { CHARACTER_CLIPS, importCharacter, retargetAsset } from '../../src/assets/character.ts';
 import { importFile } from '../../src/assets/import-file.ts';
 import { readAsset } from '../../src/library/read.ts';
 import { evaluateScene } from '../../src/runtime/evaluate.ts';
@@ -61,8 +61,33 @@ describe('procedural rigged characters', () => {
     expect(json.skins?.length).toBe(1);
     const joints = json.skins![0].joints.map((j) => json.nodes[j].name);
     expect(joints).toEqual(expect.arrayContaining(['mixamorigHips', 'mixamorigLeftUpLeg', 'mixamorigSpine2']));
-    expect(json.animations!.map((a) => a.name).sort()).toEqual(['Idle', 'Jump', 'Run', 'Walk', 'Wave']);
+    expect(json.animations!.map((a) => a.name).sort()).toEqual([...CHARACTER_CLIPS].sort());
   }, 90_000);
+
+  it('has acting clips that really move the right bones', async () => {
+    const meta = await importCharacter({ name: 'Actor', tags: [], seed: 4 });
+    const glb = await readFile((await readAsset(meta.id)).modelPath);
+    expect(meta.character!.clips.Talk.durationSec).toBe(3);
+    expect(channelSwingDeg(glb, 'Point', 'mixamorigRightArm')).toBeGreaterThan(110); // standing is about 82
+    expect(channelSwingDeg(glb, 'Eat', 'mixamorigRightForeArm')).toBeGreaterThan(90);
+    expect(channelSwingDeg(glb, 'Nod', 'mixamorigHead')).toBeGreaterThan(10);
+    expect(channelSwingDeg(glb, 'PickUp', 'mixamorigLeftUpLeg')).toBeGreaterThan(40);
+    expect(channelSwingDeg(glb, 'Talk', 'mixamorigRightForeArm')).toBeGreaterThan(20);
+    expect(channelSwingDeg(glb, 'LookAround', 'mixamorigHead')).toBeGreaterThan(30);
+  }, 90_000);
+
+  it('builds cartoon and alien styles at the asked height (the big head and antennae count)', async () => {
+    const alien = await importCharacter({ name: 'Captain', tags: ['alien'], style: 'alien', heightM: 1.5, seed: 2 });
+    expect(alien.stats!.height_m).toBeGreaterThan(1.42);
+    expect(alien.stats!.height_m).toBeLessThan(1.56);
+    expect(alien.animations).toContain('Float');
+    const cartoon = await importCharacter({ name: 'Kid', tags: [], style: 'cartoon', heightM: 1.2, seed: 2 });
+    expect(cartoon.stats!.height_m).toBeGreaterThan(1.12);
+    expect(cartoon.stats!.height_m).toBeLessThan(1.26);
+    const human = await importCharacter({ name: 'Kid', tags: [], heightM: 1.2, seed: 2 });
+    const hash = async (id: string) => createHash('sha256').update(await readFile((await readAsset(id)).modelPath)).digest('hex');
+    expect(await hash(cartoon.id)).not.toBe(await hash(human.id));
+  }, 120_000);
 
   it('is deterministic: the same parameters give the same model', async () => {
     const a = await importCharacter({ name: 'Twin', tags: [], heightM: 1.6, seed: 9 });
@@ -181,7 +206,7 @@ describe('retargeting imported Mixamo-style rigs', () => {
     const walking = path.join(dir, 'Walking.glb');
     await writeFile(walking, renameGlb(glb, (n) => n.replace(/^mixamorig/, 'mixamorig2'), () => 'mixamo.com'));
     const imported = await importFile({ path: walking, name: 'Walking source', tags: [], license: 'Mixamo' });
-    expect(imported.animations).toEqual(['Walking', 'Walking 2', 'Walking 3', 'Walking 4', 'Walking 5']);
+    expect(imported.animations).toEqual(CHARACTER_CLIPS.map((_, i) => (i ? `Walking ${i + 1}` : 'Walking')));
     const out = await retargetAsset({ sourceId: imported.id, targetId: hero.id, clips: ['Walking 2'], name: 'Hero walking' });
     expect(out.animations).toContain('Walking 2');
     const moved = await readFile((await readAsset(out.id)).modelPath);
@@ -255,9 +280,13 @@ describe('holds (attach) and the motion test', () => {
     const bytes = await readFile(modelPath);
     const strip = await withBakery((b) => b.motionStrip(bytes));
     expect(strip.clips.map((c) => c.name)).toEqual(['Idle', 'Walk', 'Run', 'Jump']);
-    expect(strip.allClips).toBe(5);
+    expect(strip.allClips).toBe(CHARACTER_CLIPS.length);
     expect(strip.clips.every((c) => c.longestFreezeSec < 1.5)).toBe(true); // its clips never freeze
     expect(strip.png.readUInt32BE(16)).toBe(6 * 220); // width: six frames
     expect(strip.png.readUInt32BE(20)).toBe(5 * (220 + 26)); // turntable + four clip rows
+    // The clips the shots need, in that order; the acting clips never freeze either.
+    const acting = await withBakery((b) => b.motionStrip(bytes, { clips: ['Float', 'Sniff', 'Eat', 'Talk', 'LookAround', 'Nope'] }));
+    expect(acting.clips.map((c) => c.name)).toEqual(['Float', 'Sniff', 'Eat', 'Talk', 'LookAround']);
+    expect(acting.clips.every((c) => c.longestFreezeSec < 1.5), JSON.stringify(acting.clips)).toBe(true);
   }, 90_000);
 });

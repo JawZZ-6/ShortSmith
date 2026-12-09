@@ -5,7 +5,7 @@ import { installAsset, nextAssetId } from '../library/write.ts';
 import { withBakery, type CharacterParams } from './bakery.ts';
 
 /** Clips every procedural character has. */
-export const CHARACTER_CLIPS = ['Idle', 'Walk', 'Run', 'Jump', 'Wave'] as const;
+export const CHARACTER_CLIPS = ['Idle', 'Walk', 'Run', 'Jump', 'Wave', 'Talk', 'Point', 'Nod', 'Sniff', 'Eat', 'PickUp', 'Float', 'LookAround'] as const;
 
 async function install(name: string, meta: Omit<AssetMeta, 'id'>, files: Record<string, Buffer>): Promise<AssetMeta> {
   for (let attempt = 0; ; attempt++) {
@@ -36,7 +36,7 @@ function base(name: string, tags: string[], extra: Partial<AssetMeta>): Omit<Ass
   };
 }
 
-/** Builds a procedural rigged character (Mixamo bone names, clips Idle/Walk/Run/Jump/Wave) into the library. */
+/** Builds a procedural rigged character (Mixamo bone names, the CHARACTER_CLIPS) into the library. */
 export async function importCharacter(input: CharacterParams & { name: string; tags: string[] }): Promise<AssetMeta> {
   const { name, tags, ...params } = input;
   return withBakery(async (b) => {

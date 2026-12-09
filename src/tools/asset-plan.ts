@@ -165,10 +165,17 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         'assets/motion-<assetId>.png (a turntable row and frames across each clip). Show the sheet AND each motion test to the ' +
         'user, with your honest critique of the motion (see the review skill), then call approve_step(assets). Needs the asset ' +
         'plan approved. Marks the assets step as a draft. Returns { file, motion[{ assetId, file, clips }], assets[{ assetId, ref, ' +
-        'name, kind, origin, usd }], totalUsd }.',
-      inputSchema: { id: z.string() },
+        'name, kind, origin, usd }], totalUsd }. Pass motionClips to show the clips the storyboard needs (a character has 13; ' +
+        'without it the test shows the first 4).',
+      inputSchema: {
+        id: z.string(),
+        motionClips: z
+          .record(z.string(), z.array(z.string()).min(1).max(6))
+          .optional()
+          .describe('Per asset id, the clips to show in its motion test, e.g. { "alien-captain-01": ["Float", "Sniff", "Eat", "Talk"] }'),
+      },
     },
-    ({ id }) =>
+    ({ id, motionClips }) =>
       toolResult(async () => {
         await prepareStep(id, 'assets');
         const data = await assertPlanApproved(id);
@@ -191,7 +198,10 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
               await writeFile(thumbPath, png);
             }
             if (meta.kind !== 'hdri' && meta.animations.length > 0) {
-              const strip = await b.motionStrip(await readFile(modelPath));
+              const want = motionClips?.[u.assetId];
+              const missing = want?.filter((c) => !meta.animations.includes(c)) ?? [];
+              if (missing.length) throw new Error(`motionClips: asset "${u.assetId}" has no clip ${missing.join(', ')} (has: ${meta.animations.join(', ')})`);
+              const strip = await b.motionStrip(await readFile(modelPath), want ? { clips: want } : {});
               const file = await writeProjectFile(id, `assets/motion-${u.assetId}.png`, strip.png);
               motion.push({ assetId: u.assetId, file, clips: strip.clips });
             }

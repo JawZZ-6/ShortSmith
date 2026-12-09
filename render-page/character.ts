@@ -1,6 +1,7 @@
 /**
  * Procedural rigged characters (craft addendum §6): a Mixamo-named skeleton in T-pose, a puppet body (rigid parts, one
- * skinned mesh, vertex colours) and hand-keyed clips Idle, Walk, Run, Jump and Wave. Built in the bakery page.
+ * skinned mesh, vertex colours) in a human, cartoon or alien style, and procedural clips: Idle, Walk, Run, Jump, Wave and
+ * the acting clips Talk, Point, Nod, Sniff, Eat, PickUp, Float and LookAround. Built in the bakery page.
  *
  * Conventions: metres, Y up, the character faces -Z, so its left side is -X. Bone names are the ones three.js gives a
  * Mixamo rig after loading ("mixamorigHips"), so clips retarget between these characters and Mixamo downloads.
@@ -10,11 +11,18 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export const RIG_PREFIX = 'mixamorig';
 
+export type CharacterStyle = 'human' | 'cartoon' | 'alien';
+
 export interface CharacterParams {
   heightM?: number;
   seed?: number;
   build?: 'slim' | 'average' | 'stocky';
-  palette?: Partial<Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes', string>>;
+  /** human: everyday proportions; cartoon: big head, big eyes, mitten hands; alien: huge cranium, almond eyes, antennae. */
+  style?: CharacterStyle;
+  /** Alien only: antennae on the head (default true). */
+  antennae?: boolean;
+  /** hair is the antenna tips' colour on an alien; eyes the iris (human, cartoon) or the whole eye (alien). */
+  palette?: Partial<Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes' | 'eyes', string>>;
 }
 
 export interface ClipInfo {
@@ -62,6 +70,9 @@ const HAIR = ['#1f1a17', '#3b2a20', '#6b4a2e', '#a77a45', '#d8b36a', '#7d2f1d', 
 const SHIRT = ['#e4572e', '#2e86ab', '#f3a712', '#1fa39a', '#7a4ec7', '#d64161', '#3a7d44', '#f5f0e6'];
 const PANTS = ['#29335c', '#3d3d3d', '#5a4632', '#2c4a3a', '#1c2541', '#6b6b6b'];
 const SHOES = ['#f2f2f2', '#222222', '#8b5a2b', '#c0392b', '#2d6cdf'];
+const ALIEN_SKIN = ['#8fd18b', '#7cc6b8', '#b9a6e8', '#9fc3e6', '#c7d97a', '#e3a6c8'];
+const ALIEN_SUIT = ['#5b3a78', '#2f6f73', '#3b4a8c', '#7a2e4a', '#d9d9e0', '#2b2b38'];
+const ACCENT = ['#ffd24a', '#59f0ff', '#ff6fb5', '#9dff6a'];
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -238,7 +249,20 @@ function box(c: THREE.Vector3, s: [number, number, number]): [THREE.BufferGeomet
   return [new THREE.BoxGeometry(...s), new THREE.Matrix4().compose(c, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1))];
 }
 
-function buildBody(rig: Rig, w: number, colors: Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes' | 'eyes', THREE.Color>): THREE.BufferGeometry {
+type Colors = Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes' | 'eyes' | 'white' | 'dark', THREE.Color>;
+
+/** Head shape per style, at k = 1: centre, radii, and face sizes. */
+const HEADS: Record<CharacterStyle, { c: [number, number, number]; r: [number, number, number]; eye: number; hand: number }> = {
+  human: { c: [0, 1.645, -0.005], r: [0.093, 0.113, 0.103], eye: 1, hand: 1 },
+  cartoon: { c: [0, 1.74, -0.01], r: [0.19, 0.2, 0.18], eye: 2.3, hand: 1.45 },
+  alien: { c: [0, 1.74, 0], r: [0.165, 0.19, 0.17], eye: 1, hand: 1.1 },
+};
+
+function rotZ(c: THREE.Vector3, r: [number, number, number], angle: number): [THREE.BufferGeometry, THREE.Matrix4] {
+  return [SPHERE, new THREE.Matrix4().compose(c, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle), new THREE.Vector3(...r))];
+}
+
+function buildBody(rig: Rig, w: number, colors: Colors, style: CharacterStyle, antennae: boolean): THREE.BufferGeometry {
   const k = rig.k;
   const names = [...rig.bones.keys()];
   const at = (name: string) => rig.bones.get(name)!.getWorldPosition(new THREE.Vector3());
@@ -252,18 +276,56 @@ function buildBody(rig: Rig, w: number, colors: Record<'skin' | 'hair' | 'shirt'
   add(ellipsoid(V(0, 1.09, 0), [0.15 * W, 0.11 * k, 0.1 * W]), 'Spine', colors.shirt);
   add(ellipsoid(V(0, 1.19, 0), [0.165 * W, 0.11 * k, 0.105 * W]), 'Spine1', colors.shirt);
   add(ellipsoid(V(0, 1.31, 0), [0.19 * W, 0.15 * k, 0.115 * W]), 'Spine2', colors.shirt);
-  add(capsule(V(0, 1.4, 0), V(0, 1.54, 0), 0.048 * k), 'Neck', colors.skin);
-  add(ellipsoid(V(0, 1.645, -0.005), [0.093 * k, 0.113 * k, 0.103 * k]), 'Head', colors.skin);
-  parts.push(partGeometry(HEMI, new THREE.Matrix4().compose(V(0, 1.665, 0.008), new THREE.Quaternion(), new THREE.Vector3(0.1 * k, 0.11 * k, 0.11 * k)), names.indexOf('Head'), colors.hair));
-  add(ellipsoid(V(0, 1.63, -0.1), [0.016 * k, 0.022 * k, 0.018 * k]), 'Head', colors.skin);
-  for (const sx of [-1, 1]) add(ellipsoid(V(0.036 * sx, 1.665, -0.093), [0.012 * k, 0.014 * k, 0.008 * k]), 'Head', colors.eyes);
+  add(capsule(V(0, 1.4, 0), V(0, 1.54, 0), (style === 'alien' ? 0.036 : 0.048) * k), 'Neck', colors.skin);
+  const h = HEADS[style];
+  const hc = V(...h.c);
+  const hr: [number, number, number] = [h.r[0] * k, h.r[1] * k, h.r[2] * k];
+  /** A point on the head's surface in direction (x, y, z) (normalized), pushed out by `out` metres. */
+  const onHead = (x: number, y: number, z: number, out = 0) => {
+    const d = new THREE.Vector3(x, y, z).normalize();
+    return hc.clone().add(new THREE.Vector3(d.x * (hr[0] + out), d.y * (hr[1] + out), d.z * (hr[2] + out)));
+  };
+  if (style === 'alien') {
+    // A big cranium over a narrow chin.
+    add(ellipsoid(hc, hr), 'Head', colors.skin);
+    add(ellipsoid(hc.clone().add(V(0, -0.12, -0.04)), [0.085 * k, 0.09 * k, 0.1 * k]), 'Head', colors.skin);
+    // Large almond eyes, tilted up at the outer corners.
+    for (const sx of [-1, 1]) add(rotZ(onHead(0.44 * sx, -0.14, -1, -0.006), [0.064 * k, 0.034 * k, 0.03 * k], -0.42 * sx), 'Head', colors.eyes);
+    // A catch-light in each eye, so they read as glossy and alive rather than holes.
+    for (const sx of [-1, 1]) add(ellipsoid(onHead(0.4 * sx, -0.06, -1, 0.02), [0.011 * k, 0.008 * k, 0.004 * k]), 'Head', colors.white);
+    add(ellipsoid(hc.clone().add(V(0, -0.165, -0.125)), [0.022 * k, 0.005 * k, 0.01 * k]), 'Head', colors.dark);
+    if (antennae) {
+      for (const sx of [-1, 1]) {
+        const base = onHead(0.35 * sx, 0.9, 0.05, -0.01);
+        const tip = base.clone().add(V(0.07 * sx, 0.16, 0.02));
+        add(capsule(base, tip, 0.008 * k), 'Head', colors.skin);
+        add(ellipsoid(tip, [0.022 * k, 0.022 * k, 0.022 * k]), 'Head', colors.hair);
+      }
+    }
+  } else {
+    add(ellipsoid(hc, hr), 'Head', colors.skin);
+    const hair = new THREE.Matrix4().compose(hc.clone().add(V(0, 0.02 * (hr[1] / (0.113 * k)), 0.013)), new THREE.Quaternion(), new THREE.Vector3(hr[0] * 1.07, hr[1] * 0.98, hr[2] * 1.07));
+    parts.push(partGeometry(HEMI, hair, names.indexOf('Head'), colors.hair));
+    add(ellipsoid(onHead(0, -0.15, -1, 0.004), [0.016 * k * (style === 'cartoon' ? 1.4 : 1), 0.02 * k, 0.018 * k]), 'Head', colors.skin);
+    // Eyes: a white, an iris and a highlight-free pupil, so the gaze reads at a distance.
+    const e = h.eye;
+    for (const sx of [-1, 1]) {
+      const white = onHead(0.36 * sx, 0.18, -1, -0.004 * e);
+      add(ellipsoid(white, [0.017 * k * e, 0.019 * k * e, 0.008 * k * e]), 'Head', colors.white);
+      add(ellipsoid(white.clone().add(V(0, -0.002 * e, -0.006 * e)), [0.0105 * k * e, 0.0115 * k * e, 0.005 * k * e]), 'Head', colors.eyes);
+      add(ellipsoid(white.clone().add(V(0, -0.002 * e, -0.0095 * e)), [0.006 * k * e, 0.0065 * k * e, 0.003 * k * e]), 'Head', colors.dark);
+    }
+    // A small mouth.
+    add(ellipsoid(onHead(0, -0.48, -1, -0.002), [0.024 * k * (style === 'cartoon' ? 1.5 : 1), 0.005 * k, 0.006 * k]), 'Head', colors.dark);
+  }
 
   for (const side of ['Left', 'Right'] as const) {
     const sx = side === 'Left' ? -1 : 1;
     add(ellipsoid(at(`${side}Arm`), [0.06 * W, 0.06 * W, 0.06 * W]), `${side}Arm`, colors.shirt);
     add(capsule(at(`${side}Arm`), at(`${side}ForeArm`), 0.045 * W), `${side}Arm`, colors.shirt);
     add(capsule(at(`${side}ForeArm`), at(`${side}Hand`), 0.037 * W), `${side}ForeArm`, colors.skin);
-    add(ellipsoid(at(`${side}Hand`).add(V(0.045 * sx, 0, 0)), [0.05 * k, 0.022 * k, 0.04 * k]), `${side}Hand`, colors.skin);
+    const hs = h.hand;
+    add(ellipsoid(at(`${side}Hand`).add(V(0.045 * sx * hs, 0, 0)), [0.05 * k * hs, 0.022 * k * hs * (style === 'cartoon' ? 1.5 : 1), 0.04 * k * hs]), `${side}Hand`, colors.skin);
     add(capsule(at(`${side}UpLeg`), at(`${side}Leg`), 0.068 * W), `${side}UpLeg`, colors.pants);
     add(ellipsoid(at(`${side}Leg`), [0.06 * W, 0.06 * W, 0.06 * W]), `${side}Leg`, colors.pants);
     add(capsule(at(`${side}Leg`), at(`${side}Foot`), 0.054 * W), `${side}Leg`, colors.pants);
@@ -401,7 +463,151 @@ function lerpAngles(a: Angles, b: Angles, x: number): Angles {
     legR: l3(a.legR, b.legR),
     lean: l(a.lean ?? 0, b.lean ?? 0),
     headPitch: l(a.headPitch ?? 0, b.headPitch ?? 0),
+    headYaw: l(a.headYaw ?? 0, b.headYaw ?? 0),
+    chestYaw: l(a.chestYaw ?? 0, b.chestYaw ?? 0),
+    hipRoll: l(a.hipRoll ?? 0, b.hipRoll ?? 0),
+    hipYaw: l(a.hipYaw ?? 0, b.hipYaw ?? 0),
   };
+}
+
+/** Eases in and out, overshooting the target slightly before settling (follow-through). */
+const settle = (x: number) => {
+  const c = 1.4;
+  const u = x - 1;
+  return 1 + (c + 1) * u ** 3 + c * u ** 2;
+};
+
+/** Key poses [time, angles, lift] played with easing: smooth in and out, or with a small overshoot when `overshoot`. */
+function keyed(keys: [number, Angles, number][], overshoot = false): (t: number) => { a: Angles; lift: number } {
+  return (t) => {
+    let i = 0;
+    while (i < keys.length - 2 && keys[i + 1][0] <= t) i++;
+    const [t0, a0, l0] = keys[i];
+    const [t1, a1, l1] = keys[i + 1];
+    const raw = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+    const x = overshoot ? settle(raw) : smooth(raw);
+    return { a: lerpAngles(a0, a1, x), lift: l0 + (l1 - l0) * smooth(raw) };
+  };
+}
+
+/** Adds a slow breath and a little head drift so held poses never freeze. */
+function alive(a: Angles, t: number, amount = 1): Angles {
+  const f = TAU * t;
+  return {
+    ...a,
+    lean: (a.lean ?? 0) + 0.8 * amount * Math.sin(f / 2.6),
+    headYaw: (a.headYaw ?? 0) + 2 * amount * Math.sin(f / 3.1 + 1),
+    headPitch: (a.headPitch ?? 0) + 1 * amount * Math.sin(f / 2.2),
+  };
+}
+
+const POINT_R: Angles = { ...STAND, armR: [92, 86, 4], chestYaw: -8, headYaw: -6, lean: 2 };
+const HAND_TO_MOUTH: Angles = { ...STAND, armR: [106, 38, 132], headPitch: 4, lean: 3, chestYaw: -4 };
+const CROUCH_REACH: Angles = { armL: [84, 52, 12], armR: [84, 52, 12], legL: [62, 100, 0], legR: [62, 100, 0], lean: 32, headPitch: 18 };
+const CARRY: Angles = { armL: [96, 42, 78], armR: [96, 42, 78], legL: [0, 0, 0], legR: [0, 0, 0], lean: -2, headPitch: 6 };
+const FLOAT: Angles = { armL: [62, 10, 18], armR: [62, 10, 18], legL: [14, 26, -22], legR: [20, 34, -22], lean: 2 };
+
+/**
+ * The acting clips: [name, seconds, loops, pose at t (angles and lift above the ground)]. Loops start and end on the same
+ * pose; one-shots start and end near the standing pose so the scene can chain them with crossfades.
+ */
+function actingClips(): [string, number, boolean, (t: number) => { a: Angles; lift: number }][] {
+  const pointKeys = keyed([[0, STAND, 0], [0.45, POINT_R, 0], [1.3, { ...POINT_R, armR: [90, 84, 6] }, 0], [1.8, STAND, 0]], true);
+  const nodKeys = keyed([[0, STAND, 0], [0.22, { ...STAND, headPitch: 16, lean: 2 }, 0], [0.42, { ...STAND, headPitch: -3 }, 0], [0.62, { ...STAND, headPitch: 12, lean: 1 }, 0], [1.0, STAND, 0]]);
+  const sniffUp: Angles = { ...STAND, headPitch: -20, lean: -5, armL: [84, -4, 14], armR: [84, -4, 14] };
+  const sniffKeys = keyed([[0, STAND, 0], [0.4, sniffUp, 0.01], [1.5, { ...sniffUp, headPitch: -16, headYaw: 8 }, 0.01], [2.0, STAND, 0]]);
+  const eatKeys = keyed([[0, STAND, 0], [0.55, HAND_TO_MOUTH, 0], [1.25, { ...HAND_TO_MOUTH, armR: [104, 36, 128], headPitch: 8 }, 0], [1.75, { ...STAND, armR: [92, 34, 96] }, 0], [2.2, STAND, 0]], true);
+  const pickKeys = keyed([[0, STAND, 0], [0.7, CROUCH_REACH, 0], [0.95, { ...CROUCH_REACH, armL: [86, 48, 18], armR: [86, 48, 18] }, 0], [1.6, CARRY, 0], [2.0, CARRY, 0]], true);
+  return [
+    [
+      'Talk',
+      3,
+      true,
+      (t) => {
+        const f = (TAU * t) / 3;
+        return {
+          a: {
+            ...STAND,
+            armR: [80, 24 + 14 * Math.sin(2 * f), 58 + 22 * Math.sin(3 * f + 0.6)],
+            armL: [83, 10 + 8 * Math.sin(2 * f + 2), 30 + 14 * Math.sin(3 * f + 2.4)],
+            headPitch: 3 * Math.sin(4 * f),
+            headYaw: 7 * Math.sin(f + 0.5),
+            chestYaw: 4 * Math.sin(f),
+            hipRoll: 1 * Math.sin(f),
+            lean: 1 + 1.2 * Math.sin(2 * f),
+          },
+          lift: 0,
+        };
+      },
+    ],
+    ['Point', 1.8, false, (t) => { const r = pointKeys(t); return { a: alive(r.a, t, 0.6), lift: r.lift }; }],
+    ['Nod', 1.0, false, nodKeys],
+    [
+      'Sniff',
+      2.0,
+      false,
+      (t) => {
+        const r = sniffKeys(t);
+        // Three quick sniffs while the head is up.
+        const sniffs = t > 0.45 && t < 1.45 ? 3 * Math.max(0, Math.sin(TAU * 3 * (t - 0.45))) : 0;
+        return { a: { ...r.a, headPitch: (r.a.headPitch ?? 0) - sniffs, lean: (r.a.lean ?? 0) - sniffs * 0.3 }, lift: r.lift };
+      },
+    ],
+    [
+      'Eat',
+      2.2,
+      false,
+      (t) => {
+        const r = eatKeys(t);
+        const chew = t > 0.6 && t < 1.3 ? 2.5 * Math.sin(TAU * 4 * (t - 0.6)) : 0;
+        return { a: { ...r.a, headPitch: (r.a.headPitch ?? 0) + chew }, lift: r.lift };
+      },
+    ],
+    ['PickUp', 2.0, false, pickKeys],
+    [
+      'Float',
+      3,
+      true,
+      (t) => {
+        const f = (TAU * t) / 3;
+        return {
+          a: {
+            ...FLOAT,
+            armL: [62 + 6 * Math.sin(f), 10 + 6 * Math.sin(f + 1), 18],
+            armR: [62 + 6 * Math.sin(f + 0.4), 10 + 6 * Math.sin(f + 1.4), 18],
+            legL: [14 + 6 * Math.sin(f + 0.8), 26 + 6 * Math.sin(f + 0.8), -22],
+            legR: [20 + 6 * Math.sin(f + 2.2), 34 + 6 * Math.sin(f + 2.2), -22],
+            hipRoll: 2 * Math.sin(f),
+            headYaw: 6 * Math.sin(f + 1),
+          },
+          lift: 0.16 + 0.04 * Math.sin(f),
+        };
+      },
+    ],
+    [
+      'LookAround',
+      4,
+      true,
+      (t) => {
+        const f = (TAU * t) / 4;
+        // The body follows the head a little and shifts its weight, so the scan never reads as a frozen pose.
+        return {
+          a: {
+            ...STAND,
+            armL: [82 + 3 * Math.sin(f + 0.6), 4 * Math.sin(f), 10],
+            armR: [82 + 3 * Math.sin(f + 0.9), -4 * Math.sin(f), 10],
+            headYaw: 38 * Math.sin(f),
+            chestYaw: 14 * Math.sin(f - 0.4),
+            hipYaw: 5 * Math.sin(f - 0.7),
+            hipRoll: 2 * Math.sin(2 * f),
+            headPitch: 4 * Math.sin(2 * f),
+            lean: 1 + Math.sin(2 * f + 1),
+          },
+          lift: 0,
+        };
+      },
+    ],
+  ];
 }
 
 /** Key poses of the jump: [time, angles, lift above the grounded pose]. */
@@ -418,22 +624,29 @@ const JUMP_KEYS: [number, Angles, number][] = [
 /** Builds the character and its clips. */
 export function buildCharacter(params: CharacterParams): { root: THREE.Group; clips: THREE.AnimationClip[]; info: CharacterInfo } {
   const heightM = params.heightM ?? 1.75;
-  const k = heightM / 1.75;
+  const style = params.style ?? 'human';
   const rng = mulberry32(((params.seed ?? 1) * 2654435761) >>> 0);
   const pick = <T,>(arr: T[]) => arr[Math.floor(rng() * arr.length)];
-  const colors = {
-    skin: new THREE.Color(params.palette?.skin ?? pick(SKIN)),
-    hair: new THREE.Color(params.palette?.hair ?? pick(HAIR)),
-    shirt: new THREE.Color(params.palette?.shirt ?? pick(SHIRT)),
-    pants: new THREE.Color(params.palette?.pants ?? pick(PANTS)),
-    shoes: new THREE.Color(params.palette?.shoes ?? pick(SHOES)),
-    eyes: new THREE.Color('#1b1b1b'),
+  const alien = style === 'alien';
+  const suit = pick(ALIEN_SUIT);
+  const colors: Colors = {
+    skin: new THREE.Color(params.palette?.skin ?? pick(alien ? ALIEN_SKIN : SKIN)),
+    hair: new THREE.Color(params.palette?.hair ?? pick(alien ? ACCENT : HAIR)),
+    shirt: new THREE.Color(params.palette?.shirt ?? (alien ? suit : pick(SHIRT))),
+    pants: new THREE.Color(params.palette?.pants ?? (alien ? suit : pick(PANTS))),
+    shoes: new THREE.Color(params.palette?.shoes ?? (alien ? '#2b2b38' : pick(SHOES))),
+    eyes: new THREE.Color(params.palette?.eyes ?? (alien ? '#0c0c12' : '#3d2a1c')),
+    white: new THREE.Color('#f4f1ea'),
+    dark: new THREE.Color('#141414'),
   };
-  const w = { slim: 0.85, average: 1, stocky: 1.22 }[params.build ?? 'average'];
+  const w = { slim: 0.85, average: 1, stocky: 1.22 }[params.build ?? 'average'] * (alien ? 0.82 : style === 'cartoon' ? 1.18 : 1);
   const lean = (rng() - 0.5) * 3;
 
+  // The head's size differs by style: scale the whole rig so the top of the head is at heightM.
+  const top = HEADS[style].c[1] + HEADS[style].r[1] + (alien && params.antennae !== false ? 0.17 : 0);
+  const k = heightM / Math.max(1.75, top);
   const rig = buildRig(k);
-  const body = buildBody(rig, w, colors);
+  const body = buildBody(rig, w, colors, style, alien && params.antennae !== false);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
   mat.name = 'character';
   const mesh = new THREE.SkinnedMesh(body, mat);
@@ -479,6 +692,16 @@ export function buildCharacter(params: CharacterParams): { root: THREE.Group; cl
       });
     }),
   ];
+
+  for (const [name, duration, loops, at] of actingClips()) {
+    clips.push(
+      clipFrom(rig, name, duration, (t) => {
+        // Loops wrap exactly; one-shots use the key poses as given.
+        const r = at(loops ? t % duration : t);
+        return grounded(rig, r.a, [0, 0], r.lift * k);
+      }),
+    );
+  }
 
   // Back to the bind pose for export.
   applyPose(rig, { rot: {}, hip: [0, 0, 0] });

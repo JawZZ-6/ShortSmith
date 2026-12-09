@@ -18,7 +18,9 @@ export interface CharacterParams {
   heightM?: number;
   seed?: number;
   build?: 'slim' | 'average' | 'stocky';
-  palette?: Partial<Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes', string>>;
+  style?: 'human' | 'cartoon' | 'alien';
+  antennae?: boolean;
+  palette?: Partial<Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes' | 'eyes', string>>;
 }
 export interface CharacterInfo {
   rig: 'mixamo';
@@ -63,7 +65,7 @@ export interface Bakery {
   thumbnail(input: { glb: Buffer } | { hdr: Buffer }, size?: number): Promise<Buffer>;
   contactSheet(cards: Card[], title?: string): Promise<Buffer>;
   /** Turntable + per-clip frame rows of an animated model (the asset checkpoint's motion test). */
-  motionStrip(glb: Buffer, opts?: { size?: number; frames?: number; maxClips?: number }): Promise<{
+  motionStrip(glb: Buffer, opts?: { size?: number; frames?: number; maxClips?: number; clips?: string[] }): Promise<{
     png: Buffer;
     clips: { name: string; durationSec: number; longestFreezeSec: number }[];
     allClips: number;
