@@ -14,12 +14,21 @@ Animals, people, monsters and anything else that walks, breathes or fights are t
 1. **A rig tool.** A person → `asset_create_character` (free, stylized, five clips; more moves from Mixamo via `asset_retarget`). A rigged model already in the library → reuse it.
 2. **An imported rigged model with motion capture** (`asset_import`, then `asset_retarget` for extra clips). This is the route for animals and realistic people. Ask the user to download one, since you cannot download it yourself:
    - People and humanoid monsters: Mixamo (free with an Adobe account). Pick a character, click **Download**, Format **FBX Binary**, Skin **With Skin**. Then each animation the shot needs (for a fight: Idle, Punch, Hit Reaction, Dodge, Fall), same settings. Give me the folder path.
-   - Animals: a CC0 animated animal pack, for example from Quaternius (quaternius.com: its animated animal packs are CC0 glTF/FBX models with clips such as Idle, Walk, Run and Attack). Check the pack has the species and a rig before planning it. Static (unrigged) animal models are fine only for the background.
+   - Animals, free sources in this order (tell the user the exact steps):
+     - **Quaternius** (quaternius.com, CC0, no account): the animated animal packs (for example the Ultimate Animated Animal Pack and the Farm Animal Pack) have rigged glTF/FBX animals with clips such as Idle, Walk, Run and Attack. Download the pack, unzip it, give me the path of the species' .gltf/.glb (or .fbx). Check the pack has the species first.
+     - **Sketchfab** (sketchfab.com, free account): search the species, turn on the **Downloadable** and **Animated** filters, open a model whose licence is CC0 or CC Attribution (CC-BY: the author must be credited in the video description), click **Download 3D Model**, pick **glTF** or **GLB**. Prefer low-poly or stylized models under about 50,000 triangles (the page shows the count).
+     - **OpenGameArt** (opengameart.org, many CC0): search "rigged" plus the species; check the licence and that the download says rigged or animated.
+     - Check before planning: the model has a rig and at least the clips the shot needs. Static (unrigged) animal models are fine only small in the background.
+   - Record the source page as `sourceUrl` and the licence the page shows.
    - Say which clips you need and why. Import each file with `asset_import` (licence: "CC0" or "Mixamo (Adobe) licence").
 3. **Paid text-to-3D** (`asset_generate_3d`), only in paid mode, and only for a creature that stands still or is tiny in frame: generated models have no rig.
 4. **None fits:** tell the user plainly ("there is no free rigged monkey in the library; the best result is a Quaternius CC0 animal pack, here is how to get it") and wait. Do not build a stand-in and call it fine. Offering a different subject (a robot instead of an animal) is fine if the user agrees.
 
 Machines, vehicles, robots and props can be built from code: plan them as `author` with `subject` "machine", "prop" or "scenery". Rigid parts read as intentional on a robot.
+
+The server checks the **name and tags** too, not only the subject: an `author` or `procedural` item called "monkey" is refused even with subject "prop". If the thing really is a rigid object (a toy, a statue, a robot, a logo), say so in its name ("robot monkey", "duck statue").
+
+**Label provenance honestly.** "downloaded" means the user downloaded it from a real source, which you name with `sourceUrl`. A .glb you wrote with a script is "authored". The server recognises script-written files (three.js GLTFExporter and similar) and records them as authored; it refuses to call one "downloaded" without a `sourceUrl`. Never describe a model you built as downloaded, found or generated.
 
 ### Motion is short clips, chained
 

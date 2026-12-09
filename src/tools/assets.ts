@@ -166,7 +166,8 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         'Rigged models keep their animation clips (meta.animations): use one in the scene with "animation": { "clip": ... }. ' +
         'Free. Use it for models the user downloaded, for example from Quaternius (CC0) or Mixamo. Record the licence the ' +
         'user gives you. A model Codex wrote itself (a .glb made by a script) is origin "authored" and must be a prop, machine ' +
-        'or scenery: authored animals and people are refused. Adds the asset to the video. Returns { assetId, ref, stats, ' +
+        'or scenery: authored animals and people are refused (also when the name or tags name an animal or a person). A file a script ' +
+        'wrote (three.js GLTFExporter) is recorded as authored unless sourceUrl names where the user downloaded it. Adds the asset to the video. Returns { assetId, ref, stats, ' +
         'animations, clips (seconds), thumb, warnings? }: show any warnings (heavy model, a clip that is a whole performance) to the user. ' +
         'Needs the storyboard approved.',
       inputSchema: {

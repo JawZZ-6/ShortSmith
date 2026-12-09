@@ -74,6 +74,9 @@ If a render or preview tool says shortsmith was updated or rebuilt while Codex w
 | "The user is away; I'll approve so the work continues" | No one approves on the user's behalf. Stop at the checkpoint and wait. |
 | "It's only a small change after approval, no need to re-ask" | Any saved change makes the step a draft again. It needs a new approval. |
 | "The tool said 'changed since it was approved', I'll just approve again" | Show the user what changed first, then ask. |
+| "Nothing free is a monkey, so I'll build one from boxes and spheres" | Living things built from code look like jointed toys. Follow the assets skill's decision order; if no rigged model exists, tell the user the free download options and wait. |
+| "I wrote this .glb myself, but 'downloaded' sounds better" | Label what you built as authored. Never call your own model downloaded, found or generated. |
+| "One 48 s clip timed to the narration is simpler" | Short clips (0.5-4 s) chained with `animation.then`. A long baked clip freezes, can't be re-timed and the server warns about it. |
 | "Meshy is better, the plan said Poly Haven but I'll generate" | Paid generation is only for items in the approved plan. Change the plan and get it approved first. |
 
 ## When a tool refuses
