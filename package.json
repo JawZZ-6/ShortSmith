@@ -17,7 +17,8 @@
     "smoke": "node scripts/smoke.ts",
     "install:codex": "powershell -ExecutionPolicy Bypass -File scripts/install-codex.ps1",
     "e2e": "node scripts/e2e.ts",
-    "e2e:kokoro": "node scripts/e2e.ts --tts kokoro"
+    "e2e:kokoro": "node scripts/e2e.ts --tts kokoro",
+    "e2e:craft": "node scripts/e2e-craft.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
