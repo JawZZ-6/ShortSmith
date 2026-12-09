@@ -249,6 +249,121 @@ function box(c: THREE.Vector3, s: [number, number, number]): [THREE.BufferGeomet
   return [new THREE.BoxGeometry(...s), new THREE.Matrix4().compose(c, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1))];
 }
 
+/** One cross-section of a swept surface: centre, half-width and half-depth, bone weights and colour. */
+interface Ring {
+  c: THREE.Vector3;
+  rx: number;
+  rz: number;
+  w: [string, number][];
+  color: THREE.Color;
+  /** Superellipse exponent of the cross-section: 2 is an ellipse, higher is boxier (hips, chest). */
+  n?: number;
+}
+
+/**
+ * A smooth surface swept through rings (elliptical cross-sections), skinned with per-ring bone weights so it bends at the
+ * joints instead of splitting into separate parts. Ends are closed with rounded caps.
+ */
+function sweep(rings: Ring[], names: string[], seg = 20): THREE.BufferGeometry {
+  // Rounded caps: extra rings shrinking along the axis at both ends.
+  const capped: (Ring & { tilt: number })[] = [];
+  const axis = (i: number) => rings[Math.min(rings.length - 1, i + 1)].c.clone().sub(rings[Math.max(0, i - 1)].c).normalize();
+  const cap = (r: Ring, dir: THREE.Vector3, sign: number, out: (Ring & { tilt: number })[]) => {
+    const steps = 4;
+    const depth = Math.min(r.rx, r.rz) * 0.9;
+    for (let k = 1; k <= steps; k++) {
+      const phi = (k / steps) * (Math.PI / 2);
+      out.push({ ...r, c: r.c.clone().addScaledVector(dir, sign * depth * Math.sin(phi)), rx: r.rx * Math.cos(phi), rz: r.rz * Math.cos(phi), tilt: sign * phi });
+    }
+  };
+  const start: (Ring & { tilt: number })[] = [];
+  cap(rings[0], axis(0), -1, start);
+  capped.push(...start.reverse(), ...rings.map((r) => ({ ...r, tilt: 0 })));
+  cap(rings[rings.length - 1], axis(rings.length - 1), 1, capped);
+
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const si: number[] = [];
+  const sw: number[] = [];
+  const index: number[] = [];
+  const t = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (const [i, r] of capped.entries()) {
+    const a = capped[Math.max(0, i - 1)].c;
+    const b = capped[Math.min(capped.length - 1, i + 1)].c;
+    t.copy(b).sub(a);
+    if (t.lengthSq() < 1e-12) t.set(0, 1, 0);
+    t.normalize();
+    // Width runs along world X for upright parts and along world Z for limbs that lie along X.
+    const ref = Math.abs(t.x) > 0.8 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+    side.copy(ref).addScaledVector(t, -ref.dot(t)).normalize();
+    up.crossVectors(t, side).normalize();
+    const w = [...r.w].sort((x, y) => y[1] - x[1]).slice(0, 4);
+    const total = w.reduce((s0, x) => s0 + x[1], 0) || 1;
+    for (let j = 0; j <= seg; j++) {
+      const th = (j / seg) * Math.PI * 2;
+      const e = r.n ?? 2;
+      const c0 = Math.cos(th);
+      const s0 = Math.sin(th);
+      const cx = Math.sign(c0) * Math.abs(c0) ** (2 / e);
+      const cz = Math.sign(s0) * Math.abs(s0) ** (2 / e);
+      p.copy(r.c).addScaledVector(side, cx * r.rx).addScaledVector(up, cz * r.rz);
+      // The superellipse's gradient is the outward normal.
+      const gx = Math.sign(cx) * Math.abs(cx) ** (e - 1) / Math.max(1e-6, r.rx);
+      const gz = Math.sign(cz) * Math.abs(cz) ** (e - 1) / Math.max(1e-6, r.rz);
+      n.copy(side).multiplyScalar(gx).addScaledVector(up, gz);
+      if (n.lengthSq() < 1e-12) n.copy(side);
+      n.normalize();
+      n.multiplyScalar(Math.cos(r.tilt)).addScaledVector(t, Math.sin(r.tilt)).normalize();
+      pos.push(p.x, p.y, p.z);
+      nor.push(n.x, n.y, n.z);
+      uv.push(j / seg, i / (capped.length - 1));
+      col.push(r.color.r, r.color.g, r.color.b);
+      for (let q = 0; q < 4; q++) {
+        si.push(q < w.length ? names.indexOf(w[q][0]) : 0);
+        sw.push(q < w.length ? w[q][1] / total : 0);
+      }
+    }
+  }
+  for (let i = 0; i < capped.length - 1; i++) {
+    for (let j = 0; j < seg; j++) {
+      const a0 = i * (seg + 1) + j;
+      const b0 = a0 + seg + 1;
+      // Counter-clockwise seen from outside (t × angle-tangent points inward, so the order is reversed).
+      index.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(index);
+  return g;
+}
+
+/** Weights that blend between bones placed at increasing positions u along a part (linear between neighbours). */
+function blend(u: number, stops: [string, number][]): [string, number][] {
+  if (u <= stops[0][1]) return [[stops[0][0], 1]];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [b0, u0] = stops[i];
+    const [b1, u1] = stops[i + 1];
+    if (u <= u1) {
+      const x = smoothstep01((u - u0) / (u1 - u0));
+      return [[b0, 1 - x], [b1, x]];
+    }
+  }
+  return [[stops[stops.length - 1][0], 1]];
+}
+const smoothstep01 = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
 type Colors = Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes' | 'eyes' | 'white' | 'dark', THREE.Color>;
 
 /** Head shape per style, at k = 1: centre, radii, and face sizes. */
@@ -272,11 +387,34 @@ function buildBody(rig: Rig, w: number, colors: Colors, style: CharacterStyle, a
     parts.push(partGeometry(geo, m, names.indexOf(bone), color));
   const W = w * k;
 
-  add(ellipsoid(V(0, 0.95, 0), [0.165 * W, 0.11 * k, 0.11 * W]), 'Hips', colors.pants);
-  add(ellipsoid(V(0, 1.09, 0), [0.15 * W, 0.11 * k, 0.1 * W]), 'Spine', colors.shirt);
-  add(ellipsoid(V(0, 1.19, 0), [0.165 * W, 0.11 * k, 0.105 * W]), 'Spine1', colors.shirt);
-  add(ellipsoid(V(0, 1.31, 0), [0.19 * W, 0.15 * k, 0.115 * W]), 'Spine2', colors.shirt);
-  add(capsule(V(0, 1.4, 0), V(0, 1.54, 0), (style === 'alien' ? 0.036 : 0.048) * k), 'Neck', colors.skin);
+  // One smooth torso from the hips to the base of the neck: [height, half-width, half-depth, colour]. Two rings at the same
+  // height make a crisp waistline between trousers and shirt.
+  const spine: [string, number][] = [['Hips', 0.97], ['Spine', 1.06], ['Spine1', 1.17], ['Spine2', 1.3]];
+  const torso: [number, number, number, THREE.Color][] = [
+    [0.8, 0.14, 0.092, colors.pants],
+    [0.86, 0.165, 0.11, colors.pants],
+    [0.93, 0.17, 0.113, colors.pants],
+    [1.0, 0.16, 0.108, colors.pants],
+    [1.035, 0.15, 0.1, colors.pants],
+    [1.035, 0.15, 0.1, colors.shirt],
+    [1.11, 0.146, 0.098, colors.shirt],
+    [1.21, 0.162, 0.104, colors.shirt],
+    [1.31, 0.184, 0.112, colors.shirt],
+    [1.385, 0.186, 0.108, colors.shirt],
+    [1.44, 0.15, 0.088, colors.shirt],
+    [1.475, 0.075, 0.062, colors.shirt],
+  ];
+  // Boxier at the hips and chest, rounder at the waist and shoulders.
+  const box3 = (y: number) => (y < 1.0 ? 2.8 : y < 1.15 ? THREE.MathUtils.lerp(2.8, 2.3, (y - 1.0) / 0.15) : y < 1.4 ? 2.4 : 2.0);
+  parts.push(sweep(torso.map(([y, rx, rz, color]) => ({ c: V(0, y, 0), rx: rx * W, rz: rz * W, w: blend(y, spine), color, n: box3(y) })), names, 28));
+  const neckR = (style === 'alien' ? 0.034 : 0.046) * k;
+  parts.push(
+    sweep(
+      [1.42, 1.48, 1.54, 1.6].map((y) => ({ c: V(0, y, 0), rx: neckR, rz: neckR, w: blend(y, [['Spine2', 1.44], ['Neck', 1.5], ['Head', 1.57]]), color: colors.skin })),
+      names,
+      14,
+    ),
+  );
   const h = HEADS[style];
   const hc = V(...h.c);
   const hr: [number, number, number] = [h.r[0] * k, h.r[1] * k, h.r[2] * k];
@@ -321,16 +459,56 @@ function buildBody(rig: Rig, w: number, colors: Colors, style: CharacterStyle, a
 
   for (const side of ['Left', 'Right'] as const) {
     const sx = side === 'Left' ? -1 : 1;
-    add(ellipsoid(at(`${side}Arm`), [0.06 * W, 0.06 * W, 0.06 * W]), `${side}Arm`, colors.shirt);
-    add(capsule(at(`${side}Arm`), at(`${side}ForeArm`), 0.045 * W), `${side}Arm`, colors.shirt);
-    add(capsule(at(`${side}ForeArm`), at(`${side}Hand`), 0.037 * W), `${side}ForeArm`, colors.skin);
+    // Arm: one tube from inside the shoulder to the wrist, sleeve to just above the elbow, bending at the elbow.
+    const sh = at(`${side}Arm`);
+    const el = at(`${side}ForeArm`);
+    const wr = at(`${side}Hand`);
+    const upper = el.distanceTo(sh);
+    const fore = wr.distanceTo(el);
+    const dir = el.clone().sub(sh).normalize();
+    const alongArm = (d: number) => sh.clone().addScaledVector(dir, d);
+    const armStops: [string, number][] = [[`${side}Shoulder`, -0.06 * k], [`${side}Arm`, 0.02 * k], [`${side}Arm`, upper - 0.035 * k], [`${side}ForeArm`, upper + 0.035 * k]];
+    const armRings: [number, number, THREE.Color][] = [
+      [-0.05 * k, 0.05, colors.shirt],
+      [0, 0.056, colors.shirt],
+      [0.09 * k, 0.05, colors.shirt],
+      [upper * 0.62, 0.045, colors.shirt],
+      [upper * 0.62, 0.039, colors.skin],
+      [upper, 0.036, colors.skin],
+      [upper + fore * 0.35, 0.036, colors.skin],
+      [upper + fore, 0.028, colors.skin],
+    ];
+    parts.push(sweep(armRings.map(([d, r, color]) => ({ c: alongArm(d), rx: r * W, rz: r * W, w: blend(d, armStops), color })), names, 16));
+    // Leg: hip to ankle, bending at the knee.
+    // The thigh starts inside the hips, so it emerges from the torso as one surface instead of showing its cap.
+    const hip = at(`${side}UpLeg`);
+    const knee = at(`${side}Leg`);
+    const ankle = at(`${side}Foot`);
+    const legStops: [string, number][] = [['Hips', 0.93], [`${side}UpLeg`, 0.8], [`${side}UpLeg`, knee.y + 0.05 * k], [`${side}Leg`, knee.y - 0.05 * k]];
+    // The thighs start high inside the hips and closer together, so together they make the hip width and the crotch.
+    // [height, half-width, half-depth]: deep at the top so the two thighs fill the hips' footprint without gaps.
+    const legRings: [number, number, number][] = [
+      [0.95 * k, 0.058, 0.066],
+      [0.86 * k, 0.074, 0.084],
+      [0.78 * k, 0.074, 0.08],
+      [0.7 * k, 0.068, 0.072],
+      [knee.y + 0.06 * k, 0.058, 0.06],
+      [knee.y, 0.055, 0.056],
+      [knee.y - 0.12 * k, 0.054, 0.056],
+      [0.22 * k, 0.045, 0.045],
+      [ankle.y + 0.02 * k, 0.04, 0.04],
+    ];
+    const legAt = (y: number) => {
+      const c = hip.clone().lerp(ankle, (hip.y - y) / (hip.y - ankle.y));
+      if (y > 0.7 * k) c.x = sx * k * THREE.MathUtils.lerp(0.095, 0.074, smoothstep01((y / k - 0.7) / 0.16));
+      return c;
+    };
+    parts.push(sweep(legRings.map(([y, r, d]) => ({ c: legAt(y), rx: r * W, rz: d * W, w: blend(-y, legStops.map(([b, u]) => [b, -u] as [string, number])), color: colors.pants })), names, 16));
     const hs = h.hand;
     add(ellipsoid(at(`${side}Hand`).add(V(0.045 * sx * hs, 0, 0)), [0.05 * k * hs, 0.022 * k * hs * (style === 'cartoon' ? 1.5 : 1), 0.04 * k * hs]), `${side}Hand`, colors.skin);
-    add(capsule(at(`${side}UpLeg`), at(`${side}Leg`), 0.068 * W), `${side}UpLeg`, colors.pants);
-    add(ellipsoid(at(`${side}Leg`), [0.06 * W, 0.06 * W, 0.06 * W]), `${side}Leg`, colors.pants);
-    add(capsule(at(`${side}Leg`), at(`${side}Foot`), 0.054 * W), `${side}Leg`, colors.pants);
-    add(box(at(`${side}Foot`).add(V(0, -0.035, -0.03)), [0.1 * W, 0.1 * k, 0.2 * k]), `${side}Foot`, colors.shoes);
-    add(box(at(`${side}ToeBase`).add(V(0, 0.01, -0.035)), [0.095 * W, 0.06 * k, 0.09 * k]), `${side}ToeBase`, colors.shoes);
+    // Rounded shoes: a heel-to-ball shell on the foot and a toe cap that bends with the toes.
+    add(ellipsoid(at(`${side}Foot`).add(V(0, -0.04, -0.035)), [0.056 * W, 0.052 * k, 0.115 * k]), `${side}Foot`, colors.shoes);
+    add(ellipsoid(at(`${side}ToeBase`).add(V(0, 0.012, -0.04)), [0.052 * W, 0.04 * k, 0.07 * k]), `${side}ToeBase`, colors.shoes);
   }
   const merged = mergeGeometries(parts.map((p) => (p.index ? p : p)), false);
   if (!merged) throw new Error('could not merge the character body');
