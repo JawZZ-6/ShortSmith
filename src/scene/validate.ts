@@ -5,6 +5,8 @@ import { readAsset, verifyAssetFile } from '../library/read.ts';
 import { mediaDuration } from '../media/probe.ts';
 import { SceneSchema, assetIdOf, parseWordsFile, type Anchor, type Scene, type Target } from './schema.ts';
 import { bodySizes, ensurePhysics } from '../physics/store.ts';
+import { resolveSound } from '../sfx/cues.ts';
+import { hasSfx } from '../sfx/library.ts';
 import { applyStyle } from '../style/apply.ts';
 import { projectStyle } from '../style/store.ts';
 
@@ -246,6 +248,37 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     for (const [ap, a] of anchors) if ('object' in a && !ids.has(a.object)) add(`${ap}.object`, `unknown object "${a.object}" (known: ${[...ids].join(', ') || 'none'})`);
     if (ov.type === 'label' && !('object' in ov.anchor)) add(`${p}.anchor`, 'a label points at an object: use { "object": "<id>" }');
   });
+
+  // Sound design.
+  const audio = scene.audio;
+  if (audio?.sfx?.length || audio?.ambience || audio?.impacts) {
+    const style = await projectStyle(projectId).catch(() => null);
+    const checkSound = async (p: string, sound: string) => {
+      const id = resolveSound(sound, style);
+      if (!(await hasSfx(id))) {
+        add(p, `unknown sound "${id}"${id !== sound ? ` (the style's "${sound}" sound)` : ''}: find one with sfx_search, or use a role (impact, whoosh, ambience)`);
+      }
+    };
+    const shots = scene.camera.map((c) => c.shot);
+    for (const [i, c] of (audio.sfx ?? []).entries()) {
+      const p = `audio.sfx[${i}]`;
+      await checkSound(`${p}.sound`, c.sound);
+      let t: number | undefined;
+      if (c.atShot !== undefined) {
+        const shot = scene.camera.find((s) => s.shot === c.atShot);
+        if (!shot) add(`${p}.atShot`, `unknown shot "${c.atShot}" (known: ${shots.join(', ')})`);
+        else t = shot.from + c.offset;
+      } else t = (c.at ?? 0) + c.offset;
+      if (t !== undefined && (t < 0 || t >= duration)) {
+        add(c.atShot !== undefined ? `${p}.offset` : `${p}.at`, `the sound would play at ${Number(t.toFixed(3))}s, outside the video (0-${duration}s)`);
+      }
+    }
+    if (audio.ambience) await checkSound('audio.ambience.sound', audio.ambience.sound);
+    if (audio.impacts) {
+      if (!scene.physics) add('audio.impacts', 'automatic impact sounds come from the physics simulation: add a "physics" section, or use audio.sfx cues');
+      await checkSound('audio.impacts.sound', audio.impacts.sound ?? 'impact');
+    }
+  }
 
   // Project files.
   const checkFile = async (p: string, rel: string): Promise<string | null> => {

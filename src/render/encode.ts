@@ -11,6 +11,8 @@ export interface AudioPlan {
   durationSec: number;
   narration?: boolean;
   music?: { gain: number };
+  /** Sound effects and ambience (the effects bus), one input each after narration and music. */
+  effects?: { gainDb: number; delaySec: number; loop?: boolean }[];
 }
 
 const fmt = (n: number) => Number(n.toFixed(3)).toString();
@@ -25,6 +27,7 @@ export function audioFilterGraph(plan: AudioPlan): string {
   const d = fmt(plan.durationSec);
   const fit = `apad,atrim=0:${d},asetpts=N/SR/TB`;
   const norm = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  if (plan.effects?.length) return effectsGraph(plan, d, fit, norm);
   if (plan.narration && plan.music) {
     return [
       // Pad the key too: sidechaincompress stops when its key input ends.
@@ -39,12 +42,53 @@ export function audioFilterGraph(plan: AudioPlan): string {
   return `anullsrc=r=48000:cl=stereo,${fit}[aout]`;
 }
 
+/**
+ * The graph with an effects bus: each effect is delayed to its time (or looped and trimmed, for ambience), the effects are
+ * summed, and both music (strongly, ratio 8) and the effects (lightly, ratio 3) are ducked under the narration.
+ */
+function effectsGraph(plan: AudioPlan, d: string, fit: string, norm: string): string {
+  const parts: string[] = [];
+  let input = 1;
+  const narr = plan.narration ? input++ : 0;
+  const mus = plan.music ? input++ : 0;
+  const fx = plan.effects!;
+  fx.forEach((e, i) => {
+    const place = e.loop ? `atrim=0:${d}` : `adelay=delays=${Math.round(e.delaySec * 1000)}:all=1`;
+    parts.push(`[${input + i}:a]${norm},volume=${fmt(e.gainDb)}dB,${place}[e${i}]`);
+  });
+  parts.push(
+    fx.length === 1 ? '[e0]anull[fx]' : `${fx.map((_, i) => `[e${i}]`).join('')}amix=inputs=${fx.length}:duration=longest:normalize=0[fx]`,
+  );
+  const mix: string[] = [];
+  if (narr) {
+    const keys = plan.music ? ['kmus', 'kfx'] : ['kfx'];
+    parts.push(`[${narr}:a]${norm},apad,asplit=${keys.length + 1}[narr]${keys.map((k) => `[${k}]`).join('')}`);
+    mix.push('[narr]');
+    if (plan.music) {
+      parts.push(`[${mus}:a]${norm},volume=${fmt(plan.music.gain)}dB[mus]`);
+      parts.push('[mus][kmus]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]');
+      mix.push('[ducked]');
+    }
+    parts.push('[fx]apad[fxp]', '[fxp][kfx]sidechaincompress=threshold=0.03:ratio=3:attack=20:release=300[fxd]');
+    mix.push('[fxd]');
+  } else {
+    if (plan.music) {
+      parts.push(`[${mus}:a]${norm},volume=${fmt(plan.music.gain)}dB,atrim=0:${d}[mus]`);
+      mix.push('[mus]');
+    }
+    mix.push('[fx]');
+  }
+  parts.push(mix.length === 1 ? `${mix[0]}${fit}[aout]` : `${mix.join('')}amix=inputs=${mix.length}:duration=longest:normalize=0,${fit}[aout]`);
+  return parts.join(';');
+}
+
 export interface EncoderOptions {
   output: string;
   fps: number;
   durationSec: number;
   narrationFile?: string;
   music?: { file: string; gain: number };
+  effects?: { file: string; gainDb: number; delaySec: number; loop?: boolean }[];
 }
 
 export interface Encoder {
@@ -62,10 +106,12 @@ export function encoderArgs(opts: EncoderOptions): { args: string[]; filterGraph
     durationSec: opts.durationSec,
     narration: !!opts.narrationFile,
     music: opts.music ? { gain: opts.music.gain } : undefined,
+    effects: opts.effects?.map(({ gainDb, delaySec, loop }) => ({ gainDb, delaySec, loop })),
   });
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(opts.fps), '-c:v', 'png', '-i', 'pipe:0'];
   if (opts.narrationFile) args.push('-i', opts.narrationFile);
   if (opts.music) args.push('-stream_loop', '-1', '-i', opts.music.file);
+  for (const e of opts.effects ?? []) args.push(...(e.loop ? ['-stream_loop', '-1'] : []), '-i', e.file);
   args.push(
     '-filter_complex', filterGraph,
     '-map', '0:v', '-map', '[aout]',

@@ -123,6 +123,30 @@ Callouts, labels, arrows, counting numbers and highlight circles are drawn over 
 - `enter`: pop (springy, the default for text), fade, slide, draw (the default for arrows and circles), type (letter by letter), none. `exit`: fade, pop, none. `color`, `accent`, `background` and `size` override the style.
 - Start an overlay on the word it illustrates (from `audio/words.json`) and keep it on screen at least 1.5 s. Keep it clear of the captions (the captions' `placement` says where they are) and of the subject's face.
 
+## Sound design (`audio.sfx`, `audio.ambience`, `audio.impacts`)
+
+Sound is half of what makes a video feel made by a person. Every video gets an ambience bed, and the moments that matter get a sound. All sounds are free: `sfx_search` lists the library (the CC0 seed pack shortsmith synthesizes, plus anything the user imported with `sfx_import`).
+
+```json
+"audio": {
+  "narration": "audio/narration.wav",
+  "ambience": { "sound": "ambience", "gain": -24 },
+  "sfx": [
+    { "sound": "whoosh", "atShot": "s2", "offset": -0.15 },
+    { "sound": "pop", "at": 2.1, "gain": -8 },
+    { "sound": "ding", "at": 6.4 }
+  ],
+  "impacts": { "minSpeed": 0.5, "gain": 0, "maxCues": 24 }
+}
+```
+
+- `sound` is an id from `sfx_search`, or a role: `impact`, `whoosh` or `ambience`, which the project's style picks (warm-film uses softer sounds than neon-night).
+- `sfx` cues play once, at `at` seconds or at the start of shot `atShot`, moved by `offset` (a whoosh leads a cut by about -0.15 s). `gain` in dB (default -6).
+- `ambience` loops under the whole video (default -24 dB): wind outdoors, water by a pond, room tone indoors.
+- `impacts` turns the physics simulation's contacts into impact sounds automatically, louder for harder hits (-18 dB at `minSpeed` m/s up to 0 dB at 10×; the loudest `maxCues` are kept). It needs a `physics` section. `sound` overrides the style's impact sound.
+- Everything is mixed under the narration: music and effects duck when the voice speaks, so you never need to lower them by hand around words.
+- Use few sounds: a whoosh on one or two big cuts, a pop when a callout appears, impacts from physics. A sound on every cut is as tiring as constant motion.
+
 ## Camera feel: motion blur, handheld, focus pulls
 
 - **Motion blur**: `"post": { "shutter": 180 }` (degrees; 180 is the film look, 270 heavier, 0 off) blurs fast motion the way a real camera does; `motionBlurSamples` (default 6, up to 16) trades smoothness for render time. Each sample is a full render, so blur multiplies the render time: use it when things move fast, and keep it off for slow, calm scenes.

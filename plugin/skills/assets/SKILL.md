@@ -75,6 +75,10 @@ for (let i = 0; i < (params.count ?? 40); i++) {
 return g;
 ```
 
+## Sounds the user downloaded
+
+If the user has sound effects of their own (for example Kenney's free CC0 audio packs), add each file with `sfx_import` (its absolute path, a name, tags, a category and its licence). Ask for the licence if you don't know it; only import sounds the licence allows in videos.
+
 ## Naming and tags
 
 - `name`: what it is, plainly: "Rubber duck", "Stony ground", "Cargo ship". The server makes the id from it ("rubber-duck-01").

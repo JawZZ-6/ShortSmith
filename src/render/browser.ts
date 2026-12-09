@@ -9,9 +9,12 @@ import { readAsset } from '../library/read.ts';
 import { assetIdOf, parseWordsFile, type Scene, type Word } from '../scene/schema.ts';
 import { loadScene, resolveProjectFile } from '../scene/validate.ts';
 import { ensurePhysics } from '../physics/store.ts';
+import type { PhysicsBake } from '../physics/track.ts';
 
 export interface Renderer {
   scene: Scene;
+  /** The baked physics (null when the scene has none). */
+  physics: PhysicsBake | null;
   webglRenderer: string;
   isSoftware: boolean;
   warning?: string;
@@ -181,6 +184,7 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     const frameMs = opts.frameTimeoutMs ?? 60_000;
     return {
       scene,
+      physics: physics ?? null,
       webglRenderer,
       isSoftware,
       warning,

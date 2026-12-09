@@ -202,6 +202,19 @@ export const OverlaySchema = z.discriminatedUnion('type', [
 ]);
 export type Overlay = z.infer<typeof OverlaySchema>;
 
+/** A sound effect at a time or at the start of a shot. sound: an sfx id, or a role (impact, whoosh, ambience) the style resolves. */
+export const SfxCueSchema = z
+  .strictObject({
+    sound: z.string().min(1),
+    at: nonNegTime.optional(),
+    atShot: z.string().min(1).optional(),
+    gain: z.number().max(12).default(-6),
+    /** Seconds added to the cue time (negative to lead a cut slightly). */
+    offset: z.number().finite().default(0),
+  })
+  .refine((c) => (c.at === undefined) !== (c.atShot === undefined), { message: 'give exactly one of "at" (seconds) or "atShot" (a shot id)' });
+export type SfxCue = z.infer<typeof SfxCueSchema>;
+
 export const SceneSchema = z.strictObject({
   version: z.literal(1),
   format: z.strictObject({
@@ -270,6 +283,20 @@ export const SceneSchema = z.strictObject({
     .strictObject({
       narration: projectFile.optional(),
       music: z.strictObject({ file: projectFile, gain: z.number().max(0).default(-18) }).optional(),
+      /** One-shot sound effects (craft addendum §7). */
+      sfx: z.array(SfxCueSchema).optional(),
+      /** A looped ambience bed under everything. */
+      ambience: z.strictObject({ sound: z.string().min(1), gain: z.number().max(12).default(-24) }).optional(),
+      /** Automatic impact sounds from the baked physics contacts. */
+      impacts: z
+        .strictObject({
+          sound: z.string().min(1).optional(),
+          /** Contacts slower than this (m/s) make no sound; volume rises from -18 dB here to 0 dB at 10×. */
+          minSpeed: z.number().positive().default(0.5),
+          gain: z.number().max(12).default(0),
+          maxCues: z.number().int().min(1).max(200).default(24),
+        })
+        .optional(),
     })
     .optional(),
 });

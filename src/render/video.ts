@@ -4,6 +4,9 @@ import { projectDir } from '../config.ts';
 import { resolveProjectFile } from '../scene/validate.ts';
 import { openRenderer } from './browser.ts';
 import { startEncoder } from './encode.ts';
+import { planCues } from '../sfx/cues.ts';
+import { readSfx } from '../sfx/library.ts';
+import { projectStyle } from '../style/store.ts';
 
 export interface RenderResult {
   file: string;
@@ -63,12 +66,24 @@ export async function renderVideo(
   const total = Math.round(duration * fps);
   const durationSec = total / fps;
   const audio = scene.audio;
+  let effects: { file: string; gainDb: number; delaySec: number; loop?: boolean }[] = [];
+  try {
+    const plan = planCues(scene, renderer.physics, await projectStyle(projectId));
+    effects = await Promise.all([
+      ...plan.cues.filter((c) => c.at < durationSec).map(async (c) => ({ file: (await readSfx(c.sound)).file, gainDb: c.gainDb, delaySec: c.at })),
+      ...(plan.ambience ? [readSfx(plan.ambience.sound).then((r) => ({ file: r.file, gainDb: plan.ambience!.gainDb, delaySec: 0, loop: true }))] : []),
+    ]);
+  } catch (err) {
+    await renderer.close();
+    throw err;
+  }
   const encoder = startEncoder({
     output: partial,
     fps,
     durationSec,
     narrationFile: audio?.narration ? resolveProjectFile(projectId, audio.narration) : undefined,
     music: audio?.music ? { file: resolveProjectFile(projectId, audio.music.file), gain: audio.music.gain } : undefined,
+    effects,
   });
 
   try {
