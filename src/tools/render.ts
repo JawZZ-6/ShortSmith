@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { hashFiles, prepareStep } from '../project/inputs.ts';
-import { markDraft } from '../project/state.ts';
+import { approveStep, markDraft } from '../project/state.ts';
+import { finalRenderApprovesItself } from '../project/checkpoints.ts';
 import { FRAME_RATES, RESOLUTIONS, type FrameRate, type OutputChoice, type Resolution } from '../render/browser.ts';
 import { previewFrames } from '../render/preview.ts';
 import { renderVideo } from '../render/video.ts';
@@ -35,7 +36,8 @@ async function chooseOutput(server: McpServer, id: string, resolution?: Resoluti
   const sceneFps = (FRAME_RATES as readonly number[]).includes(scene.format.fps) ? String(scene.format.fps) : '30';
   const picked = await askUserChoices(
     server,
-    `Final render of ${id}: pick the resolution and frame rate. Higher settings look sharper or smoother but take longer to render.`,
+    `Approve the final render of ${id}: pick the resolution and frame rate, then accept to start it (decline to go back). ` +
+      'Higher settings look sharper or smoother but take longer to render.',
     {
       resolution: {
         title: 'Resolution',
@@ -62,7 +64,7 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
         'Renders still PNGs of the scene at the given times (seconds) into previews/t<seconds>.png, for the scene checkpoint. ' +
         'Returns { files, webglRenderer, warning? }. Needs the assets step approved.',
       inputSchema: { id: z.string(), times: z.array(z.number().min(0)).min(1).max(12).describe('Times in seconds, e.g. [0, 4.2, 9]') },
-      annotations: { readOnlyHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, times }) =>
       toolResult(async () => {
@@ -79,7 +81,8 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
         'Renders the approved scene to out/final.mp4 (H.264 + AAC). Before a final render the user picks its resolution ' +
         `(${Object.keys(RESOLUTIONS).join(', ')}; the shape stays vertical 9:16) and frame rate (${FRAME_RATES.join(', ')} fps) on a form; ` +
         'leave resolution and fps out so the form shows. Pass them only with what the user already told you (or when the form ' +
-        'cannot show and the tool asks you to). Long renders send progress notifications; returns once the file is written: ' +
+        'cannot show and the tool asks you to). That form is the user\'s approval of the final: when the render finishes the ' +
+        'render step is approved, with no approve_step. Long renders send progress notifications; returns once the file is written: ' +
         '{ file, durationSec, width, height, fps, webglRenderer, warning? }. Needs the scene step approved and scene.json ' +
         'unchanged since. draft: true renders a quick check instead: half resolution, 15 fps, no motion blur, to out/draft.mp4, ' +
         'with the full audio (about 4-10x faster), with no form. A draft needs only the assets approved, does not change the ' +
@@ -97,6 +100,7 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
           .optional()
           .describe("Final only: the user's chosen frame rate. Leave out to ask the user on a form."),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, draft, resolution, fps }, extra) =>
       toolResult(async () => {
@@ -119,6 +123,8 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
         }, { draft, output });
         if (draft) return result;
         await markDraft(id, 'render', hash);
+        // The user approved this final on the resolution form (or named its settings in chat): no second approval.
+        if (finalRenderApprovesItself()) await approveStep(id, 'render', hash);
         return result;
       }),
   );

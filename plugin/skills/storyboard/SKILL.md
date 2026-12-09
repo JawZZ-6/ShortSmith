@@ -63,4 +63,4 @@ Write the intent in `note`; the scene author turns it into exact positions.
 1. Read `audio/words.json`. Draft the shots with the rules and craft rules above. If the project has a style (`project_file` with file `style.json`), plan shots in its spirit (its `description` says the mood).
 2. Save with `save_storyboard`. If it returns errors, fix them and save again; mention warnings (shots under 2 s or over 6 s) to the user only if you keep them on purpose.
 3. Show the user a table: shot, time range, narration, on screen, camera, assets. Then list the distinct assets the video needs.
-4. Follow the `make-short` checkpoint protocol: on an explicit yes call `approve_step` with step "storyboard".
+4. Follow the `make-short` checkpoint protocol: the storyboard is a form step, so right after showing the table call `approve_step` with step "storyboard" (the form asks; no extra question in chat).

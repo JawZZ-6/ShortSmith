@@ -59,7 +59,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         tags: z.array(z.string()).optional().describe('Only assets with all of these tags'),
         kind: Kind.optional(),
       },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     ({ query, tags, kind }) => toolResult(async () => ({ hits: await searchLibrary({ query, tags, kind }) })),
   );
@@ -86,6 +86,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         params: z.record(z.string(), z.unknown()).optional(),
         seed: z.number().int().optional(),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, code, subject, name, tags, heightM, params, seed }) =>
       toolResult(async () => {
@@ -121,6 +122,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         heightM: z.number().positive().optional().describe('Scale the result to this height in metres'),
         seed: z.number().int().optional().describe('Seeds random (default 1)'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, code, subject, name, tags, heightM, seed }) =>
       toolResult(async () => {
@@ -164,6 +166,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           .optional()
           .describe('Colours as #rrggbb, overriding the seed. On an alien, hair colours the antenna tips and shirt/pants the suit'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, name, tags, ...params }) =>
       toolResult(async () => {
@@ -190,6 +193,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         clips: z.array(z.string().min(1)).min(1),
         name: z.string().min(1),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, sourceId, targetId, clips, name }) =>
       toolResult(async () => {
@@ -229,6 +233,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           .describe('authored: a model Codex built itself. Default: downloaded, except a file a script wrote (three.js GLTFExporter) counts as authored'),
         subject: Subject.optional().describe('Required for authored models: prop, machine or scenery'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, origin, subject, ...input }) =>
       toolResult(async () => {
@@ -291,6 +296,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         type: z.enum(['models', 'hdris']).optional().describe('What to search for (default models)'),
         resolution: z.enum(['1k', '2k']).optional().describe('Texture/HDRI resolution (default 2k)'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     ({ id, polyhavenId, query, type, resolution }) =>
       toolResult(async () => {
@@ -335,6 +341,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         heightM: z.number().positive().optional().describe('Download: scale to this real height in metres'),
         rotateY: z.number().optional().describe('Download: turn about Y (degrees) so the model faces -Z'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     ({ id, query, animated, maxTriangles, polypizzaId, heightM, rotateY }) =>
       toolResult(async () => {
@@ -383,6 +390,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         heightM: z.number().positive().optional().describe('Real-world height in metres to scale the model to'),
         dryRun: z.boolean().optional(),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     ({ id, prompt, quality, name, tags, heightM, dryRun }, extra) =>
       toolResult(async () => {
@@ -404,6 +412,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
       title: 'Render an asset thumbnail',
       description: 'Renders (or re-renders) thumb.png of a library asset: a 3/4 studio view for models, sky + spheres for HDRIs. Returns { thumb }.',
       inputSchema: { assetId: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ assetId }) =>
       toolResult(async () => {
@@ -426,6 +435,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         'rejected. The library keeps the file. Refused while scene.json still uses it. Marks the assets step as a draft again. ' +
         'Returns { removed, used }.',
       inputSchema: { id: z.string().describe('Project id'), assetId: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     ({ id, assetId }) =>
       toolResult(async () => {

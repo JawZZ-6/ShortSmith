@@ -36,6 +36,20 @@ describe('MCP server', () => {
     for (const t of tools) expect(t.description).toBeTruthy();
   });
 
+  it('labels every tool so Codex can run it without its own "allow this tool?" prompt', async () => {
+    const { tools } = await mcp.client.listTools();
+    // An unlabelled tool counts as destructive under the MCP spec, and Codex asks before every such call.
+    for (const t of tools) {
+      expect(typeof t.annotations?.readOnlyHint, t.name).toBe('boolean');
+      expect(typeof t.annotations?.destructiveHint, t.name).toBe('boolean');
+      expect(typeof t.annotations?.openWorldHint, t.name).toBe('boolean');
+    }
+    expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name)).toEqual(['asset_remove']);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(
+      ['asset_search', 'project_file', 'project_list', 'project_status', 'style_get', 'style_list'],
+    );
+  });
+
   it('project_create returns the id and folder; project_status returns the state', async () => {
     const created = (await mcp.call('project_create', { name: 'Duck Pond!' })).json();
     expect(created).toEqual({ id: 'duck-pond', dir: projectDir('duck-pond') });
@@ -101,7 +115,7 @@ describe('MCP server', () => {
 });
 
 describe('MCP server: rendering tools (@gpu)', () => {
-  it('preview_frames writes PNGs; render_video writes the MP4, marks render draft and sends progress', async () => {
+  it('preview_frames writes PNGs; render_video writes the MP4, approves the render step and sends progress', async () => {
     const { id, dir } = (await mcp.call('project_create', { name: 'full' })).json();
     for (const step of ['script', 'narration', 'storyboard', 'assets'] as const) {
       await markDraft(id, step, `h-${step}`);
@@ -130,6 +144,7 @@ describe('MCP server: rendering tools (@gpu)', () => {
     expect(out.file).toBe(path.join(dir, 'out', 'final.mp4'));
     expect(progress.length).toBeGreaterThan(0);
     expect(progress.at(-1)).toBe(60);
-    expect((await loadProject(id)).steps.render.status).toBe('draft');
+    // The final's resolution form was the user's approval: the render step approves itself.
+    expect((await loadProject(id)).steps.render.status).toBe('approved');
   }, 300_000);
 });

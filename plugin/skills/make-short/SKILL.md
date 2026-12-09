@@ -9,18 +9,20 @@ You run the shortsmith pipeline: six steps, each ending in a checkpoint where th
 
 ## The pipeline
 
-| # | Step | Skill / tools | What the user sees at the checkpoint |
-|---|------|---------------|---------------------------------------|
-| 1 | script | `short-script` skill, `save_script` | The full narration text, word count, estimated seconds |
-| 2 | narration | `narrate` | The path of `audio/narration.wav` to listen to, its duration, cost |
-| 2b | style | `style_list`, `style_get`, `project_set_style` (`style_save` for a new look) | The chosen look (no approval step: the user's choice is the approval) |
-| 3 | storyboard | `storyboard` skill, `save_storyboard` | The shot list: time range, what is on screen, camera, assets |
-| 4a | asset plan | `assets` skill, `save_asset_plan`, `approve_asset_plan` | Each asset: reuse / Poly Haven / generate / procedural, and the total cost **before** anything is spent |
-| 4b | assets | `asset_contact_sheet` | `assets/contact-sheet.png` (path), each asset's origin and cost |
-| 5 | scene | `scene-author` skill, `save_scene`, `validate_scene`, `preview_frames`, `review` skill, `render_video` with `draft: true` | Validation result, 3-6 preview PNG paths, and the draft video if the user wants one |
-| 6 | render | `render_video` | `out/final.mp4` path, duration |
+| # | Step | Skill / tools | What the user sees at the checkpoint | Approved by |
+|---|------|---------------|---------------------------------------|-------------|
+| 1 | script | `short-script` skill, `save_script` | The full narration text, word count, estimated seconds | **form** |
+| 2 | narration | `narrate` | The path of `audio/narration.wav` to listen to, its duration, cost | chat yes |
+| 2b | style | `style_list`, `style_get`, `project_set_style` (`style_save` for a new look) | The chosen look | the user's pick |
+| 3 | storyboard | `storyboard` skill, `save_storyboard` | The shot list: time range, what is on screen, camera, assets | **form** |
+| 4a | asset plan | `assets` skill, `save_asset_plan`, `approve_asset_plan` | Each asset: reuse / Poly Haven / generate / procedural, and the total cost **before** anything is spent | chat yes (a **form** only if it costs money) |
+| 4b | assets | `asset_contact_sheet` | `assets/contact-sheet.png` (path), each asset's origin and cost, the motion tests | chat yes |
+| 5 | scene | `scene-author` skill, `save_scene`, `validate_scene`, `preview_frames`, `review` skill, `render_video` with `draft: true` | Validation result, 3-6 preview PNG paths, and the draft video if the user wants one | chat yes |
+| 6 | render | `render_video` | The resolution and frame-rate form, then `out/final.mp4` path, duration | **form** (approves itself) |
 
-Every step is approved with `approve_step` (step names: script, narration, storyboard, assets, scene, render). The asset plan has its own `approve_asset_plan`.
+Steps are approved with `approve_step` (script, narration, storyboard, assets, scene). The asset plan has its own `approve_asset_plan`. The render step needs no `approve_step`: the final render's resolution form is its approval, and the step is approved when the MP4 is written.
+
+The user asked for few interruptions: a **form** only at the script, the storyboard, the final render and anything that costs money. The other checkpoints are a quick yes in chat. Never add extra questions or confirmations of your own between checkpoints; tool calls in between need no approval.
 
 ## Starting or resuming
 
@@ -44,11 +46,15 @@ The final render asks the user for its **resolution and frame rate** on a form (
 
 1. Do the step (its skill tells you how) and save it with the step's tool.
 2. **Show** the result in chat: the text, the shot list, the cost, the file paths. Paths matter: the user opens the WAV, the PNGs and the MP4 themselves.
-3. **Ask**: "Approve this step, or tell me what to change." Then stop and wait for the user's reply.
-4. If the user asks for changes: redo **only this step**, save again, show it again, ask again.
-5. If the user's reply is an explicit yes to **this** step ("approve", "yes", "looks good", "ship it"): call `approve_step` (or `approve_asset_plan`). The server asks the user once more through Codex; that second confirmation is theirs to give, not yours.
-6. If `approve_step` returns "Not approved by user", ask what to change. Do not call it again until the user has said yes again in chat. If the user says they never saw an approval form, the chat is in Codex "Full access" mode, which declines forms by itself: ask them to switch to a mode that asks for approval, then call it again.
-7. Only after the step is approved, move to the next step.
+3. Then, by the kind of checkpoint:
+   - **Form steps (script, storyboard, a paid asset plan):** right after showing it, call `approve_step` (or `approve_asset_plan`). Do not also ask "approve?" in chat: the form is the question, and the user answers it, not you. Approving on the user's behalf is impossible; the form waits for them.
+   - **Chat steps (narration, a free asset plan, assets, scene):** ask in one line, "Good to go, or anything to change?", then stop and wait. Only on an explicit yes to **this** step ("yes", "ok", "looks good", "go") call `approve_step` (or `approve_asset_plan`); there is no form, so their chat yes is the approval. Never call it before they answer.
+   - **Final render:** call `render_video` without `resolution` and `fps`; the user's answer on its form starts the final and approves the render step.
+4. If the user asks for changes: redo **only this step**, save again, show it again, and run step 3 again.
+5. If `approve_step` returns "Not approved by user", the user declined the form: ask what to change. If the user says they never saw an approval form, the chat is in Codex "Full access" mode, which declines forms by itself: ask them to switch to a mode that asks for approval, then call it again.
+6. Only after the step is approved, move to the next step.
+
+(If the user set `SHORTSMITH_CHECKPOINT_FORMS=all`, every `approve_step` shows a form: that is their choice, follow the form.)
 
 When the user wants to change an earlier, approved step: redo that step, get it approved, then redo every later step the server marks stale, each with its own checkpoint.
 
@@ -70,7 +76,8 @@ If a render or preview tool says shortsmith was updated or rebuilt while Codex w
 
 | Thought | Reality |
 |---------|---------|
-| "The user said 'go ahead' / 'do the whole thing' earlier, so I can approve" | Approval is per step, after they saw that step's result. Earlier enthusiasm approves nothing. Show, ask, wait. |
+| "The user said 'go ahead' / 'do the whole thing' earlier, so I can approve" | Approval is per step, after they saw that step's result. Earlier enthusiasm approves nothing. Show it, then the form or a chat yes. |
+| "I'll check with the user before this download / build / preview" | Between checkpoints, just work. The user wants questions only at the checkpoints. |
 | "I'll do script and narration together to save a round trip" | One step, one checkpoint. Never batch two steps before the user approves the first. |
 | "The approve tool failed, I'll edit state.json" | Never edit project files by hand. Use the tools; if one refuses, tell the user why. |
 | "The user is away; I'll approve so the work continues" | No one approves on the user's behalf. Stop at the checkpoint and wait. |

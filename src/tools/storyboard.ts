@@ -24,6 +24,7 @@ export function registerStoryboardTools(server: McpServer, _opts: ServerOptions)
         'are recommended (warnings otherwise). Returns { ok, errors, warnings, file? }; when ok the storyboard step becomes a ' +
         'draft for the user to approve. Needs the narration approved.',
       inputSchema: { id: z.string(), storyboard: z.unknown() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, storyboard }) =>
       toolResult(async () => {

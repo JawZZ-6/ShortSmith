@@ -18,7 +18,7 @@ export function registerSfxTools(server: McpServer, _opts: ServerOptions): void 
         query: z.string().optional().describe('Words such as "impact wood" or "whoosh"'),
         category: z.enum(SFX_CATEGORIES).optional(),
       },
-      annotations: { readOnlyHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ query, category }) => toolResult(async () => ({ sounds: await searchSfx({ query, category }) })),
   );
@@ -39,6 +39,7 @@ export function registerSfxTools(server: McpServer, _opts: ServerOptions): void 
         license: z.string().min(1).describe('For example CC0-1.0 or CC-BY-4.0'),
         sourceUrl: z.string().optional(),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     (input) => toolResult(async () => ({ sound: await importSfx(input) })),
   );

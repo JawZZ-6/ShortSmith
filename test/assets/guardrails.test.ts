@@ -55,7 +55,13 @@ describe('model-quality guardrails in the asset plan', () => {
     const id = await project();
     const ok = await mcp.call('save_asset_plan', { id, items: [{ name: 'robot', action: 'author', subject: 'machine' }] });
     expect(ok.isError, ok.text).toBe(false);
-    await mcp.call('approve_asset_plan', { id });
+    // A free plan has no form by default; SHORTSMITH_CHECKPOINT_FORMS=all shows what the form says.
+    process.env.SHORTSMITH_CHECKPOINT_FORMS = 'all';
+    try {
+      await mcp.call('approve_asset_plan', { id });
+    } finally {
+      delete process.env.SHORTSMITH_CHECKPOINT_FORMS;
+    }
     expect(prompts[0]).toContain('1 built by Codex');
     expect(prompts[0]).toContain('robot: Codex builds this machine itself from code');
   });
@@ -180,7 +186,8 @@ describe('approval and status messages', () => {
     const id = await project();
     await markDraft(id, 'assets' as never, 'h-assets');
     reply = { action: 'decline' };
-    const res = await mcp.call('approve_step', { id, step: 'assets' });
+    process.env.SHORTSMITH_CHECKPOINT_FORMS = 'all';
+    const res = await mcp.call('approve_step', { id, step: 'assets' }).finally(() => delete process.env.SHORTSMITH_CHECKPOINT_FORMS);
     expect(res.text).toContain('Not approved by user');
     expect(res.text).toContain('Full access');
   });
