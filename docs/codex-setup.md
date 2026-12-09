@@ -149,8 +149,8 @@ Restart Codex. Open the plugin browser (the Plugins Directory in the desktop app
 Codex starts the shortsmith server once and copies the plugin's skills when you install it. After updating shortsmith:
 
 1. `npm run build:page` (rebuilds the render page in `dist/` and writes `dist/build.json`, a hash of the code it was built from).
-2. Rerun `scripts\install-codex.ps1` so Codex copies the new skills.
-3. Restart Codex.
+2. Rerun `scripts\install-codex.ps1`.
+3. Restart Codex, then click **Install** on Shortsmith in the plugin browser again: Codex keeps its own copy of the skills and only reinstalling refreshes it.
 
 The server compares `dist/build.json` with the code it started with. If the page was rebuilt while Codex was running, previews and renders stop with "shortsmith was updated … Restart Codex" instead of rendering with a mismatched page. `project_status` reports `shortsmith.version`, the two hashes and `upToDate`.
 

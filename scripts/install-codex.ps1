@@ -107,4 +107,5 @@ if ($Mode -eq 'paid') {
 Write-Host "Mode: $Mode (voice $Tts, budget `$$BudgetUsd per video, text-to-3D $textTo3d)."
 if ($Tts -eq 'kokoro') { Write-Host 'The free Kokoro voice downloads its model (about 90 MB) on the first narration, and the word aligner (about 280 MB) too.' }
 Write-Host ''
-Write-Host 'Next: restart Codex, install "Shortsmith" from the plugin browser (marketplace "shortsmith-local"), and see docs/TESTING-TOMORROW.md.'
+Write-Host 'Next: restart Codex, then install "Shortsmith" from the plugin browser (marketplace "shortsmith-local") - also after an update:'
+Write-Host 'Codex keeps its own copy of the skills, and only clicking Install again refreshes it. See docs/TESTING-TOMORROW.md.'

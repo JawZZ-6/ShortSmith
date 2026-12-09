@@ -32,7 +32,7 @@ Model-quality guardrails (added after the monkey-vs-robot test):
 - `asset_remove` takes an asset off a video (refused while the scene uses it). Hand-made models show as "authored" on the contact sheet.
 - A version check: `project_status` shows `shortsmith.version` and `upToDate`. If `dist/` is rebuilt while Codex is running, previews and renders stop with "Restart Codex" instead of rendering frozen poses from a mismatched page. A refused approval now says that Codex's **Full access** mode declines approval forms by itself.
 
-**Before your next test:** run `scripts\install-codex.ps1` again (Codex copies the skills at install time, so it still has the old ones), then restart Codex. Check `project_status` shows `upToDate: true`.
+**Before your next test:** run `scripts\install-codex.ps1` again, restart Codex, then open the plugin browser and click **Install** on Shortsmith again (Codex keeps its own copy of the skills, and only reinstalling refreshes it; until then `@shortsmith` may not work). Check `project_status` shows `upToDate: true`.
 
 **Model and speed.** Use GPT-6.2 **Sol** at normal effort for everything except writing the scene; switch to **Astra** for step 5 (scene) only, then back. The script, storyboard, asset and render steps are routine tool calls that Sol does as well and much faster; the scene is the one step that needs spatial reasoning. Ultra effort mostly adds waiting: in the monkey test, the preview tool itself took 4 s, while the 21 minutes before it were Codex thinking and waiting on rate limits. The skills now say: no helper agents, previews first, then a draft, then the final.
 
