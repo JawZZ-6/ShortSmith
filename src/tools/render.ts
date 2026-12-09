@@ -28,15 +28,21 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
   server.registerTool(
     'render_video',
     {
-      title: 'Render the final MP4',
+      title: 'Render the MP4 (final or quick draft)',
       description:
         'Renders the approved scene to out/final.mp4 (H.264 + AAC). Long renders send progress notifications; returns once the file ' +
-        'is written: { file, durationSec, webglRenderer, warning? }. Needs the scene step approved and scene.json unchanged since.',
-      inputSchema: { id: z.string() },
+        'is written: { file, durationSec, webglRenderer, warning? }. Needs the scene step approved and scene.json unchanged since. ' +
+        'draft: true renders a quick check instead: half resolution, 15 fps, no motion blur, to out/draft.mp4, with the full audio ' +
+        '(about 4-10x faster). A draft needs only the assets approved, does not change the render step, and never touches final.mp4: ' +
+        'offer one at the scene checkpoint so the user can judge timing and motion before the slow final render.',
+      inputSchema: {
+        id: z.string(),
+        draft: z.boolean().optional().describe('Quick draft render to out/draft.mp4 (half res, 15 fps, no motion blur)'),
+      },
     },
-    ({ id }, extra) =>
+    ({ id, draft }, extra) =>
       toolResult(async () => {
-        await prepareStep(id, 'render');
+        await prepareStep(id, draft ? 'scene' : 'render');
         const hash = await hashFiles(id, ['scene.json']);
         const token = extra._meta?.progressToken;
         let lastSent = -1;
@@ -51,7 +57,8 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
               params: { progressToken: token, progress: done, total, message: `Rendered frame ${done}/${total}` },
             })
             .catch(() => {});
-        });
+        }, { draft });
+        if (draft) return result;
         await markDraft(id, 'render', hash);
         return result;
       }),

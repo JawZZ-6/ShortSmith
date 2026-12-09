@@ -10,6 +10,13 @@ export interface RenderResult {
   durationSec: number;
   webglRenderer: string;
   warning?: string;
+  /** True for a draft render (out/draft.mp4). */
+  draft?: boolean;
+}
+
+export interface RenderOptions {
+  /** Half resolution, 15 fps, no motion blur, written to out/draft.mp4 (final.mp4 is never touched). */
+  draft?: boolean;
 }
 
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -26,7 +33,7 @@ async function replaceFile(from: string, to: string): Promise<void> {
       if (attempt >= 5) {
         throw new Error(
           `The video rendered, but ${to} could not be replaced (${code}): it is probably open in a video player. ` +
-            `Close final.mp4 and render again, or use the finished file ${from}.`,
+            `Close ${path.basename(to)} and render again, or use the finished file ${from}.`,
         );
       }
       await new Promise((r) => setTimeout(r, 150 * 2 ** attempt));
@@ -41,14 +48,16 @@ async function replaceFile(from: string, to: string): Promise<void> {
 export async function renderVideo(
   projectId: string,
   onProgress?: (done: number, total: number) => void,
+  opts: RenderOptions = {},
 ): Promise<RenderResult> {
   const outDir = path.join(projectDir(projectId), 'out');
-  const finalFile = path.join(outDir, 'final.mp4');
-  const partial = path.join(outDir, 'final.partial.mp4');
+  const base = opts.draft ? 'draft' : 'final';
+  const finalFile = path.join(outDir, `${base}.mp4`);
+  const partial = path.join(outDir, `${base}.partial.mp4`);
   await mkdir(outDir, { recursive: true });
   await rm(partial, { force: true });
 
-  const renderer = await openRenderer(projectId);
+  const renderer = await openRenderer(projectId, { draft: opts.draft });
   const { scene } = renderer;
   const { fps, duration } = scene.format;
   const total = Math.round(duration * fps);
@@ -82,6 +91,7 @@ export async function renderVideo(
     file: finalFile,
     durationSec,
     webglRenderer: renderer.webglRenderer,
+    ...(opts.draft ? { draft: true } : {}),
     ...(renderer.warning ? { warning: renderer.warning } : {}),
   };
 }

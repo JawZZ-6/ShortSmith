@@ -27,6 +27,14 @@ export interface OpenOptions {
   loadTimeoutMs?: number;
   /** How long one frame may take. */
   frameTimeoutMs?: number;
+  /** A quick draft: half resolution, 15 fps, no motion blur. The returned scene carries the draft format. */
+  draft?: boolean;
+}
+
+/** Half resolution (kept even for H.264) at 15 fps. Captions, overlays and DOF scale with the canvas. */
+export function draftFormat(scene: Scene): Scene {
+  const even = (n: number) => Math.max(2, Math.round(n / 4) * 2);
+  return { ...scene, format: { ...scene.format, width: even(scene.format.width), height: even(scene.format.height), fps: 15 } };
 }
 
 export const SOFTWARE_WARNING = 'Rendering on CPU (SwiftShader); expect slow renders. Check GPU drivers.';
@@ -106,8 +114,9 @@ async function startServer(files: Map<string, string>): Promise<{ origin: string
 
 export async function openRenderer(projectId: string, opts: OpenOptions = {}): Promise<Renderer> {
   // Validation first: a missing or corrupt asset fails here, with its id and path, before any browser starts.
-  const scene = await loadScene(projectId);
-  const physics = await ensurePhysics(projectId, scene);
+  const fullScene = await loadScene(projectId);
+  const physics = await ensurePhysics(projectId, fullScene);
+  const scene = opts.draft ? draftFormat(fullScene) : fullScene;
   const gpu = opts.gpu ?? process.env.SHORTSMITH_GPU !== '0';
 
   try {
@@ -157,7 +166,10 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     let webglRenderer: string;
     try {
       ({ webglRenderer } = await withTimeout(
-        page.evaluate(([s, u, w, ph]) => window.shortsmith.load(s, u, w, ph ?? undefined), [scene, assetUrls, words, physics] as const),
+        page.evaluate(
+          ([s, u, w, ph, nb]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb }),
+          [scene, assetUrls, words, physics, !!opts.draft] as const,
+        ),
         loadMs,
         'Loading the scene in the render page',
       ));

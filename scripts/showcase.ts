@@ -54,6 +54,7 @@ export async function renderScene(
   scene: Record<string, unknown>,
   files: Record<string, string> = {},
   style?: string,
+  draft = false,
 ): Promise<string> {
   const { id } = await createProject(`showcase ${name}`);
   if (style) await setProjectStyle(id, style);
@@ -64,10 +65,14 @@ export async function renderScene(
   }
   await writeFile(path.join(dir, 'scene.json'), JSON.stringify(scene, null, 2));
   const t0 = Date.now();
-  const out = await renderVideo(id);
-  console.log(`  rendered ${name} (${id}) in ${((Date.now() - t0) / 1000).toFixed(0)} s on ${out.webglRenderer}`);
+  const out = await renderVideo(id, undefined, { draft });
+  lastRenderSec = (Date.now() - t0) / 1000;
+  console.log(`  rendered ${name}${draft ? ' (draft)' : ''} (${id}) in ${lastRenderSec.toFixed(0)} s on ${out.webglRenderer}`);
   return out.file;
 }
+
+/** Seconds the last renderScene call took. */
+export let lastRenderSec = 0;
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\u2019").replace(/%/g, '\\%');
 const label = (text: string, y: string, size = 44) =>
@@ -176,7 +181,7 @@ async function clip04(): Promise<string> {
   return out;
 }
 
-async function clip08(): Promise<string> {
+async function clip08Scene(): Promise<(feel: boolean) => Record<string, unknown>> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
   const block = await procedural('showcase block 2', blockCode('#29335c'));
@@ -210,6 +215,11 @@ async function clip08(): Promise<string> {
         }
       : { shutter: 0 },
   });
+  return make;
+}
+
+async function clip08(): Promise<string> {
+  const make = await clip08Scene();
   const plain = await renderScene('08 plain', make(false));
   const feel = await renderScene('08 feel', make(true));
   const out = path.join(SHOWCASE, '08-motion-blur-focus.mp4');
@@ -306,7 +316,21 @@ async function clip03(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09 };
+async function clip10(): Promise<string> {
+  const make = await clip08Scene();
+  const draft = await renderScene('10 draft', make(true), {}, undefined, true);
+  const draftSec = lastRenderSec;
+  const final = await renderScene('10 final', make(true));
+  const finalSec = lastRenderSec;
+  // The draft is 540x480 at 15 fps: scale it up (nearest) so its softness is visible next to the final.
+  const up = path.join(path.dirname(draft), 'draft-up.mp4');
+  await ffmpeg(['-i', draft, '-vf', 'scale=1080:960:flags=neighbor,fps=30', ...ENC, up]);
+  const out = path.join(SHOWCASE, '10-draft-vs-final.mp4');
+  await stack(up, `DRAFT: half res, 15 fps, no blur (${draftSec.toFixed(0)} s)`, final, `FINAL: full res, 30 fps, blur (${finalSec.toFixed(0)} s)`, out);
+  return out;
+}
+
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '10': clip10 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });

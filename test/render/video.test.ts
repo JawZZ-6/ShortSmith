@@ -87,6 +87,21 @@ describe('renderVideo', () => {
     },
   );
 
+  it('a draft render writes out/draft.mp4 at 540×960 and 15 fps, and leaves final.mp4 alone', async () => {
+    const id = await makeProject(basicScene(), 'video draft');
+    const calls: [number, number][] = [];
+    const res = await renderVideo(id, (done, total) => calls.push([done, total]), { draft: true });
+    expect(res.file).toBe(path.join(projectDir(id), 'out', 'draft.mp4'));
+    expect(res.draft).toBe(true);
+    const p = probe(res.file);
+    const v = p.streams.find((s) => s.codec_type === 'video')!;
+    expect(v).toMatchObject({ width: 540, height: 960, r_frame_rate: '15/1' });
+    expect(Math.abs(Number(p.format.duration) - 2)).toBeLessThanOrEqual(0.1);
+    expect(calls.at(-1)).toEqual([30, 30]);
+    expect(existsSync(path.join(projectDir(id), 'out', 'final.mp4'))).toBe(false);
+    expect(existsSync(path.join(projectDir(id), 'out', 'draft.partial.mp4'))).toBe(false);
+  });
+
   it('leaves no final.mp4 or final.partial.mp4 when rendering fails at frame 30, and rethrows', async () => {
     const id = await makeProject(basicScene(), 'video fail');
     const boom = new Error('boom at frame 30');

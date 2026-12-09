@@ -72,10 +72,10 @@ describe('MCP server', () => {
     expect((await loadProject(id)).steps.scene.status).toBe('pending');
   });
 
-  it('validate_scene and preview_frames need assets approved', async () => {
+  it('validate_scene, preview_frames and draft renders need assets approved', async () => {
     const id = await projectWithScene('early', ['script']);
-    for (const tool of ['validate_scene', 'preview_frames']) {
-      const res = await mcp.call(tool, { id, times: [0] });
+    for (const tool of ['validate_scene', 'preview_frames', 'render_video']) {
+      const res = await mcp.call(tool, { id, times: [0], draft: true });
       expect(res.isError).toBe(true);
       expect(res.text).toContain('assets');
     }
@@ -111,6 +111,11 @@ describe('MCP server: rendering tools (@gpu)', () => {
     const prev = (await mcp.call('preview_frames', { id, times: [0, 1] })).json();
     expect(prev.files).toHaveLength(2);
     expect(prev.webglRenderer).toMatch(/\S/);
+
+    // A draft render needs only the assets approved, and does not touch the render step.
+    const draft = (await mcp.call('render_video', { id, draft: true })).json();
+    expect(draft.file).toBe(path.join(dir, 'out', 'draft.mp4'));
+    expect((await loadProject(id)).steps.render.status).toBe('pending');
 
     await mcp.call('validate_scene', { id });
     await approveStep(id, 'scene');
