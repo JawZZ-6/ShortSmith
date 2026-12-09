@@ -23,10 +23,20 @@ export interface CameraFrame {
   fov: number;
   shot: string;
 }
+/** A transition in progress (see TransitionSchema). The renderer draws it; the camera already carries whip and zoom. */
+export type TransitionFrame =
+  /** Draw `other` (the outgoing shot's camera) under the main camera's view, which is mixed in at `mix` (0-1). */
+  | { type: 'crossfade'; mix: number; other: CameraFrame }
+  /** Fill the 3D view with `color` at `amount` (0-1). */
+  | { type: 'dip'; amount: number; color: string }
+  /** A fast pan: render with motion blur. strength 0-1. */
+  | { type: 'whip'; strength: number };
+
 export interface FrameState {
   time: number;
   objects: Record<string, ObjectFrame>;
   camera: CameraFrame;
+  transition?: TransitionFrame;
 }
 
 /** Facts only the renderer knows after loading assets. Keyed by object id. */
@@ -302,7 +312,8 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     objects[o.id] = frame;
   }
 
-  return { time: t, objects, camera: evaluateCamera(scene, t, resolve, objectPos) };
+  const { camera, transition } = evaluateCamera(scene, t, resolve, objectPos);
+  return { time: t, objects, camera, ...(transition ? { transition } : {}) };
 }
 
 /** The shot active at t: the last one with from <= t (so at a boundary the later shot wins). */
@@ -312,13 +323,13 @@ export function shotAt(scene: Scene, t: number): CameraShot {
   return active;
 }
 
-function evaluateCamera(
-  scene: Scene,
+/** The camera of one shot at time t (t is clamped into the shot, so a shot "holds" its last frame after it ends). */
+function shotCamera(
+  c: CameraShot,
   t: number,
   resolve: (t: Target) => Vector3,
   objectPos: (id: string) => Vector3,
-): CameraFrame {
-  const c = shotAt(scene, t);
+): { position: Vector3; target: Vector3; fov: number } {
   const local = Math.min(Math.max(t, c.from), c.to) - c.from;
   let position: Vector3;
   let target: Vector3;
@@ -326,6 +337,11 @@ function evaluateCamera(
     case 'static':
       position = new Vector3(...c.position);
       target = resolve(c.lookAt);
+      if (c.push) {
+        // A steady drift (no ease), so the camera is still moving when the shot cuts.
+        const u = c.to > c.from ? local / (c.to - c.from) : 0;
+        position.lerp(target, c.push * u);
+      }
       break;
     case 'orbit': {
       target = resolve(c.target);
@@ -350,10 +366,71 @@ function evaluateCamera(
       break;
     }
   }
-  if (c.handheld) {
-    const h = handheldOffset(c.shot, t, c.handheld);
-    position.add(new Vector3(...h.position));
-    target = aimWithHandheld(position, target, h.yaw, h.pitch);
+  return { position, target, fov: c.fov };
+}
+
+const WHIP_ANGLE = Math.PI / 3;
+
+/** Pans the aim from position by yaw (left/right) or pitch (up/down), in radians. */
+function turnAim(position: Vector3, target: Vector3, direction: string, amount: number): Vector3 {
+  if (direction === 'left' || direction === 'right') return aimWithHandheld(position, target, direction === 'right' ? -amount : amount, 0);
+  return aimWithHandheld(position, target, 0, direction === 'up' ? amount : -amount);
+}
+
+function evaluateCamera(
+  scene: Scene,
+  t: number,
+  resolve: (t: Target) => Vector3,
+  objectPos: (id: string) => Vector3,
+): { camera: CameraFrame; transition?: TransitionFrame } {
+  const shots = scene.camera;
+  const k = shots.indexOf(shotAt(scene, t));
+  const finish = (c: CameraShot, cam: { position: Vector3; target: Vector3; fov: number }): CameraFrame => {
+    let { position, target } = cam;
+    if (c.handheld) {
+      const h = handheldOffset(c.shot, t, c.handheld);
+      position = position.clone().add(new Vector3(...h.position));
+      target = aimWithHandheld(position, target, h.yaw, h.pitch);
+    }
+    return { position: tuple3(position), target: tuple3(target), fov: cam.fov, shot: c.shot };
+  };
+  const cam = shotCamera(shots[k], t, resolve, objectPos);
+  let transition: TransitionFrame | undefined;
+
+  // The transition into this shot (just after its cut), or into the next one (just before it).
+  const into = shots[k].transition && k > 0 ? { next: k, tr: shots[k].transition! } : undefined;
+  const nextTr = k + 1 < shots.length ? shots[k + 1].transition : undefined;
+  const before = nextTr ? { next: k + 1, tr: nextTr } : undefined;
+  for (const cand of [into, before]) {
+    if (!cand || cand.tr.type === 'cut') continue;
+    const { tr } = cand;
+    const cutAt = shots[cand.next].from;
+    const d = tr.duration;
+    const half = d / 2;
+    const after = t >= cutAt;
+    if (tr.type === 'crossfade') {
+      if (!after || t > cutAt + d) continue;
+      const u = (t - cutAt) / d;
+      const prev = shots[cand.next - 1];
+      transition = { type: 'crossfade', mix: u * u * (3 - 2 * u), other: finish(prev, shotCamera(prev, t, resolve, objectPos)) };
+    } else {
+      if (Math.abs(t - cutAt) > half) continue;
+      // 1 at the cut, 0 at the window's edges.
+      const near = 1 - Math.abs(t - cutAt) / half;
+      if (tr.type === 'dip') {
+        transition = { type: 'dip', amount: near * near * (3 - 2 * near), color: tr.color ?? '#000000' };
+      } else if (tr.type === 'whip') {
+        const a = WHIP_ANGLE * Math.pow(near, 2);
+        // Out of the old shot turning one way; the new shot arrives from the opposite side, still turning the same way.
+        cam.target = turnAim(cam.position, cam.target, tr.direction, after ? -a : a);
+        transition = { type: 'whip', strength: near };
+      } else if (tr.type === 'zoom') {
+        const z = Math.pow(near, 2);
+        if (!after) cam.position.lerp(cam.target, 0.45 * z);
+        cam.fov = cam.fov * (1 - 0.45 * z);
+        transition = { type: 'whip', strength: near * 0.6 };
+      }
+    }
   }
-  return { position: tuple3(position), target: tuple3(target), fov: c.fov, shot: c.shot };
+  return { camera: finish(shots[k], cam), ...(transition ? { transition } : {}) };
 }

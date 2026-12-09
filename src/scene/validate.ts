@@ -1,3 +1,6 @@
+import { EFFECTS, isEffect } from './effects.ts';
+import { motionWarnings } from './motion-lint.ts';
+import { assetWarnings } from './asset-lint.ts';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
@@ -127,7 +130,14 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
   for (const [i, o] of scene.objects.entries()) {
     const base = `objects[${i}]`;
     if (o.custom !== undefined) {
-      add(`${base}.custom`, 'custom objects arrive in phase 2');
+      if (o.asset !== undefined) add(`${base}`, `object "${o.id}" has both "asset" and "custom": use one`);
+      if (o.animation) add(`${base}.animation`, `"${o.custom}" is a built-in effect and has no animation clips`);
+      if (!isEffect(o.custom)) {
+        add(`${base}.custom`, `unknown built-in effect "${o.custom}" (built in: ${Object.keys(EFFECTS).join(', ')})`);
+      } else {
+        const r = EFFECTS[o.custom].safeParse(o.params ?? {});
+        if (!r.success) for (const i of r.error.issues) add(`${base}.params${i.path.length ? '.' + i.path.join('.') : ''}`, i.message);
+      }
     } else if (o.asset === undefined) {
       add(base, `object "${o.id}" needs an "asset"`);
     } else {
@@ -239,6 +249,7 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     if (c.from < 0) add(`${p}.from`, `shot "${c.shot}" starts before 0s`);
     if (c.to > duration) add(`${p}.to`, `shot "${c.shot}" ends at ${c.to}s, after the video ends (${duration}s)`);
     if (i === 0 && c.from !== 0) add(`${p}.from`, `first shot "${c.shot}" must start at 0s (starts at ${c.from}s)`);
+    if (i === 0 && c.transition && c.transition.type !== 'cut') add(`${p}.transition`, 'the first shot has nothing to transition from: remove its transition');
     if (i > 0) {
       const prev = scene.camera[i - 1];
       if (c.from < prev.to) add(`${p}.from`, `shots "${prev.shot}" and "${c.shot}" overlap (${prev.shot} ends at ${prev.to}s, ${c.shot} starts at ${c.from}s)`);
@@ -353,7 +364,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene))])];
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene))])];
   const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {

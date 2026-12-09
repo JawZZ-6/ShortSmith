@@ -5,12 +5,16 @@ import { modelTriangleBudget } from '../gpu-tier.ts';
 export interface GlbInfo {
   nodes: string[];
   clips: Record<string, number>;
+  /** Materials, how many use a texture (colour, normal or roughness map), and the embedded images. */
+  materials: { count: number; textured: number; images: number };
 }
 
 interface GltfJson {
   nodes?: { name?: string }[];
   accessors?: { max?: number[] }[];
   animations?: { name?: string; samplers?: { input: number }[] }[];
+  materials?: { pbrMetallicRoughness?: { baseColorTexture?: object; metallicRoughnessTexture?: object }; normalTexture?: object }[];
+  images?: object[];
 }
 
 /** Parses the JSON chunk of a binary glTF. Throws on anything that is not a GLB. */
@@ -29,7 +33,9 @@ export function glbInfoOf(json: GltfJson): GlbInfo {
     for (const s of a.samplers ?? []) end = Math.max(end, json.accessors?.[s.input]?.max?.[0] ?? 0);
     clips[a.name || `animation_${i}`] = Math.round(end * 1000) / 1000;
   }
-  return { nodes, clips };
+  const mats = json.materials ?? [];
+  const textured = mats.filter((m) => m.pbrMetallicRoughness?.baseColorTexture || m.pbrMetallicRoughness?.metallicRoughnessTexture || m.normalTexture).length;
+  return { nodes, clips, materials: { count: mats.length, textured, images: (json.images ?? []).length } };
 }
 
 const cache = new Map<string, { mtimeMs: number; size: number; info: GlbInfo }>();

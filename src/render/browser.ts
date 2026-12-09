@@ -1,3 +1,4 @@
+import type { ScreenBox } from './framing.ts';
 import { createReadStream } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
@@ -23,6 +24,8 @@ export interface Renderer {
   frame(i: number): Promise<Buffer>;
   /** World positions of objects or their named nodes (bones) at time t: for tests and debugging. */
   inspect(t: number, queries: { object: string; node?: string }[]): Promise<[number, number, number][]>;
+  /** Each visible object's box on screen at time t (see render/framing.ts). */
+  framing(t: number): Promise<ScreenBox[]>;
   close(): Promise<void>;
 }
 
@@ -230,6 +233,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
       },
       async inspect(t, queries) {
         return withTimeout(page.evaluate(([tt, q]) => window.shortsmith.inspect(tt, q), [t, queries] as const), frameMs, 'Inspecting the scene');
+      },
+      async framing(t) {
+        return withTimeout(page.evaluate((tt) => window.shortsmith.framing(tt), t), frameMs, 'Measuring the framing');
       },
       close: cleanup,
     };

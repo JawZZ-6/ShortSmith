@@ -131,3 +131,36 @@ describe('previewFrames', () => {
     expect(Date.now() - t0).toBeLessThan(30_000);
   });
 });
+
+describe('built-in effects and transitions (render)', () => {
+  let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+  beforeEach(async () => {
+    ws = await setupWorkspace('effects');
+  });
+  afterEach(async () => {
+    await ws.cleanup();
+  });
+
+  it('draws a galaxy and a planet, reports framing, and dips to white at the cut', async () => {
+    const s = basicScene();
+    s.environment = { exposure: 1, background: '#000000' };
+    s.objects = [
+      { id: 'gal', custom: 'galaxy', transform: { position: [0, 0, 0], rotation: [60, 0, 0] }, params: { radius: 1.2, stars: 8000 } },
+      { id: 'world', custom: 'planet', transform: { position: [0, -6, -12] }, params: { surface: 'rocky', radius: 3 } },
+    ];
+    s.camera = [
+      { shot: 's1', from: 0, to: 1, type: 'static', position: [0, 0, 4], lookAt: [0, 0, 0], fov: 40, push: 0.05 },
+      { shot: 's2', from: 1, to: 2, type: 'static', position: [0, 0, 4], lookAt: [0, 0, 0], fov: 40, transition: { type: 'dip', duration: 0.6, color: '#ffffff' } },
+    ];
+    const id = await makeProject(s, 'effects fixture');
+    const res = await previewFrames(id, [0.3, 1]);
+    const lit = pngPixels(res.files[0]);
+    const centre = lit.at(540, 960);
+    expect(centre[0] + centre[1] + centre[2]).toBeGreaterThan(120); // the galaxy's bright core
+    const corner = lit.at(5, 5);
+    expect(corner[0] + corner[1] + corner[2]).toBeLessThan(60);
+    expect(res.framing[0]?.biggestId).toBeDefined();
+    const dip = pngPixels(res.files[1]).at(540, 300);
+    expect(Math.min(...dip)).toBeGreaterThan(200);
+  });
+});

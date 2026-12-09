@@ -1,3 +1,5 @@
+import { sizeWarning } from '../assets/sizes.ts';
+import { flatCardWarning } from '../assets/flat.ts';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -42,8 +44,11 @@ async function narrationSec(id: string): Promise<number | undefined> {
 
 /** Triangle and clip-length warnings for a model just added to the library. */
 async function warningsFor(id: string, assetId: string, triangles: number | undefined): Promise<string[]> {
-  const { modelPath } = await readAsset(assetId);
-  return modelWarnings(await glbInfo(modelPath), triangles, await narrationSec(id));
+  const { modelPath, meta } = await readAsset(assetId);
+  const out = modelWarnings(await glbInfo(modelPath), triangles, await narrationSec(id));
+  const size = sizeWarning(meta.name, meta.tags, meta.stats);
+  if (size) out.push(size);
+  return out;
 }
 
 export function registerAssetTools(server: McpServer, _opts: ServerOptions): void {
@@ -258,9 +263,13 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const { modelPath } = await readAsset(meta.id);
         const info = await glbInfo(modelPath);
         const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
+        const size = sizeWarning(meta.name, meta.tags, meta.stats);
+        if (size) warnings.push(size);
         if (effective !== origin && effective === 'authored') {
           warnings.unshift(`recorded as "authored" (built by Codex), not "downloaded": ${path.basename(input.path)} was written by a script.`);
         }
+        const flat = flatCardWarning(input.name, meta.stats);
+        if (flat) warnings.push(flat);
         const alive = livingWord(input.name, input.tags);
         if (alive && Object.keys(info.clips).length === 0) {
           warnings.push(
@@ -356,6 +365,8 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const { modelPath } = await readAsset(meta.id);
         const info = await glbInfo(modelPath);
         const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
+        const size = sizeWarning(meta.name, meta.tags, meta.stats);
+        if (size) warnings.push(size);
         return {
           assetId: meta.id,
           ref: `lib:${meta.id}`,
