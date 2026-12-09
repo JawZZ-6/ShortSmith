@@ -2,7 +2,7 @@
 
 Everything is on local branches, stacked in this order: `feat/render-core` → `feat/narration` → `feat/assets` → `feat/skills-plugin` → `feat/craft`. Nothing has been pushed.
 
-**Which branch to test: `feat/craft`.** It is committed and its full suite is green (@@COUNT@@). If anything on it misbehaves, fall back to `feat/skills-plugin` (240 passed, 6 skipped), which has everything except the craft features below.
+**Which branch to test: `feat/craft`.** It is committed and its full suite is green (327 passed, 6 skipped). If anything on it misbehaves, fall back to `feat/skills-plugin` (240 passed, 6 skipped), which has everything except the craft features below.
 
 Craft features on `feat/craft`, all done and tested:
 
@@ -31,7 +31,7 @@ npm run e2e
 npm run e2e:craft
 ```
 
-`npm test` should end with @@COUNT@@ on `feat/craft` (240 passed on `feat/skills-plugin`). The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
+`npm test` should end with 327 passed, 6 skipped on `feat/craft` (240 passed on `feat/skills-plugin`). The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
 
 `npm run e2e` drives the real server the way Codex does: script → narration (fake voice) → storyboard → assets → scene → preview → render. It downloads a free Poly Haven duck and HDRI and bakes a procedural pond. At the end it prints the MP4 path, under `~/shortsmith/videos/e2e-rubber-duck-N/out/final.mp4`. Yesterday's run is at `C:\Users\JZJ\AppData\Local\Temp\claude\s\010409420779\scratchpad\shortsmith-e2e.mp4`.
 
@@ -109,7 +109,7 @@ To undo the install, restore `~/.codex/config.toml.bak-<time>`, or delete the tw
 
 Verified here:
 
-- Full test suite on `feat/craft`: @@COUNT@@.
+- Full test suite on `feat/craft`: 327 passed, 6 skipped.
 - The craft e2e through the real stdio server, with the Kokoro voice. I checked the frames: the blocks fall and settle, Maya runs in, stops beside them and waves, and the labels and captions sit where they should. The impact sounds line up with the physics contacts (checked on showcase 07).
 - Full test suite on `feat/skills-plugin`: 240 passed. The paid APIs (ElevenLabs, Meshy) are mocked.
 - Free mode: the Kokoro voice runs locally, and the slow tests pass with the real model: local Whisper transcribes Kokoro's speech correctly in the same process. The Kokoro e2e video is 17.1 s; Whisper transcribed its audio back word for word, and the captions match the speech. The install module writes `SHORTSMITH_TTS='kokoro'`, `SHORTSMITH_BUDGET_USD='0'` and `SHORTSMITH_TEXT_TO_3D='off'` by default (unit-tested; the script itself was not run).
