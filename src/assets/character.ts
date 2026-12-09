@@ -74,7 +74,7 @@ export async function retargetAsset(input: { sourceId: string; targetId: string;
     const thumb = await b.thumbnail({ glb: out.glb });
     const clips: Record<string, { durationSec: number; strideM?: number }> = { ...(dst.meta.character?.clips ?? {}) };
     for (const c of input.clips) {
-      clips[c] = { durationSec: src.meta.character?.clips[c]?.durationSec ?? 0, ...(out.strides[c] ? { strideM: out.strides[c] } : {}) };
+      clips[c] = { durationSec: out.durations[c] ?? src.meta.character?.clips[c]?.durationSec ?? 0, ...(out.strides[c] ? { strideM: out.strides[c] } : {}) };
     }
     const meta = base(input.name, input.tags ?? dst.meta.tags, {
       source: dst.meta.source,

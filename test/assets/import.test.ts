@@ -47,6 +47,18 @@ describe('collectImportFiles', () => {
     expect(r.main).toBe('m.gltf');
     expect(Object.keys(r.files).sort()).toEqual(['m.bin', 'm.gltf', 'tex/a b.png']);
   });
+
+  it('takes only the textures an .fbx names, not every image in its folder (it may sit in Downloads)', async () => {
+    const dir = path.join(ws.home, 'Downloads');
+    await mkdir(dir, { recursive: true });
+    const fbx = path.join(dir, 'Crate.fbx');
+    const cube = await readFile(path.join(FIXTURES, 'fbx', 'cube.fbx'), 'utf8');
+    await writeFile(fbx, cube + '\n; Texture: RelativeFilename: "textures\\\\Wood.PNG"\n');
+    await writeFile(path.join(dir, 'Wood.PNG'), Buffer.alloc(4));
+    await writeFile(path.join(dir, 'holiday photo.jpg'), Buffer.alloc(4));
+    const r = await collectImportFiles(fbx);
+    expect(Object.keys(r.files).sort()).toEqual(['Crate.fbx', 'Wood.PNG']);
+  });
 });
 
 describe('importFile', () => {
@@ -65,6 +77,13 @@ describe('importFile', () => {
     expect(meta.stats!.height_m).toBeCloseTo(0.4, 2);
     expect(meta.stats!.width_m).toBeCloseTo(0.4, 2);
     expect(meta.stats!.triangles).toBe(12);
+  }, 60_000);
+
+  it('refuses a model with no mesh (an animation-only file) and says to download it with its skin', async () => {
+    const src = path.join(ws.home, 'downloads', 'Walking.gltf');
+    await mkdir(path.dirname(src), { recursive: true });
+    await writeFile(src, JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'mixamorigHips' }] }));
+    await expect(importFile({ path: src, name: 'Walking', ...common })).rejects.toThrow(/no mesh.*With Skin/s);
   }, 60_000);
 
   it('scales to heightM when given', async () => {

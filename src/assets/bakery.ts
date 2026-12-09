@@ -56,6 +56,7 @@ export interface Bakery {
     stats: ModelStats;
     animations: string[];
     strides: Record<string, number>;
+    durations: Record<string, number>;
   }>;
   inspect(glb: Buffer): Promise<Inspection>;
   thumbnail(input: { glb: Buffer } | { hdr: Buffer }, size?: number): Promise<Buffer>;
@@ -148,7 +149,7 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
         return { ...r, glb: unb64(r.glb) };
       },
       async retarget(input) {
-        const r = await call<{ glb: string; stats: ModelStats; animations: string[]; strides: Record<string, number> }>('retarget', {
+        const r = await call<{ glb: string; stats: ModelStats; animations: string[]; strides: Record<string, number>; durations: Record<string, number> }>('retarget', {
           source: b64(input.source),
           target: b64(input.target),
           clips: input.clips,

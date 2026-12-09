@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { boneKey, clipNames, matchBones } from './rig-names.ts';
 import { buildCharacter, RIG_PREFIX, type CharacterParams, type CharacterInfo } from './character.ts';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -100,7 +101,7 @@ function countTriangles(root: THREE.Object3D): number {
 function statsOf(root: THREE.Object3D): ModelStats & { min: number[]; max: number[] } {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root, true);
-  if (box.isEmpty()) throw new Error('the model has no geometry');
+  if (box.isEmpty()) throw new Error(NO_MESH);
   const size = box.getSize(new THREE.Vector3());
   const r = (x: number) => Math.round(x * 10000) / 10000;
   return {
@@ -126,7 +127,7 @@ function normalizeObject(root: THREE.Object3D, opts: { targetHeight?: number; ro
   outer.add(spin);
   outer.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(spin, true);
-  if (box.isEmpty()) throw new Error('the model has no geometry');
+  if (box.isEmpty()) throw new Error(NO_MESH);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const scale = opts.targetHeight && opts.targetHeight > 0 ? opts.targetHeight / Math.max(size.y, 1e-6) : 1;
@@ -151,18 +152,18 @@ export async function normalize(args: { main: string; files: Record<string, stri
     const h = statsOf(model.scene).height_m;
     if (h > 10) targetHeight = h / 100;
   }
-  // FBXLoader names clips "mixamo.com" or "Take 001"; keep them, but make names unique.
-  const seen = new Map<string, number>();
-  for (const clip of model.animations) {
-    const n = seen.get(clip.name) ?? 0;
-    seen.set(clip.name, n + 1);
-    if (n) clip.name = `${clip.name} ${n + 1}`;
-  }
+  // Exporters name clips "mixamo.com" or "Take 001": those take the file's name, and duplicates get a number.
+  const names = clipNames(model.animations.map((c) => c.name), args.main);
+  model.animations.forEach((clip, i) => (clip.name = names[i]));
   const root = normalizeObject(model.scene, { ...args, targetHeight });
   const glb = await exportGlb(root, model.animations);
   const { min: _min, max: _max, ...stats } = statsOf(root);
   return { glb: toB64(glb), stats, animations: model.animations.map((a) => a.name) };
 }
+
+const NO_MESH =
+  'the model has no mesh, only bones or animation (an animation-only file). For Mixamo, download the FBX "With Skin"; ' +
+  'to give its moves to a character, import it with its skin and use asset_retarget';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -357,9 +358,9 @@ function skinnedOf(root: THREE.Object3D, what: string): THREE.SkinnedMesh {
   return found;
 }
 
-/** Height of the hips above the feet at rest, from the bone named <prefix>Hips and the lowest foot bone. */
+/** Height of the hips above the feet at rest, from the Hips bone and a foot bone (any Mixamo prefix). */
 function legLength(mesh: THREE.SkinnedMesh): number {
-  const bone = (n: string) => mesh.skeleton.bones.find((b) => b.name === RIG_PREFIX + n);
+  const bone = (n: string) => mesh.skeleton.bones.find((b) => boneKey(b.name) === n.toLowerCase());
   const hips = bone('Hips');
   const foot = bone('LeftFoot') ?? bone('RightFoot');
   if (!hips || !foot) return 1;
@@ -377,16 +378,21 @@ export async function retarget(args: { source: string; target: string; clips: st
   const dst = await loadGltf('target.glb', { 'target.glb': args.target });
   const srcMesh = skinnedOf(src.scene, 'source');
   const dstMesh = skinnedOf(dst.scene, 'target');
+  // Bones match by Mixamo joint name whatever the prefix ("mixamorig1:Hips" = "mixamorigHips"); other rigs are refused.
+  const map = matchBones(dstMesh.skeleton.bones.map((b) => b.name), srcMesh.skeleton.bones.map((b) => b.name));
+  const srcHip = [...map.values()].find((n) => boneKey(n) === 'hips')!;
   const ratio = legLength(dstMesh) / legLength(srcMesh);
   const made: THREE.AnimationClip[] = [];
+  const durations: Record<string, number> = {};
   for (const name of args.clips) {
     const clip = src.animations.find((c) => c.name === name);
     if (!clip) throw new Error(`the source has no clip "${name}" (has: ${src.animations.map((c) => c.name).join(', ') || 'none'})`);
-    const out = retargetClip(dstMesh, srcMesh, clip, { hip: RIG_PREFIX + 'Hips', scale: ratio, fps: 30, getBoneName: (b: THREE.Bone) => b.name } as Parameters<typeof retargetClip>[3]);
+    const out = retargetClip(dstMesh, srcMesh, clip, { hip: srcHip, scale: ratio, fps: 30, getBoneName: (b: THREE.Bone) => map.get(b.name) } as Parameters<typeof retargetClip>[3]);
     // Without getBoneName, retargetClip matches no bones (it looks names up in options.names) and bakes the rest pose.
     // retargetClip names tracks ".bones[name].prop"; glTF needs node names.
     for (const tr of out.tracks) tr.name = tr.name.replace(/^\.bones\[([^\]]+)\]/, '$1');
     out.name = name;
+    durations[name] = Math.round(clip.duration * 1000) / 1000;
     made.push(out);
   }
   dstMesh.skeleton.pose();
@@ -396,7 +402,7 @@ export async function retarget(args: { source: string; target: string; clips: st
   const { min: _min, max: _max, ...stats } = statsOf(dst.scene);
   const strides: Record<string, number> = {};
   for (const [k, v] of Object.entries(args.strides ?? {})) strides[k] = Math.round(v * ratio * 1000) / 1000;
-  return { glb: toB64(glb), stats, animations: animations.map((c) => c.name), strides, legRatio: ratio };
+  return { glb: toB64(glb), stats, animations: animations.map((c) => c.name), strides, durations, legRatio: ratio };
 }
 
 export type { CharacterInfo };

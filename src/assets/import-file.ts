@@ -60,11 +60,27 @@ export async function collectImportFiles(file: string): Promise<{ main: string; 
       await add(path.relative(dir, abs).replace(/\\/g, '/'), abs);
     }
   } else if (ext === '.fbx') {
+    // Only the images the FBX names (by base name, any case), never every image in the folder: an FBX often sits in
+    // Downloads next to the user's photos. Textures embedded in the FBX need no files at all.
+    const wanted = referencedImages(files[main]);
     for (const name of await readdir(dir)) {
-      if (TEXTURE_EXT.includes(path.extname(name).toLowerCase())) await add(name, path.join(dir, name));
+      if (TEXTURE_EXT.includes(path.extname(name).toLowerCase()) && wanted.has(name.toLowerCase())) await add(name, path.join(dir, name));
     }
   }
   return { main, files };
+}
+
+/** Base names (lower case) of image files an FBX refers to; works on ASCII and binary FBX (strings are stored raw). */
+export function referencedImages(fbx: Buffer): Set<string> {
+  const text = fbx.toString('latin1');
+  const out = new Set<string>();
+  const exts = TEXTURE_EXT.map((e) => e.slice(1)).join('|');
+  const re = new RegExp(String.raw`[^"\x00-\x1f*?<>|]+?\.(?:${exts})(?![a-z0-9])`, 'gi');
+  for (const m of text.matchAll(re)) {
+    const base = m[0].split(/[\\/:]/).pop()!.trim();
+    if (base) out.add(base.toLowerCase());
+  }
+  return out;
 }
 
 export interface ImportFileInput {

@@ -87,7 +87,7 @@ return g;
 - `seed` picks skin, hair and clothes colours; two people in one video need two seeds. `palette` sets colours exactly (`shirt`, `pants`, `shoes`, `skin`, `hair` as #rrggbb), for example the style's palette.
 - The same name, seed and options always give the same person, so it can be rebuilt.
 - `meta.character.clips` gives each clip's length, and `strideM` for Walk and Run (the metres one cycle covers), which the scene uses to keep feet from sliding.
-- More moves: import a Mixamo clip (an FBX the user downloads, "without skin" is fine) with `asset_import`, then copy it onto the character with `asset_retarget` (source: the import, target: the character, clips: its clip names). The new asset has the character's clips plus the new ones.
+- More moves: the user downloads a Mixamo animation as FBX **"With Skin"** (a skin-less file has no mesh and is refused), you import it with `asset_import`, then copy it onto the character with `asset_retarget` (source: the import, target: the character, clips: the names `asset_import` returned). Generic clip names such as "mixamo.com" become the file name (`Silly_Dancing.fbx` gives "Silly Dancing"), so several downloads can go onto one character, one after another. The new asset has the character's clips plus the new ones. Retargeting needs Mixamo bone names on both rigs (any `mixamorig` prefix); other skeletons are refused with an error that lists both rigs' bones.
 - It is a stylized figure, not a photoreal human: say so to the user when you plan it, and offer `asset_import` if they have a realistic rigged model (Quaternius and Mixamo characters are free).
 
 ## Sounds the user downloaded

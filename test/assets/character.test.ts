@@ -1,8 +1,10 @@
 // @gpu — characters are built and retargeted in the bakery page (headless Chromium).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { importCharacter, retargetAsset } from '../../src/assets/character.ts';
+import { importFile } from '../../src/assets/import-file.ts';
 import { readAsset } from '../../src/library/read.ts';
 import { evaluateScene } from '../../src/runtime/evaluate.ts';
 import { SceneSchema } from '../../src/scene/schema.ts';
@@ -146,4 +148,47 @@ describe('validating character animation', () => {
     const badThen = await validateScene(await makeProject(scene({ animation: { clip: 'Idle', then: [{ clip: 'Moonwalk', at: 1 }] } })));
     expect(badThen.errors.find((e) => e.path === 'objects[1].animation.then[0].clip')?.message).toMatch(/Moonwalk/);
   }, 90_000);
+});
+
+/** A copy of a GLB with its node and clip names changed (JSON chunk rewritten, padded to 4 bytes). */
+function renameGlb(buf: Buffer, nodeName: (n: string) => string, clipName: (n: string) => string): Buffer {
+  const len = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+  for (const n of json.nodes) if (n.name) n.name = nodeName(n.name);
+  for (const a of json.animations ?? []) a.name = clipName(a.name);
+  let text = JSON.stringify(json);
+  while (Buffer.byteLength(text) % 4) text += ' ';
+  const chunk = Buffer.from(text, 'utf8');
+  const rest = buf.subarray(20 + len);
+  const head = Buffer.alloc(20);
+  head.write('glTF', 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + chunk.length + rest.length, 8);
+  head.writeUInt32LE(chunk.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, chunk, rest]);
+}
+
+describe('retargeting imported Mixamo-style rigs', () => {
+  it('names generic clips after the file, matches mixamorig2 bone names, and refuses rigs with other bone names', async () => {
+    const hero = await importCharacter({ name: 'Hero', tags: [], seed: 31 });
+    const glb = await readFile((await readAsset(hero.id)).modelPath);
+    const dir = path.join(ws.home, 'Downloads');
+    await mkdir(dir, { recursive: true });
+    // A Mixamo download: bones "mixamorig2…", every clip called "mixamo.com".
+    const walking = path.join(dir, 'Walking.glb');
+    await writeFile(walking, renameGlb(glb, (n) => n.replace(/^mixamorig/, 'mixamorig2'), () => 'mixamo.com'));
+    const imported = await importFile({ path: walking, name: 'Walking source', tags: [], license: 'Mixamo' });
+    expect(imported.animations).toEqual(['Walking', 'Walking 2', 'Walking 3', 'Walking 4', 'Walking 5']);
+    const out = await retargetAsset({ sourceId: imported.id, targetId: hero.id, clips: ['Walking 2'], name: 'Hero walking' });
+    expect(out.animations).toContain('Walking 2');
+    const moved = await readFile((await readAsset(out.id)).modelPath);
+    expect(channelSwingDeg(moved, 'Walking 2', 'mixamorigLeftUpLeg')).toBeGreaterThan(15);
+    expect(out.character!.clips['Walking 2'].durationSec).toBeGreaterThan(0.5);
+    // A rig with other bone names: a clear error, not a frozen T-pose.
+    const other = path.join(dir, 'Robot.glb');
+    await writeFile(other, renameGlb(glb, (n) => n.replace(/^mixamorig/, 'Bone_'), (n) => n));
+    const robot = await importFile({ path: other, name: 'Robot', tags: [], license: 'CC0-1.0' });
+    await expect(retargetAsset({ sourceId: imported.id, targetId: robot.id, clips: ['Walking'], name: 'x' })).rejects.toThrow(/Mixamo bone names/);
+  }, 180_000);
 });
