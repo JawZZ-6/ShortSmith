@@ -17,7 +17,12 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Clipping | Objects intersecting each other or the ground | Spread positions; check paths don't pass through other objects |
 | Captions | Covering the subject's face or key detail, unreadable on a bright sky | Move the subject to the upper/lower third; lower `exposure` or turn the HDRI |
 | Exposure | Washed out white, or murky and dark | `exposure` 0.8-1.3; rotate the HDRI so light hits the subject |
-| Composition | Subject tiny in a big empty frame, horizon tilted, everything centred and flat | Tighter `fov`, foreground object, lower or higher camera |
+| Composition | Subject tiny in a big empty frame (`framingWarnings`), horizon tilted, everything centred and flat | Closer camera or tighter `fov`, a diagonal or 3/4 view for long subjects, a foreground object |
+| Safe zones | The subject's key part under the app's buttons (right edge, lower half), the title strip (bottom ~18%) or the top menu | Move the subject or the camera (scene-author "Shot craft") |
+| Depth | One object on a flat background, nothing near the camera | A foreground layer and a backdrop (starfield, sky, far galaxy) |
+| Flat fakes | A galaxy, nebula or star backdrop that is a picture on a plane | Built-in `galaxy` / `starfield` effects; a sphere for planets |
+| Scale | A ship bigger than a continent, a person taller than a house | Forced perspective (near/far) or real sizes |
+| Engines and lights | "The engine lights" but nothing glows | A `thruster` with a throttle ramp, bloom 0.4-0.8 |
 | Matches the storyboard | Shot shows something else than `onScreen` says | Re-read the shot; fix the camera or objects |
 | Look | Default grey materials, no shadows or reflections, plastic look | Better asset; HDRI with contrast; bloom for highlights |
 
@@ -34,6 +39,8 @@ Between frames and across the previews (the craft check):
 - **Constant motion**: if every shot drifts and nothing ever holds still, add a static hold after the key moment.
 - **Robotic motion**: linear moves that start and stop dead. Add anticipation, overshoot, `orient`, a squash on landing (see `scene-author`).
 - **Shot length variety**: all shots the same length feels mechanical.
+- **Slideshow**: many frozen cameras, or held shots cutting into held shots. Give held shots a `push`, cut on movement, and use a transition where a jump needs one (`validate_scene` warns).
+- **Pops and text on cuts**: objects appearing in one frame, labels arriving exactly on a cut. Fade or scale them in, and start text 0.15-0.3 s after the cut.
 - **Nothing happening**: no shot holds more than about 3 s with no motion, no action and no new information. Cut it shorter or give it something to do.
 - If a draft video exists (`out/draft.mp4`), timing and motion are judged best there; frames only show composition.
 

@@ -17,7 +17,7 @@ Read first, with `project_file`: `storyboard.json` (shots, cameras, notes), `ass
 - One camera shot per storyboard shot, with the same `shot` id, `from` and `to`. Shots tile the whole duration with no gaps or overlaps.
 - Asset refs are `lib:<asset-id>`. Only use assets in the approved `assets.json`.
 - Object ids: short, letters/digits/`-`/`_` ("duck", "ground"). Camera targets may be an object id (aims at its centre) or a point `[x, y, z]`.
-- `custom` objects are not available yet (phase 2); the validator rejects them.
+- Built-in effects are objects with `custom` (and `params`) instead of `asset`: see "Built-in effects" below. They need no asset in the plan.
 
 ## The schema in one example
 
@@ -66,6 +66,30 @@ Always include `captions` and `audio.narration` exactly as above. Optional music
 | squash | `at`, `amount` (0-0.6), `duration` (s, default 0.35) | squashes flat and springs back (volume kept): landings, impacts |
 
 `ease`: linear, in, out, inOut, backIn, backOut, backInOut (a small pull-back or overshoot), elasticOut (springy settle), bounceOut (bounces to rest), spring (a damped spring). Models with an animation clip: `"animation": { "clip": "Walk", "loop": true }`. See "Characters" below for `speed`, `matchSpeed` and `then`.
+
+## Built-in effects (`custom`)
+
+Some things look fake as a model or a picture: a galaxy is thousands of glowing stars, an engine flame is light. These are built by the renderer itself, in real 3D, so they turn, catch parallax and glow with bloom. Never fake them with a flat picture on a plane (a galaxy photo, a starry backdrop): the moment the camera moves it reads as a cut-out. `asset_import` warns about flat cards.
+
+```json
+{ "id": "andromeda", "custom": "galaxy", "transform": { "position": [0, 0, -40], "rotation": [62, 0, 18] },
+  "params": { "shape": "spiral", "radius": 14, "arms": 2, "twist": 1.2, "armColor": "#cfd8ff", "spin": 3, "seed": 2 } }
+{ "id": "main-engine", "custom": "thruster",
+  "attach": [{ "to": "ship", "from": 0, "offset": [0, -2.1, 0] }],
+  "params": { "length": 3, "radius": 0.45, "color": "#6fb8ff", "throttle": [{ "at": 18.2, "value": 0 }, { "at": 18.6, "value": 1 }] } }
+{ "id": "sky", "custom": "starfield", "transform": { "position": [0, 0, 0] }, "params": { "radius": 300, "stars": 8000 } }
+```
+
+| effect | what it is | key params (all optional) |
+|--------|-----------|---------------------------|
+| galaxy | a disk of glowing stars with arms, a bright core, dust lanes, pink star-forming knots; the inner disk slowly turns | `shape` spiral / barred / elliptical, `radius` (m), `arms` 1-6, `twist` (turns), `stars` (default 60k), `thickness`, `bulge`, `coreColor`, `armColor`, `dust`, `nebulae`, `spin` (deg/s, 0 = still), `brightness`, `seed` |
+| thruster | an engine flame: two glowing cones with shock bands, a nozzle glow and a light on the hull | `length` (m at full throttle), `radius` (the bell's opening), `color` (blue-white for hydrogen/ion, orange `#ffa040` for kerosene), `coreColor`, `throttle` (0-1 or keys), `flicker`, `light`, `brightness` |
+| starfield | real stars in a shell around its position (from radius/4 to radius), so a moving camera sees parallax; a faint band like the Milky Way | `radius`, `stars`, `starSize`, `tint`, `band`, `brightness`, `seed` |
+
+- The galaxy's disk lies flat in its local XZ plane (seen edge-on from a level camera): tilt it with `rotation` x 30-70 for the classic 3/4 view, and turn it with z. Two galaxies in one frame: give them different `seed`, `shape` or colours.
+- The thruster's flame comes out of its origin along its local -Y. Put the origin at the engine bell's opening: `attach` it to the ship (with `offset` and `rotation` so -Y points out of the nozzle), so it moves with the ship. A side-view ship pointing +X has its nozzle at -X: rotation `[0, 0, -90]`. Ramp `throttle` up over 0.3-0.6 s when the engine lights and down when it cuts; never pop a flame on at full length.
+- These glow: set `"post": { "bloom": 0.4-0.8 }` in space scenes so cores, flames and bright stars bloom. Use a dark `environment.background` (no HDRI backdrop) and light the craft with the HDRI or the flame.
+- Keep using `fade` motions on effects: they fade like any object. `scale` works too.
 
 ## Characters (rigged people from `asset_create_character` or `asset_import`)
 
@@ -199,11 +223,21 @@ Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", 
 
 | storyboard camera | scene shot | fields |
 |---|---|---|
-| static | static | `position`, `lookAt`, `fov` |
+| static (a held shot) | static | `position`, `lookAt`, `fov`, `push` (drift towards `lookAt` by this fraction of the distance over the shot, steady speed; 0.04-0.12 is calm, negative pulls back) |
 | orbit | orbit | `target`, `distance`, `height` (above target), `angle` (start, 0 = on +Z side), `speed` (rad/s; 0.15-0.4 feels calm) |
 | dolly (push in / pull out) | dolly | `fromPos`, `toPos`, `lookAt`, `ease` |
 | follow | follow | `target` (object id), `offset` from it |
 | crane (rise / descend) | crane | `target`, `fromHeight`, `toHeight`, `distance` (on +Z side), `ease` |
+
+Every held shot gets a `push` (or `handheld` 0.2-0.4): a frozen camera reads as a slideshow, and `validate_scene` warns when more than about a third of the video is frozen or when two frozen shots cut into each other.
+
+**Transitions.** A shot may say how it takes over from the one before (never on the first shot): `"transition": { "type": "crossfade" | "dip" | "whip" | "zoom" | "cut", "duration": 0.4, "color": "#000000" (dip), "direction": "right" (whip) }`. Use them with intent, not on every cut:
+- `cut` (the default): most cuts. Fast, on a narration beat.
+- `crossfade` 0.3-0.6 s: time passes, or two related views (Earth now → Earth in 2.5 million years).
+- `dip` 0.4-0.8 s through black (or white for a flash): a chapter change, a big jump in place or scale.
+- `whip` 0.25-0.4 s: energy, a jump to somewhere far ("meanwhile at Andromeda"). Keep the direction the story travels.
+- `zoom` 0.3-0.5 s: diving into the subject (into the galaxy, into the engine).
+At most a third of the cuts get a transition; the rest are clean cuts.
 
 `fov` is vertical, in degrees (default 35). The frame is tall and narrow: with fov 35 an object fills the frame's width at a distance of about 2.8 × its width (its height at 1.6 × its height). Use 25-30 for close-ups that flatten the background, 45-60 for wide establishing shots.
 
@@ -215,15 +249,47 @@ Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", 
 - **Depth.** Put something in the foreground or background of most shots: a rock, a plant, a second object, fog (`"fog": { "color": "#9fb0c0", "near": 4, "far": 30 }`).
 - **Background.** With an HDRI the sky is the backdrop. For a studio look set `environment.background` to a dark colour (it keeps the HDRI lighting).
 - **Post.** `bloom` 0.05-0.2 for sunsets, lights and shiny things; `toneMapping` ACES (default) or AgX for softer highlights. `dof` for close-ups and focus pulls (above). `grain`, `vignette` (0-1) and the grade come from the style.
-- **Composition for captions.** Captions sit in the middle of the frame. Keep the subject in the upper or lower third, or small and centred behind the words, never hidden.
+- **Composition for captions.** Captions sit at about 70% of the height (`placement` lower; centre is 50%, upper 22%). Keep the subject's key part (a face, the engine, the number) off that line.
 - **Motion.** Every shot has a reason to move, or a reason to hold. Slow and smooth beats fast and jittery; a still hold after a big move beats constant drift. One focal subject per shot: the camera, the focus and the overlays all point at it.
+
+## Shot craft (what makes it look edited by a person)
+
+**Fill the tall frame.** A phone screen is 9:16. A subject floating small in the middle of a black frame wastes it.
+- The main subject fills about 40-80% of the frame height. Long, flat subjects (a ship in profile, a train) go on a diagonal or in a 3/4 view, or the camera gets close enough that they run off the frame edges.
+- Stack the composition vertically: subject in the middle third, a label or counter above, the captions below.
+- `preview_frames` returns `framing` per frame and `framingWarnings` when a frame is mostly empty or the subject sits under the app's buttons or the captions. Fix every warning (closer camera, lower fov, bigger subject, a foreground element) before showing the user.
+
+**Shorts safe zones.** The platform draws over the video: the top ~8% (menu), the bottom ~18% (title, channel, music) and the right edge from about half-way down (like, comment and share buttons). Nothing important goes there: no faces, numbers or the subject's key detail.
+
+**Depth in every shot.** Three layers: something near the camera (a passing asteroid, a planet's limb, debris, an out-of-focus part of the ship), the subject, and a backdrop (a starfield, an HDRI sky, a far galaxy). When the camera moves, the layers slide at different speeds, and that parallax is what makes it read as 3D. A single object on a flat colour looks like a product render.
+
+**Light with intent.** One key light direction per scene (rotate the HDRI so it rakes the subject from the side), and a rim or back light so a dark subject separates from dark space. Keep the light coming from the same side across shots of the same place. A thruster or a glowing core is a light source: let it light the hull.
+
+**Believable scale.** Mind relative sizes: a spacecraft is never bigger than a continent on the planet behind it. To show a ship and a planet together, put the ship near the camera and the planet far behind (forced perspective), or show the planet small from far away. Real metres for things near each other.
+
+**Shot variety.** Open with the widest or most striking shot, then go medium and close. Never two shots in a row with the same framing and the same camera move. Alternate moving and held, wide and close, left-moving and right-moving camera.
+
+**Keep it moving across cuts.** Cut while the camera or the subject is moving, and let the next shot pick up in the same direction (cutting on action hides the cut). Moves that run up to a cut use a steady speed (`linear` or `in`, or a static `push`); ease out only into a hold.
+
+**Screen direction.** Something travelling right keeps travelling right in the next shot unless the story turns it around: keep the camera on the same side of its path. `validate_scene` warns when the same model flips direction between shots.
+
+**Animation timing.**
+- A small wind-up before a big move (`anticipation` 0.1-0.2), and an overshoot or `spring`/`backOut` landing after it. Nothing starts or stops dead unless it hits something.
+- Stagger entrances: labels, objects and counters arrive 0.1-0.2 s apart, never all on the same frame. Text arrives 0.15-0.3 s after a cut, once the new shot has landed (`validate_scene` warns about text exactly on a cut).
+- Objects appear by fading (0.2-0.4 s) or scaling in with `backOut`, never popping in a single frame. A swap between two copies of a model at the same spot is fine.
+- Land the big move or the reveal on the narration word it illustrates (audio/words.json).
+
+**The first and last second.** Frame one already moves (a push, an engine lighting, something entering): viewers swipe on a still first frame. The last shot ends on a clean, readable frame that could loop back to the start.
+
+**A small palette.** 2-3 key colours per video (for example deep blue space, white hardware, one accent such as the yellow of the labels), the same in every shot. Overlays use the accent; the 3D supplies the rest.
 
 ## Steps
 
 1. Read the project's style with `project_file` (file `style.json`; if it does not exist, no style is set), then write the scene from the storyboard. Save with `save_scene`. If it returns errors, read each `path` and `message`, fix, and save again. After a hand edit, `validate_scene` re-checks it; read its `warnings` and `physics` report (impact times, bodies that fell out).
-2. Render 3-6 frames with `preview_frames`: the start of each shot plus a moment of key motion (for example `[0.2, 3.4, 6.6, 9.2]`), and an impact or callout moment if there is one.
-3. Look at every frame and check it with the `review` skill. Fix problems and re-render before you show the user.
-4. Show the user the PNG paths and one line per frame. Offer a quick draft video too: `render_video` with `draft: true` writes `out/draft.mp4` (half resolution, 15 fps, no motion blur, a few times faster) so the user can judge timing and motion before the slow final render. Follow the `make-short` checkpoint protocol: the scene is a chat step, so ask "Good to go, or anything to change?" and on an explicit yes call `approve_step` with step "scene" (no form).
-5. Then call `render_video` without `resolution` and `fps`: the user picks them on a form (see `make-short`). It can take several minutes, longer with motion blur, 4K or 60 fps; show the MP4 path and duration. The user's answer on the form was the approval: the render step is approved when the MP4 is written, so do not call `approve_step` for "render".
+2. Read `validate_scene`'s `warnings`, including the motion checks (frozen shots, still-to-still cuts, pop-ins, dead stops, text on cuts, direction flips), and fix them, or keep one on purpose and say why.
+3. Render 3-6 frames with `preview_frames`: the start of each shot plus a moment of key motion (for example `[0.2, 3.4, 6.6, 9.2]`), and an impact or callout moment if there is one. Fix every `framingWarnings` entry.
+4. Look at every frame and check it with the `review` skill. Fix problems and re-render before you show the user.
+5. Show the user the PNG paths and one line per frame. Offer a quick draft video too: `render_video` with `draft: true` writes `out/draft.mp4` (half resolution, 15 fps, no motion blur, a few times faster) so the user can judge timing and motion before the slow final render. Follow the `make-short` checkpoint protocol: the scene is a chat step, so ask "Good to go, or anything to change?" and on an explicit yes call `approve_step` with step "scene" (no form).
+6. Then call `render_video` without `resolution` and `fps`: the user picks them on a form (see `make-short`). It can take several minutes, longer with motion blur, 4K or 60 fps; show the MP4 path and duration. The user's answer on the form was the approval: the render step is approved when the MP4 is written, so do not call `approve_step` for "render".
 
 If a complex scene keeps failing review, suggest the user switch Codex to GPT-6.2 Astra for this step.

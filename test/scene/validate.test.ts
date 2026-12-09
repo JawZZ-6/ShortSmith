@@ -115,9 +115,19 @@ describe('validateScene', () => {
     expect(r.errors.some((e) => e.path.startsWith('objects[0].motion[1].points'))).toBe(true);
   });
 
-  it('rejects custom objects in the MVP', async () => {
+  it('custom objects must be a built-in effect with valid params', async () => {
     const r = await check((s) => s.objects.push({ id: 'fx', custom: 'custom/fx.js', transform: { position: [0, 0, 0] } }));
-    expect(errorAt(r, 'objects[1].custom').message).toBe('custom objects arrive in phase 2');
+    expect(errorAt(r, 'objects[1].custom').message).toContain('built in: galaxy, thruster, starfield');
+    const bad = await check((s) => s.objects.push({ id: 'g', custom: 'galaxy', params: { arms: 9 }, transform: { position: [0, 0, 0] } }));
+    expect(errorAt(bad, 'objects[1].params.arms').message).toMatch(/6/);
+    const ok = await check((s) =>
+      s.objects.push(
+        { id: 'g', custom: 'galaxy', params: { shape: 'barred', radius: 20 }, transform: { position: [0, 0, -40] } },
+        { id: 'f', custom: 'thruster', params: { throttle: [{ at: 0, value: 0 }, { at: 1, value: 1 }] }, transform: { position: [0, 0, 0] } },
+        { id: 's', custom: 'starfield', transform: { position: [0, 0, 0] } },
+      ),
+    );
+    expect(ok.errors).toEqual([]);
   });
 
   it('rejects a camera target naming an unknown object', async () => {

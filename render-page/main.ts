@@ -18,6 +18,7 @@ import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff
 import { evaluateScene, type EvaluateContext, type FrameState } from '../src/runtime/evaluate.ts';
 import { blurSampleTimes, focusDistanceAt } from '../src/runtime/camera-feel.ts';
 import { drawOverlays } from './overlays.ts';
+import { createEffect, type Effect } from './effects.ts';
 import { activeAttach, attachOrder, sanitizeNodeName } from '../src/runtime/attach-pose.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
 import type { PhysicsBake } from '../src/physics/track.ts';
@@ -29,6 +30,8 @@ interface LoadedObject {
   baseOpacity: Map<THREE.Material, number>;
   mixer?: THREE.AnimationMixer;
   actions?: Map<string, THREE.AnimationAction>;
+  /** A built-in effect (custom object): it handles its own time and fades. */
+  effect?: Effect;
 }
 
 interface Runtime {
@@ -176,6 +179,13 @@ async function load(
   const objects = new Map<string, LoadedObject>();
   const ctx: EvaluateContext = { clipDurations: {}, clips: {}, focusOffsets: {}, ...(physics ? { physics } : {}) };
   for (const o of scene.objects) {
+    if (o.custom) {
+      const effect = createEffect(o.custom, o.params, height);
+      effect.root.name = o.id;
+      three.add(effect.root);
+      objects.set(o.id, { root: effect.root, materials: [], baseOpacity: new Map(), effect });
+      continue;
+    }
     if (!o.asset) continue;
     const url = requireUrl(assetUrls, o.asset);
     let p = gltfCache.get(url);
@@ -301,6 +311,10 @@ function applyState(t: number): FrameState {
     o.root.quaternion.fromArray(f.quaternion);
     o.root.scale.fromArray(f.scale);
     o.root.visible = f.opacity > 0.001;
+    if (o.effect) {
+      o.effect.update(t, f.opacity);
+      if (f.opacity <= 0.001) o.root.visible = false;
+    }
     for (const m of o.materials) {
       const base = o.baseOpacity.get(m) ?? 1;
       m.opacity = base * f.opacity;
@@ -408,16 +422,43 @@ function inspect(t: number, queries: { object: string; node?: string }[]): Vec3[
  */
 async function renderFrame(i: number): Promise<void> {
   if (!rt) throw new Error('shortsmith.load() has not been called');
-  const { scene, composer, out, accum } = rt;
+  const { scene, composer, out, accum, camera } = rt;
   const t = i / rt.fps;
-  const times = blurSampleTimes(scene, i, { fps: rt.fps, noBlur: rt.noBlur, motionCheck: rt.ctx });
   if (rt.film) rt.film.uniforms.seed.value = (i * 0.618034) % 1;
+  const probe = evaluateScene(scene, t, rt.ctx).transition;
+  let times = blurSampleTimes(scene, i, { fps: rt.fps, noBlur: rt.noBlur, motionCheck: rt.ctx });
+  if (probe?.type === 'whip') {
+    // A whip pan is a blur by nature: smear it even in drafts, across a full frame interval.
+    const n = Math.max(times.length, 3 + Math.round(9 * probe.strength));
+    const span = 1 / rt.fps;
+    times = Array.from({ length: n }, (_, k) => Math.max(0, t + ((k + 0.5) / n - 0.5) * span));
+  } else if (probe?.type === 'crossfade') {
+    times = [t];
+  }
   let state: FrameState | null = null;
   if (times.length === 1) {
     state = applyState(times[0]);
-    composer.render(1 / rt.fps);
+    const tr = state.transition;
     out.globalAlpha = 1;
-    out.drawImage(rt.renderer.domElement, 0, 0);
+    if (tr?.type === 'crossfade') {
+      // The outgoing shot underneath, the incoming one fading in on top.
+      const main = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov };
+      setCamera(tr.other);
+      composer.render(1 / rt.fps);
+      out.drawImage(rt.renderer.domElement, 0, 0);
+      camera.position.copy(main.position);
+      camera.quaternion.copy(main.quaternion);
+      camera.fov = main.fov;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      composer.render(1 / rt.fps);
+      out.globalAlpha = tr.mix;
+      out.drawImage(rt.renderer.domElement, 0, 0);
+      out.globalAlpha = 1;
+    } else {
+      composer.render(1 / rt.fps);
+      out.drawImage(rt.renderer.domElement, 0, 0);
+    }
   } else {
     times.forEach((ts, k) => {
       applyState(ts);
@@ -430,13 +471,70 @@ async function renderFrame(i: number): Promise<void> {
     // Overlays anchor to objects where they are at the frame time.
     state = applyState(t);
   }
+  if (state.transition?.type === 'dip' && state.transition.amount > 0) {
+    out.globalAlpha = state.transition.amount;
+    out.fillStyle = state.transition.color;
+    out.fillRect(0, 0, out.canvas.width, out.canvas.height);
+    out.globalAlpha = 1;
+  }
   drawOverlays(out, scene, state, rt.camera, t, rt.ctx.focusOffsets as Record<string, [number, number, number]>);
   drawCaptions(out, rt.captions, t, scene.captions);
 }
 
+function setCamera(c: { position: [number, number, number]; target: [number, number, number]; fov: number }): void {
+  const camera = rt!.camera;
+  camera.position.fromArray(c.position);
+  camera.fov = c.fov;
+  camera.updateProjectionMatrix();
+  camera.lookAt(new THREE.Vector3(...c.target));
+  camera.updateMatrixWorld();
+}
+
+/**
+ * Framing check: each visible object's box on screen at time t (fractions of the frame, y down), clipped, plus its
+ * unclipped size, so the preview tool can tell subjects from backdrops. Star fields are skipped.
+ */
+function framing(t: number): { id: string; x0: number; x1: number; y0: number; y1: number; rawArea: number; surrounds: boolean }[] {
+  if (!rt) throw new Error('shortsmith.load() has not been called');
+  applyState(t);
+  const { camera, scene, objects } = rt;
+  camera.updateMatrixWorld();
+  const out = [];
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const o of scene.objects) {
+    if (o.custom === 'starfield') continue;
+    const lo = objects.get(o.id);
+    if (!lo || !lo.root.visible) continue;
+    lo.root.updateMatrixWorld(true);
+    box.setFromObject(lo.root);
+    if (box.isEmpty()) continue;
+    let surrounds = box.containsPoint(camera.position);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      v.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+      v.applyMatrix4(camera.matrixWorldInverse);
+      if (v.z > -camera.near) {
+        surrounds = true;
+        continue;
+      }
+      v.applyMatrix4(camera.projectionMatrix);
+      const sx = (v.x + 1) / 2;
+      const sy = (1 - v.y) / 2;
+      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx);
+      y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    }
+    if (!Number.isFinite(x0)) continue;
+    const rawArea = (x1 - x0) * (y1 - y0);
+    const c = (n: number) => Math.min(1, Math.max(0, n));
+    out.push({ id: o.id, x0: c(x0), x1: c(x1), y0: c(y0), y1: c(y1), rawArea, surrounds });
+  }
+  return out;
+}
+
 declare global {
   interface Window {
-    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; inspect: typeof inspect; ready: true };
+    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; inspect: typeof inspect; framing: typeof framing; ready: true };
   }
 }
-window.shortsmith = { load, renderFrame, inspect, ready: true };
+window.shortsmith = { load, renderFrame, inspect, framing, ready: true };

@@ -1,0 +1,107 @@
+import { z } from 'zod';
+
+/**
+ * Built-in effects: real three.js objects the renderer builds itself, used as `custom: "<name>"` objects with `params`.
+ * They exist because some things look flat and fake as a model or a picture on a plane: a galaxy is thousands of glowing
+ * stars, an engine flame is light, not a solid cone. Shared by the validator (Node) and the render page (browser).
+ */
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#9cc4ff"');
+const time = z.number().min(0);
+
+/** A value that changes over time: a constant, or keys eased between ({ at: seconds, value }). */
+const Keyed = z.union([
+  z.number().min(0).max(1),
+  z.array(z.strictObject({ at: time, value: z.number().min(0).max(1) })).min(1),
+]);
+export type KeyedValue = z.infer<typeof Keyed>;
+
+export const GalaxyParams = z.strictObject({
+  /** spiral (arms), barred (arms from a central bar) or elliptical (a smooth glowing ellipsoid). */
+  shape: z.enum(['spiral', 'barred', 'elliptical']).default('spiral'),
+  /** Radius of the disk in metres (scene units). */
+  radius: z.number().positive().default(10),
+  arms: z.number().int().min(1).max(6).default(2),
+  /** How far each arm winds around the centre, in turns. */
+  twist: z.number().min(0).max(3).default(1.2),
+  /** Number of stars. More looks richer but renders slower (60k is plenty on a phone screen). */
+  stars: z.number().int().min(1000).max(150_000).default(60_000),
+  /** Disk thickness as a fraction of the radius. */
+  thickness: z.number().min(0.005).max(0.6).default(0.06),
+  /** Share of stars in the bright central bulge, 0-1. */
+  bulge: z.number().min(0).max(1).default(0.25),
+  coreColor: color.default('#ffd9a0'),
+  armColor: color.default('#9cc4ff'),
+  /** Pink star-forming knots along the arms, 0-1. */
+  nebulae: z.number().min(0).max(1).default(0.35),
+  /** Dark dust lanes along the arms, 0-1. */
+  dust: z.number().min(0).max(1).default(0.5),
+  /** Rotation of the inner disk in degrees per second (outer stars turn slower, like a real galaxy). 0 = still. */
+  spin: z.number().min(-90).max(90).default(3),
+  /** Star size in metres at radius 10 (scales with radius). */
+  starSize: z.number().positive().default(0.06),
+  brightness: z.number().min(0).max(4).default(1),
+  seed: z.number().int().default(1),
+});
+export type GalaxyParams = z.infer<typeof GalaxyParams>;
+
+export const ThrusterParams = z.strictObject({
+  /** Flame length in metres at full throttle. The flame starts at the object's origin and points along its local -Y. */
+  length: z.number().positive().default(2),
+  /** Nozzle radius in metres (match the engine bell's opening). */
+  radius: z.number().positive().default(0.3),
+  /** Outer flame colour (blue-white for hydrogen or ion engines, orange for kerosene). */
+  color: color.default('#6fb8ff'),
+  coreColor: color.default('#ffffff'),
+  /** 0 (off) to 1 (full), or keys such as [{ "at": 18.2, "value": 0 }, { "at": 18.6, "value": 1 }] (eased between). */
+  throttle: Keyed.default(1),
+  /** How much the flame flickers, 0-1. */
+  flicker: z.number().min(0).max(1).default(0.35),
+  /** Light the flame casts on the hull and nearby objects (0 = none). */
+  light: z.number().min(0).max(10).default(1),
+  brightness: z.number().min(0).max(4).default(1),
+  seed: z.number().int().default(1),
+});
+export type ThrusterParams = z.infer<typeof ThrusterParams>;
+
+export const StarfieldParams = z.strictObject({
+  /** Stars fill a shell from radius/4 to radius around the object's position, so a moving camera sees real parallax. */
+  radius: z.number().positive().default(300),
+  stars: z.number().int().min(500).max(60_000).default(8000),
+  /** Star size in metres at distance 100. */
+  starSize: z.number().positive().default(0.35),
+  /** Share of stars tinted blue or orange instead of white, 0-1. */
+  tint: z.number().min(0).max(1).default(0.35),
+  /** A faint band of extra stars across the sky (like the Milky Way seen from Earth), 0-1. */
+  band: z.number().min(0).max(1).default(0.4),
+  brightness: z.number().min(0).max(4).default(1),
+  seed: z.number().int().default(1),
+});
+export type StarfieldParams = z.infer<typeof StarfieldParams>;
+
+export const EFFECTS = {
+  galaxy: GalaxyParams,
+  thruster: ThrusterParams,
+  starfield: StarfieldParams,
+} as const;
+export type EffectName = keyof typeof EFFECTS;
+
+export function isEffect(name: string): name is EffectName {
+  return Object.hasOwn(EFFECTS, name);
+}
+
+/** Smoothly eased value of a keyed param at time t. */
+export function keyedAt(v: KeyedValue, t: number): number {
+  if (typeof v === 'number') return v;
+  const keys = [...v].sort((a, b) => a.at - b.at);
+  if (t <= keys[0].at) return keys[0].value;
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1];
+    const b = keys[i];
+    if (t <= b.at) {
+      const u = b.at === a.at ? 1 : (t - a.at) / (b.at - a.at);
+      const s = u * u * (3 - 2 * u);
+      return a.value + (b.value - a.value) * s;
+    }
+  }
+  return keys[keys.length - 1].value;
+}

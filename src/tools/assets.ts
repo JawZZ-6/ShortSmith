@@ -1,3 +1,4 @@
+import { flatCardWarning } from '../assets/flat.ts';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -261,6 +262,8 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         if (effective !== origin && effective === 'authored') {
           warnings.unshift(`recorded as "authored" (built by Codex), not "downloaded": ${path.basename(input.path)} was written by a script.`);
         }
+        const flat = flatCardWarning(input.name, meta.stats);
+        if (flat) warnings.push(flat);
         const alive = livingWord(input.name, input.tags);
         if (alive && Object.keys(info.clips).length === 0) {
           warnings.push(

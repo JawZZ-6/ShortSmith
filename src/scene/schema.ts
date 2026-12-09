@@ -87,16 +87,43 @@ const clipSegment = {
 };
 
 const fov = z.number().gt(1).lt(179);
+
+/**
+ * How a shot takes over from the one before it (not allowed on the first shot). cut: instant (the default).
+ * crossfade: the two shots blend over `duration` after the cut. dip: fades through `color` (default black) around the
+ * cut. whip: a fast blurred pan out of the old shot and into the new one, in `direction`. zoom: the old shot rushes in
+ * towards its target and the new one settles out of a tight zoom.
+ */
+export const TransitionSchema = z.strictObject({
+  type: z.enum(['cut', 'crossfade', 'dip', 'whip', 'zoom']),
+  duration: z.number().min(0.1).max(2).default(0.4),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#000000"').optional(),
+  direction: z.enum(['left', 'right', 'up', 'down']).default('right'),
+});
+export type Transition = z.infer<typeof TransitionSchema>;
+
 const shotBase = {
   shot: z.string().min(1),
   from: time,
   to: time,
   /** Handheld sway, 0-1 (seeded by the shot id, so every render is the same). */
   handheld: z.number().min(0).max(1).optional(),
+  transition: TransitionSchema.optional(),
 };
 
 export const CameraShotSchema = z.discriminatedUnion('type', [
-  z.strictObject({ ...shotBase, type: z.literal('static'), position: Vec3, lookAt: Target, fov: fov.default(35) }),
+  /**
+   * A held shot. push: drift towards the lookAt point by this fraction of the distance over the shot, at a steady speed
+   * (negative pulls back), so a held shot never looks frozen. 0.04-0.12 reads as calm.
+   */
+  z.strictObject({
+    ...shotBase,
+    type: z.literal('static'),
+    position: Vec3,
+    lookAt: Target,
+    fov: fov.default(35),
+    push: z.number().min(-0.5).max(0.5).optional(),
+  }),
   /** Circles the target. speed: radians/second; angle: start angle in degrees (0 = on +Z side). */
   z.strictObject({
     ...shotBase,
