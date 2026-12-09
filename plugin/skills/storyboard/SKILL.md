@@ -29,9 +29,9 @@ Call `project_file` with file `audio/words.json`. It holds `words: [{ text, star
 - **Not a slideshow.** At most about one shot in three is `static`, and even those drift slowly. Cuts between two held shots feel like slide changes: move into the cut instead.
 - **Hold.** Give big moments a calm hold (`static` with a gentle push, 2-4 s) after them. Avoid every shot rushing: contrast fast and calm.
 - **Shot sizes.** Plan a wide, medium or close for each shot in `note`, open with the most striking, and never repeat the same size and move twice in a row.
-- **Fill the tall frame.** Describe framings that use the 9:16 height: subjects on a diagonal or 3/4 view, close enough to fill 40-80% of the height, a foreground layer. "Ship in profile in the middle of black space" is an empty frame.
+- **Fill the tall frame.** Describe framings that use the 9:16 height: subjects on a diagonal or 3/4 view, close enough to fill 40-80% of the height, a foreground layer. "A small car in profile in the middle of an empty road" is an empty frame.
 - **Transitions** (optional, at most a third of cuts): note "crossfade" for time passing, "dip to black" for a chapter or a huge jump, "whip" for energy, "zoom into" for diving into the subject. The rest are clean cuts on the beat.
-- **Real 3D for space and light.** Galaxies, star fields and engine flames are built-in 3D effects (they need no asset). Write them in `onScreen` and list them in `assets` as "galaxy (built-in)", "starfield (built-in)", "engine flame (built-in)". Never plan a flat picture of a 3D thing.
+- **Real 3D, never a picture of 3D.** Some things are built-in 3D effects that need no asset: galaxies, star fields, flames and thrusters, planets. When a video needs one, write it in `onScreen` and list it in `assets` as "galaxy (built-in)", "starfield (built-in)", "flame (built-in)", "planet (built-in)". Everything else is a model. Never plan a flat picture of a 3D thing.
 - **Cut on a narration beat.** Put cuts where a sentence or idea ends, and land key actions (a drop, an impact, a callout) on the word they illustrate.
 - **Contrast between shots.** Alternate wide and close, moving and still, so each cut changes something.
 - **Callouts carry numbers.** When the narration says a number, a name or a comparison, plan an on-screen label or counter for it in `note` ("counter 0 → 12,000 km").

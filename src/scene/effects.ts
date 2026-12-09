@@ -78,10 +78,34 @@ export const StarfieldParams = z.strictObject({
 });
 export type StarfieldParams = z.infer<typeof StarfieldParams>;
 
+export const PlanetParams = z.strictObject({
+  /** earthlike (oceans, land, ice caps), rocky (grey-brown, moon-like), gas (banded giant), ice, lava, or none (only the
+   * atmosphere and clouds, to wrap around a planet model you already have: match its radius). */
+  surface: z.enum(['earthlike', 'rocky', 'gas', 'ice', 'lava', 'none']).default('earthlike'),
+  /** Radius in metres. */
+  radius: z.number().positive().default(1),
+  /** Cloud cover, 0-1 (earthlike default 0.5; 0 for none). */
+  clouds: z.number().min(0).max(1).optional(),
+  /** The glowing rim of air, 0-1. */
+  atmosphere: z.number().min(0).max(1).default(0.6),
+  atmosphereColor: color.default('#6fa8ff'),
+  /** Main surface colour override (land, bands or rock). */
+  color: color.optional(),
+  /** Ocean colour (earthlike). */
+  oceanColor: color.default('#0b2a5e'),
+  /** Direction the sunlight comes from (world space); the far side is night. */
+  sun: z.tuple([z.number(), z.number(), z.number()]).default([1, 0.25, 0.6]),
+  /** Turn in degrees per second about the planet's own axis (clouds drift a little faster). */
+  spin: z.number().min(-90).max(90).default(2),
+  seed: z.number().int().default(1),
+});
+export type PlanetParams = z.infer<typeof PlanetParams>;
+
 export const EFFECTS = {
   galaxy: GalaxyParams,
   thruster: ThrusterParams,
   starfield: StarfieldParams,
+  planet: PlanetParams,
 } as const;
 export type EffectName = keyof typeof EFFECTS;
 

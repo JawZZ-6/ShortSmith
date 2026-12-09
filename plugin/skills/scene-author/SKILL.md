@@ -69,7 +69,7 @@ Always include `captions` and `audio.narration` exactly as above. Optional music
 
 ## Built-in effects (`custom`)
 
-Some things look fake as a model or a picture: a galaxy is thousands of glowing stars, an engine flame is light. These are built by the renderer itself, in real 3D, so they turn, catch parallax and glow with bloom. Never fake them with a flat picture on a plane (a galaxy photo, a starry backdrop): the moment the camera moves it reads as a cut-out. `asset_import` warns about flat cards.
+Some things look fake as a model or a picture: a galaxy is thousands of glowing stars, a flame is light, a planet needs an atmosphere glow. These are built by the renderer itself, in real 3D, so they turn, catch parallax and glow with bloom. They are tools for when a video needs them, not a default look. Never fake them with a flat picture on a plane (a galaxy photo, a starry backdrop, a planet photo): the moment the camera moves it reads as a cut-out. `asset_import` warns about flat cards.
 
 ```json
 { "id": "andromeda", "custom": "galaxy", "transform": { "position": [0, 0, -40], "rotation": [62, 0, 18] },
@@ -78,6 +78,8 @@ Some things look fake as a model or a picture: a galaxy is thousands of glowing 
   "attach": [{ "to": "ship", "from": 0, "offset": [0, -2.1, 0] }],
   "params": { "length": 3, "radius": 0.45, "color": "#6fb8ff", "throttle": [{ "at": 18.2, "value": 0 }, { "at": 18.6, "value": 1 }] } }
 { "id": "sky", "custom": "starfield", "transform": { "position": [0, 0, 0] }, "params": { "radius": 300, "stars": 8000 } }
+{ "id": "world", "custom": "planet", "transform": { "position": [0, -9, -30] },
+  "params": { "surface": "earthlike", "radius": 8, "clouds": 0.5, "sun": [1, 0.3, 0.4], "spin": 2 } }
 ```
 
 | effect | what it is | key params (all optional) |
@@ -85,10 +87,12 @@ Some things look fake as a model or a picture: a galaxy is thousands of glowing 
 | galaxy | a disk of glowing stars with arms, a bright core, dust lanes, pink star-forming knots; the inner disk slowly turns | `shape` spiral / barred / elliptical, `radius` (m), `arms` 1-6, `twist` (turns), `stars` (default 60k), `thickness`, `bulge`, `coreColor`, `armColor`, `dust`, `nebulae`, `spin` (deg/s, 0 = still), `brightness`, `seed` |
 | thruster | an engine flame: two glowing cones with shock bands, a nozzle glow and a light on the hull | `length` (m at full throttle), `radius` (the bell's opening), `color` (blue-white for hydrogen/ion, orange `#ffa040` for kerosene), `coreColor`, `throttle` (0-1 or keys), `flicker`, `light`, `brightness` |
 | starfield | real stars in a shell around its position (from radius/4 to radius), so a moving camera sees parallax; a faint band like the Milky Way | `radius`, `stars`, `starSize`, `tint`, `band`, `brightness`, `seed` |
+| planet | a sphere with a procedural surface lit by its own sun, moving clouds and a glowing atmosphere at the edge | `surface` earthlike / rocky / gas / ice / lava / none, `radius` (m), `clouds` 0-1, `atmosphere` 0-1 (glow strength), `atmosphereColor`, `color`, `oceanColor`, `sun` (direction `[x,y,z]` the light comes from), `spin` (deg/s), `seed` |
 
 - The galaxy's disk lies flat in its local XZ plane (seen edge-on from a level camera): tilt it with `rotation` x 30-70 for the classic 3/4 view, and turn it with z. Two galaxies in one frame: give them different `seed`, `shape` or colours.
 - The thruster's flame comes out of its origin along its local -Y. Put the origin at the engine bell's opening: `attach` it to the ship (with `offset` and `rotation` so -Y points out of the nozzle), so it moves with the ship. A side-view ship pointing +X has its nozzle at -X: rotation `[0, 0, -90]`. Ramp `throttle` up over 0.3-0.6 s when the engine lights and down when it cuts; never pop a flame on at full length.
-- These glow: set `"post": { "bloom": 0.4-0.8 }` in space scenes so cores, flames and bright stars bloom. Use a dark `environment.background` (no HDRI backdrop) and light the craft with the HDRI or the flame.
+- The planet is generic (made-up continents), not a map of a real place. For a real planet or moon, import a real model (NASA has free ones, see the assets skill) and add `{ "custom": "planet", "params": { "surface": "none", "radius": <the model's radius> } }` at the same position for the atmosphere glow alone. A planet behind a subject is a backdrop: keep it far away and big, not next to the subject at its own size (see "Believable scale").
+- These glow: set `"post": { "bloom": 0.4-0.8 }` in dark scenes so cores, flames and bright stars bloom. Use a dark `environment.background` (no HDRI backdrop) and light the subject with the HDRI or the flame.
 - Keep using `fade` motions on effects: they fade like any object. `scale` works too.
 
 ## Characters (rigged people from `asset_create_character` or `asset_import`)
@@ -233,10 +237,10 @@ Every held shot gets a `push` (or `handheld` 0.2-0.4): a frozen camera reads as 
 
 **Transitions.** A shot may say how it takes over from the one before (never on the first shot): `"transition": { "type": "crossfade" | "dip" | "whip" | "zoom" | "cut", "duration": 0.4, "color": "#000000" (dip), "direction": "right" (whip) }`. Use them with intent, not on every cut:
 - `cut` (the default): most cuts. Fast, on a narration beat.
-- `crossfade` 0.3-0.6 s: time passes, or two related views (Earth now → Earth in 2.5 million years).
+- `crossfade` 0.3-0.6 s: time passes, or two related views (the same street in 1900 and today).
 - `dip` 0.4-0.8 s through black (or white for a flash): a chapter change, a big jump in place or scale.
-- `whip` 0.25-0.4 s: energy, a jump to somewhere far ("meanwhile at Andromeda"). Keep the direction the story travels.
-- `zoom` 0.3-0.5 s: diving into the subject (into the galaxy, into the engine).
+- `whip` 0.25-0.4 s: energy, a jump to somewhere far ("meanwhile, across town"). Keep the direction the story travels.
+- `zoom` 0.3-0.5 s: diving into the subject (into a cell, into an engine, through a window).
 At most a third of the cuts get a transition; the rest are clean cuts.
 
 `fov` is vertical, in degrees (default 35). The frame is tall and narrow: with fov 35 an object fills the frame's width at a distance of about 2.8 × its width (its height at 1.6 × its height). Use 25-30 for close-ups that flatten the background, 45-60 for wide establishing shots.
@@ -249,23 +253,23 @@ At most a third of the cuts get a transition; the rest are clean cuts.
 - **Depth.** Put something in the foreground or background of most shots: a rock, a plant, a second object, fog (`"fog": { "color": "#9fb0c0", "near": 4, "far": 30 }`).
 - **Background.** With an HDRI the sky is the backdrop. For a studio look set `environment.background` to a dark colour (it keeps the HDRI lighting).
 - **Post.** `bloom` 0.05-0.2 for sunsets, lights and shiny things; `toneMapping` ACES (default) or AgX for softer highlights. `dof` for close-ups and focus pulls (above). `grain`, `vignette` (0-1) and the grade come from the style.
-- **Composition for captions.** Captions sit at about 70% of the height (`placement` lower; centre is 50%, upper 22%). Keep the subject's key part (a face, the engine, the number) off that line.
+- **Composition for captions.** Captions sit at about 70% of the height (`placement` lower; centre is 50%, upper 22%). Keep the subject's key part (a face, a hand, the number) off that line.
 - **Motion.** Every shot has a reason to move, or a reason to hold. Slow and smooth beats fast and jittery; a still hold after a big move beats constant drift. One focal subject per shot: the camera, the focus and the overlays all point at it.
 
 ## Shot craft (what makes it look edited by a person)
 
 **Fill the tall frame.** A phone screen is 9:16. A subject floating small in the middle of a black frame wastes it.
-- The main subject fills about 40-80% of the frame height. Long, flat subjects (a ship in profile, a train) go on a diagonal or in a 3/4 view, or the camera gets close enough that they run off the frame edges.
+- The main subject fills about 40-80% of the frame height. Long, flat subjects (a train, a crocodile, a sword) go on a diagonal or in a 3/4 view, or the camera gets close enough that they run off the frame edges.
 - Stack the composition vertically: subject in the middle third, a label or counter above, the captions below.
 - `preview_frames` returns `framing` per frame and `framingWarnings` when a frame is mostly empty or the subject sits under the app's buttons or the captions. Fix every warning (closer camera, lower fov, bigger subject, a foreground element) before showing the user.
 
 **Shorts safe zones.** The platform draws over the video: the top ~8% (menu), the bottom ~18% (title, channel, music) and the right edge from about half-way down (like, comment and share buttons). Nothing important goes there: no faces, numbers or the subject's key detail.
 
-**Depth in every shot.** Three layers: something near the camera (a passing asteroid, a planet's limb, debris, an out-of-focus part of the ship), the subject, and a backdrop (a starfield, an HDRI sky, a far galaxy). When the camera moves, the layers slide at different speeds, and that parallax is what makes it read as 3D. A single object on a flat colour looks like a product render.
+**Depth in every shot.** Three layers: something near the camera (leaves, a table edge, a passing object, an out-of-focus shoulder), the subject, and a backdrop (an HDRI sky, a far wall or skyline, a starfield). When the camera moves, the layers slide at different speeds, and that parallax is what makes it read as 3D. A single object on a flat colour looks like a product render.
 
-**Light with intent.** One key light direction per scene (rotate the HDRI so it rakes the subject from the side), and a rim or back light so a dark subject separates from dark space. Keep the light coming from the same side across shots of the same place. A thruster or a glowing core is a light source: let it light the hull.
+**Light with intent.** One key light direction per scene (rotate the HDRI so it rakes the subject from the side), and a rim or back light so a dark subject separates from a dark background. Keep the light coming from the same side across shots of the same place. A fire, a screen, a lamp or a flame is a light source: let it light what is near it.
 
-**Believable scale.** Mind relative sizes: a spacecraft is never bigger than a continent on the planet behind it. To show a ship and a planet together, put the ship near the camera and the planet far behind (forced perspective), or show the planet small from far away. Real metres for things near each other.
+**Believable scale.** Mind relative sizes: a cat is not as tall as a car, a ship is never bigger than the city or planet behind it. To show something small with something huge, put the small one near the camera and the huge one far behind (forced perspective). Real metres for things near each other.
 
 **Shot variety.** Open with the widest or most striking shot, then go medium and close. Never two shots in a row with the same framing and the same camera move. Alternate moving and held, wide and close, left-moving and right-moving camera.
 
@@ -279,9 +283,9 @@ At most a third of the cuts get a transition; the rest are clean cuts.
 - Objects appear by fading (0.2-0.4 s) or scaling in with `backOut`, never popping in a single frame. A swap between two copies of a model at the same spot is fine.
 - Land the big move or the reveal on the narration word it illustrates (audio/words.json).
 
-**The first and last second.** Frame one already moves (a push, an engine lighting, something entering): viewers swipe on a still first frame. The last shot ends on a clean, readable frame that could loop back to the start.
+**The first and last second.** Frame one already moves (a push, something lighting up, something entering): viewers swipe on a still first frame. The last shot ends on a clean, readable frame that could loop back to the start.
 
-**A small palette.** 2-3 key colours per video (for example deep blue space, white hardware, one accent such as the yellow of the labels), the same in every shot. Overlays use the accent; the 3D supplies the rest.
+**A small palette.** 2-3 key colours per video (for example a warm wood brown, cream, and one accent such as the red of the labels), the same in every shot. Overlays use the accent; the 3D supplies the rest.
 
 ## Steps
 

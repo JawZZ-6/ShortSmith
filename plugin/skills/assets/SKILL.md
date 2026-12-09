@@ -48,6 +48,21 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 8. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects, never for creatures or people.
 9. **Authored by you** (a .glb you write with a script, then `asset_import` with `origin: "authored"` and a `subject`): for machines, props and scenery too detailed for one procedural function (a robot with moving parts). Plan it as `author`. Never for creatures or people.
 
+**Free museum and agency models** (also `asset_import`): accurate models of real things, better than anything built from code when the video names a real object.
+- **NASA 3D Resources** (science.nasa.gov/3d-resources): spacecraft, rovers, telescopes, planets and moons, many as .glb. Free to use under NASA's media guidelines: no NASA logo on your own work and nothing that suggests NASA endorses the video. Licence: "NASA media usage guidelines (public domain)".
+- **Smithsonian 3D** (3d.si.edu): fossils, animal skeletons, tools, instruments, artefacts, historic objects. Use only items marked **CC0** on their page (others are not free for reuse). Licence: "CC0 (Smithsonian Open Access)".
+- Download the .glb yourself when the item page gives a direct file link, otherwise ask the user to download it. Then `asset_import` with the file's path, the licence above and `sourceUrl` (the item's page). Scans can be heavy: read the triangle warnings and use them as hero models, not dozens of copies.
+
+**Built-in effects need no asset.** Galaxies, star fields, flames and thrusters, and planets come from the renderer (scene-author "Built-in effects"). When the storyboard lists "galaxy (built-in)" and the like, leave them out of the asset plan.
+
+## Model rules (what makes the models look right together)
+
+- **Hero vs background.** The subject a shot is about (the one the camera aims at or that fills the frame) must be the best model in the video: real detail, real materials (textures or several materials), clips if it moves. Simple low-poly models are fine in the background, small in frame. `validate_scene` warns when a shot's hero is a very plain model; replace it with a richer one (another Poly Pizza artist, a Poly Haven scan, a museum model, Blender) or move it to the background.
+- **One art style per video.** Photo-real scans (Poly Haven, museum scans) and flat-shaded low-poly models (Poly Pizza, Kenney) look wrong side by side. Pick the style at the plan and keep every model in it: one Poly Pizza artist's set, or scans throughout. `validate_scene` warns on a mix; a scan HDRI sky with low-poly models is fine.
+- **Materials.** A hero with no textures and one grey or single-colour material reads as plastic. Check the contact sheet: if the hero looks untextured, find a better one before the scene.
+- **Real sizes.** Models must be in real metres: a duck about 0.3 m, a cat 0.25 m tall, a person 1.75 m, a car 1.5 m tall and 4.5 m long, a bus 3 m tall. `asset_import` and the Poly Pizza download warn when a known thing is far off its usual size; pass `heightM` to fix it rather than scaling in the scene.
+- **No flat cards.** A picture on a plane (a photo of a galaxy, a tree, a planet) is not a 3D model: `asset_import` warns about these. Use a real model or a built-in effect.
+
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
 
 ## Step 4a: the plan

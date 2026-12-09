@@ -9,6 +9,7 @@ import {
   keyedAt,
   type EffectName,
   type GalaxyParams,
+  type PlanetParams,
   type StarfieldParams,
   type ThrusterParams,
 } from '../src/scene/effects.ts';
@@ -374,5 +375,209 @@ export function createEffect(name: string, params: unknown, viewportH: number): 
       return starfield(parsed as StarfieldParams, viewportH);
     case 'thruster':
       return thruster(parsed as ThrusterParams);
+    case 'planet':
+      return planet(parsed as PlanetParams);
   }
+}
+
+/** 3D simplex noise (Ashima Arts / Stefan Gustavson, MIT) and fractal sums of it. */
+const NOISE_GLSL = /* glsl */ `
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+float fbm(vec3 p) {
+  float s = 0.0; float a = 0.5;
+  for (int i = 0; i < 6; i++) { s += a * snoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}`;
+
+const SURFACE_PALETTE: Record<string, string> = {
+  earthlike: '#4f7a3a',
+  rocky: '#8a8178',
+  gas: '#c9a27a',
+  ice: '#cfe3f2',
+  lava: '#2a1a14',
+};
+
+/** The atmosphere shell's radius, in planet radii. */
+const SHELL = 1.06;
+
+function planet(p: PlanetParams): Effect {
+  const root = new THREE.Group();
+  const sun = new THREE.Vector3(...p.sun).normalize();
+  const spinRad = THREE.MathUtils.degToRad(p.spin);
+  const seed = (p.seed % 97) * 3.7;
+  const mats: THREE.ShaderMaterial[] = [];
+  const surfaceKind = { earthlike: 0, rocky: 1, gas: 2, ice: 3, lava: 4, none: -1 }[p.surface];
+  const vertex = /* glsl */ `
+    uniform float uTime; uniform float uSpin;
+    varying vec3 vObj; varying vec3 vNormalW; varying vec3 vViewW;
+    void main() {
+      float a = uSpin * uTime; float c = cos(a); float s = sin(a);
+      vObj = vec3(c * position.x - s * position.z, position.y, s * position.x + c * position.z);
+      vec4 world = modelMatrix * vec4(position, 1.0);
+      vNormalW = normalize(mat3(modelMatrix) * normal);
+      vViewW = normalize(cameraPosition - world.xyz);
+      gl_Position = projectionMatrix * viewMatrix * world;
+    }`;
+  if (surfaceKind >= 0) {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uSpin: { value: spinRad },
+        uSun: { value: sun },
+        uKind: { value: surfaceKind },
+        uColor: { value: linear(p.color ?? SURFACE_PALETTE[p.surface]) },
+        uOcean: { value: linear(p.oceanColor) },
+        uSeed: { value: seed },
+        uOpacity: { value: 1 },
+      },
+      vertexShader: vertex,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSun; uniform int uKind; uniform vec3 uColor; uniform vec3 uOcean; uniform float uSeed; uniform float uOpacity;
+        varying vec3 vObj; varying vec3 vNormalW; varying vec3 vViewW;
+        ${NOISE_GLSL}
+        void main() {
+          vec3 q = normalize(vObj);
+          vec3 sp = q * 1.6 + uSeed;
+          float h = fbm(sp);
+          vec3 col; float spec = 0.0; vec3 emit = vec3(0.0);
+          if (uKind == 0) {
+            float land = smoothstep(0.02, 0.08, h);
+            vec3 shallow = mix(uOcean, vec3(0.1, 0.45, 0.6), 0.35);
+            vec3 sea = mix(uOcean, shallow, smoothstep(-0.25, 0.04, h));
+            vec3 ground = mix(uColor, vec3(0.55, 0.45, 0.3), smoothstep(0.15, 0.4, h + 0.2 * fbm(sp * 3.0)));
+            ground = mix(ground, vec3(0.5), smoothstep(0.42, 0.6, h));
+            col = mix(sea, ground, land);
+            spec = 1.0 - land;
+            float ice = smoothstep(0.9, 0.95, abs(q.y) + 0.05 * fbm(sp * 4.0));
+            col = mix(col, vec3(0.85, 0.88, 0.92), ice);
+          } else if (uKind == 1) {
+            float craters = smoothstep(0.35, 0.55, abs(snoise(sp * 4.0)));
+            col = uColor * (0.75 + 0.35 * h) * (1.0 - 0.25 * craters);
+          } else if (uKind == 2) {
+            float turb = fbm(vec3(q.x * 2.0, q.y * 0.4, q.z * 2.0) + uSeed);
+            float band = sin(q.y * 22.0 + turb * 3.0);
+            col = mix(uColor, uColor * vec3(1.25, 1.1, 0.95), 0.5 + 0.5 * band);
+            col = mix(col, col * 0.7, smoothstep(0.3, 0.9, sin(q.y * 7.0 + turb)));
+          } else if (uKind == 3) {
+            col = mix(uColor, vec3(0.75, 0.85, 0.95), 0.5 + 0.5 * h);
+            spec = 0.4;
+          } else {
+            col = uColor * (0.6 + 0.4 * h);
+            vec3 wp = sp * 1.4 + 0.6 * vec3(fbm(sp * 2.0), fbm(sp * 2.0 + 5.2), fbm(sp * 2.0 + 9.7));
+            float cracks = 1.0 - smoothstep(0.0, 0.12, abs(snoise(wp)));
+            float pools = smoothstep(0.35, 0.6, h);
+            emit = vec3(1.0, 0.32, 0.04) * max(cracks * cracks, pools) * 2.2;
+          }
+          vec3 n = normalize(vNormalW);
+          float diff = max(dot(n, uSun), 0.0);
+          float wrap = smoothstep(-0.15, 0.25, dot(n, uSun));
+          vec3 h2 = normalize(uSun + normalize(vViewW));
+          float s = pow(max(dot(n, h2), 0.0), 160.0) * spec * 0.45;
+          vec3 lit = col * (0.02 + 1.1 * diff * wrap) + vec3(s) * wrap + emit;
+          gl_FragColor = vec4(lit, uOpacity);
+        }`,
+      transparent: true,
+    });
+    mats.push(mat);
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(p.radius, 96, 64), mat));
+  }
+  const cloudAmount = p.clouds ?? (p.surface === 'earthlike' ? 0.5 : 0);
+  if (cloudAmount > 0) {
+    const cm = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uSpin: { value: spinRad * 1.25 }, uSun: { value: sun }, uAmount: { value: cloudAmount }, uSeed: { value: seed + 11.0 }, uOpacity: { value: 1 } },
+      vertexShader: vertex,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSun; uniform float uAmount; uniform float uSeed; uniform float uOpacity;
+        varying vec3 vObj; varying vec3 vNormalW; varying vec3 vViewW;
+        ${NOISE_GLSL}
+        void main() {
+          vec3 q = normalize(vObj);
+          float c = fbm(q * 2.4 + uSeed) + 0.35 * fbm(q * 7.0 + uSeed);
+          float a = smoothstep(0.55 - uAmount * 0.75, 0.8 - uAmount * 0.6, c);
+          float lit = smoothstep(-0.15, 0.3, dot(normalize(vNormalW), uSun));
+          gl_FragColor = vec4(vec3(0.02 + 0.8 * lit), a * 0.85 * uOpacity);
+        }`,
+      transparent: true,
+      depthWrite: false,
+    });
+    mats.push(cm);
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(p.radius * 1.012, 96, 64), cm));
+  }
+  if (p.atmosphere > 0) {
+    const am = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uSpin: { value: 0 }, uSun: { value: sun }, uColor: { value: linear(p.atmosphereColor) }, uStrength: { value: p.atmosphere }, uOpacity: { value: 1 }, uPeak: { value: 1 - Math.sqrt(1 - 1 / (SHELL * SHELL)) } },
+      vertexShader: vertex,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSun; uniform vec3 uColor; uniform float uStrength; uniform float uOpacity; uniform float uPeak;
+        varying vec3 vNormalW; varying vec3 vViewW;
+        void main() {
+          vec3 n = normalize(vNormalW);
+          float rim = 1.0 - abs(dot(n, normalize(vViewW)));
+          // Brightest just outside the planet's edge (where rim = uPeak on this shell), fading to nothing at the shell's edge.
+          float inner = pow(clamp(rim / uPeak, 0.0, 1.0), 5.0);
+          float outer = 1.0 - smoothstep(uPeak, 1.0, rim);
+          float glow = inner * outer * outer * smoothstep(-0.35, 0.4, dot(n, uSun));
+          gl_FragColor = vec4(uColor * 2.0, glow * uStrength * uOpacity);
+        }`,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    mats.push(am);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(p.radius * SHELL, 96, 64), am);
+    shell.renderOrder = 6;
+    root.add(shell);
+  }
+  return {
+    root,
+    update(t, opacity) {
+      for (const m of mats) {
+        m.uniforms.uTime.value = t;
+        m.uniforms.uOpacity.value = opacity;
+      }
+    },
+  };
 }

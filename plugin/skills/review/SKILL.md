@@ -19,12 +19,14 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Exposure | Washed out white, or murky and dark | `exposure` 0.8-1.3; rotate the HDRI so light hits the subject |
 | Composition | Subject tiny in a big empty frame (`framingWarnings`), horizon tilted, everything centred and flat | Closer camera or tighter `fov`, a diagonal or 3/4 view for long subjects, a foreground object |
 | Safe zones | The subject's key part under the app's buttons (right edge, lower half), the title strip (bottom ~18%) or the top menu | Move the subject or the camera (scene-author "Shot craft") |
-| Depth | One object on a flat background, nothing near the camera | A foreground layer and a backdrop (starfield, sky, far galaxy) |
-| Flat fakes | A galaxy, nebula or star backdrop that is a picture on a plane | Built-in `galaxy` / `starfield` effects; a sphere for planets |
-| Scale | A ship bigger than a continent, a person taller than a house | Forced perspective (near/far) or real sizes |
-| Engines and lights | "The engine lights" but nothing glows | A `thruster` with a throttle ramp, bloom 0.4-0.8 |
+| Depth | One object on a flat background, nothing near the camera | A foreground layer and a backdrop (sky, far wall, starfield) |
+| Flat fakes | A galaxy, star backdrop, planet or any 3D thing that is a picture on a plane | A real model, or the built-in `galaxy` / `starfield` / `planet` effects |
+| Scale | A cat as tall as a car, a ship bigger than the city behind it | Forced perspective (near/far) or real sizes |
+| Lights and flames | "The engine lights" or "the lamp turns on" but nothing glows | A `thruster` with a throttle ramp, an emissive material or light; bloom 0.4-0.8 |
 | Matches the storyboard | Shot shows something else than `onScreen` says | Re-read the shot; fix the camera or objects |
 | Look | Default grey materials, no shadows or reflections, plastic look | Better asset; HDRI with contrast; bloom for highlights |
+| Hero model | The shot's main subject is a plain low-poly or untextured model while the background is detailed | A richer model for the hero (assets skill "Model rules"); simple models only in the background |
+| One style | Photo-real scans next to flat-shaded cartoon models | Swap models so the video keeps one style |
 
 | Overlays | A label or arrow pointing at nothing, covering the captions or the subject's face, two callouts fighting | Fix the `anchor` object or offset; move it away from the caption `placement`; stagger `start`/`end` |
 | Physics | Bodies resting inside each other, falling through the floor, flying off screen | Start bodies apart and above the ground; check `fellOut` in the `validate_scene` report; a fixed floor or `ground` |

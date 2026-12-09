@@ -29,7 +29,7 @@ export function motionWarnings(scene: Scene): MotionWarning[] {
   // 1. Slideshow: too much of the video is held on a frozen camera.
   const still = shots.filter(isStill);
   const stillTime = still.reduce((s, c) => s + (c.to - c.from), 0);
-  if (shots.length > 1 && stillTime / duration > SLIDESHOW_SHARE) {
+  if (shots.length >= 3 && stillTime / duration > SLIDESHOW_SHARE) {
     add(
       'camera',
       `${still.length} of ${shots.length} shots (${Math.round((100 * stillTime) / duration)}% of the video) hold a frozen camera, ` +
