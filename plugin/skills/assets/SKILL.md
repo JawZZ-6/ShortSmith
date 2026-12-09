@@ -13,7 +13,8 @@ Realism comes from assets: scanned or generated models with real materials, and 
 2. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
 3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
 4. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
-5. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
+5. **Procedural characters** (`asset_create_character`): free rigged people that walk, run, jump, wave and idle. See "Character builder" below.
+6. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
 
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
 
@@ -32,6 +33,7 @@ Only after the plan is approved:
 - polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
 - generate → `asset_generate_3d` with exactly the plan's prompt and quality, a `name`, `tags` and `heightM` (real height in metres). The server asks the user to confirm the cost again.
 - procedural → `asset_create_procedural`
+- character → `asset_create_character` (see below)
 - import → `asset_import` with the plan's `path`, a `name`, `tags`, the `license` the user gave, and `heightM` if the model is not in metres. It returns the model's `animations` (clip names) for the scene.
 
 Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
@@ -76,6 +78,17 @@ for (let i = 0; i < (params.count ?? 40); i++) {
 }
 return g;
 ```
+
+## Character builder
+
+`asset_create_character` builds a person in a stylized puppet look (rounded body parts, solid colours, eyes and hair), rigged with Mixamo bone names, with five clips: **Idle**, **Walk**, **Run**, **Jump** (once, 1.5 s, with a crouch before and a landing after) and **Wave**. Plan it as action `character`.
+
+- `heightM`: 1.75 for an adult (default), 1.6 smaller, 1.2 a child. `build`: slim, average or stocky.
+- `seed` picks skin, hair and clothes colours; two people in one video need two seeds. `palette` sets colours exactly (`shirt`, `pants`, `shoes`, `skin`, `hair` as #rrggbb), for example the style's palette.
+- The same name, seed and options always give the same person, so it can be rebuilt.
+- `meta.character.clips` gives each clip's length, and `strideM` for Walk and Run (the metres one cycle covers), which the scene uses to keep feet from sliding.
+- More moves: import a Mixamo clip (an FBX the user downloads, "without skin" is fine) with `asset_import`, then copy it onto the character with `asset_retarget` (source: the import, target: the character, clips: its clip names). The new asset has the character's clips plus the new ones.
+- It is a stylized figure, not a photoreal human: say so to the user when you plan it, and offer `asset_import` if they have a realistic rigged model (Quaternius and Mixamo characters are free).
 
 ## Sounds the user downloaded
 

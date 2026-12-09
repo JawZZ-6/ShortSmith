@@ -12,6 +12,18 @@ import { chromiumArgs } from '../render/browser.ts';
 const BUNDLE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist', 'bake', 'bake.js');
 
 export type Vec3 = [number, number, number];
+
+export interface CharacterParams {
+  heightM?: number;
+  seed?: number;
+  build?: 'slim' | 'average' | 'stocky';
+  palette?: Partial<Record<'skin' | 'hair' | 'shirt' | 'pants' | 'shoes', string>>;
+}
+export interface CharacterInfo {
+  rig: 'mixamo';
+  bones: string[];
+  clips: Record<string, { durationSec: number; strideM?: number }>;
+}
 export interface ModelStats {
   height_m: number;
   width_m: number;
@@ -38,6 +50,13 @@ export interface Bakery {
     animations: string[];
   }>;
   procedural(code: string, params: Record<string, unknown>, seed: number, targetHeight?: number): Promise<{ glb: Buffer; stats: ModelStats }>;
+  character(params: CharacterParams): Promise<{ glb: Buffer; stats: ModelStats; animations: string[]; character: CharacterInfo }>;
+  retarget(input: { source: Buffer; target: Buffer; clips: string[]; strides?: Record<string, number> }): Promise<{
+    glb: Buffer;
+    stats: ModelStats;
+    animations: string[];
+    strides: Record<string, number>;
+  }>;
   inspect(glb: Buffer): Promise<Inspection>;
   thumbnail(input: { glb: Buffer } | { hdr: Buffer }, size?: number): Promise<Buffer>;
   contactSheet(cards: Card[], title?: string): Promise<Buffer>;
@@ -123,6 +142,19 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
       async procedural(code, params, seed, targetHeight) {
         const r = await call<{ glb: string; stats: ModelStats }>('procedural', { code, params, seed, targetHeight }, Math.min(callTimeout(), 20_000));
         return { glb: unb64(r.glb), stats: r.stats };
+      },
+      async character(params) {
+        const r = await call<{ glb: string; stats: ModelStats; animations: string[]; character: CharacterInfo }>('character', params);
+        return { ...r, glb: unb64(r.glb) };
+      },
+      async retarget(input) {
+        const r = await call<{ glb: string; stats: ModelStats; animations: string[]; strides: Record<string, number> }>('retarget', {
+          source: b64(input.source),
+          target: b64(input.target),
+          clips: input.clips,
+          strides: input.strides,
+        });
+        return { ...r, glb: unb64(r.glb) };
       },
       async inspect(glb) {
         return call<Inspection>('inspect', { glb: b64(glb) });

@@ -1,0 +1,130 @@
+// @gpu — characters are built and retargeted in the bakery page (headless Chromium).
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { importCharacter, retargetAsset } from '../../src/assets/character.ts';
+import { readAsset } from '../../src/library/read.ts';
+import { evaluateScene } from '../../src/runtime/evaluate.ts';
+import { SceneSchema } from '../../src/scene/schema.ts';
+import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
+import { validateScene } from '../../src/scene/validate.ts';
+
+function glbJson(buf: Buffer): { nodes: { name?: string }[]; skins?: { joints: number[] }[]; animations?: { name: string }[] } {
+  const len = buf.readUInt32LE(12);
+  return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+}
+
+let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+beforeAll(async () => {
+  ws = await setupWorkspace('character');
+});
+afterAll(async () => {
+  await ws.cleanup();
+});
+
+describe('procedural rigged characters', () => {
+  it('builds a skinned Mixamo-named character with Idle, Walk, Run, Jump and Wave, at its height, with measured strides', async () => {
+    const meta = await importCharacter({ name: 'Runner', tags: ['person'], heightM: 1.75, seed: 3 });
+    expect(meta.kind).toBe('object');
+    expect(meta.source).toBe('procedural');
+    expect(meta.animations).toEqual(expect.arrayContaining(['Idle', 'Walk', 'Run', 'Jump', 'Wave']));
+    expect(meta.stats!.height_m).toBeGreaterThan(1.7);
+    expect(meta.stats!.height_m).toBeLessThan(1.8);
+    const c = meta.character!;
+    expect(c.rig).toBe('mixamo');
+    expect(c.bones).toEqual(expect.arrayContaining(['mixamorigHips', 'mixamorigLeftUpLeg', 'mixamorigRightHand', 'mixamorigHead']));
+    expect(c.clips.Walk.strideM).toBeGreaterThan(0.8);
+    expect(c.clips.Walk.strideM).toBeLessThan(2.2);
+    expect(c.clips.Run.strideM).toBeGreaterThan(c.clips.Walk.strideM!);
+    expect(c.clips.Run.durationSec).toBeLessThan(c.clips.Walk.durationSec);
+
+    const { modelPath } = await readAsset(meta.id);
+    const json = glbJson(await readFile(modelPath));
+    expect(json.skins?.length).toBe(1);
+    const joints = json.skins![0].joints.map((j) => json.nodes[j].name);
+    expect(joints).toEqual(expect.arrayContaining(['mixamorigHips', 'mixamorigLeftUpLeg', 'mixamorigSpine2']));
+    expect(json.animations!.map((a) => a.name).sort()).toEqual(['Idle', 'Jump', 'Run', 'Walk', 'Wave']);
+  }, 90_000);
+
+  it('is deterministic: the same parameters give the same model', async () => {
+    const a = await importCharacter({ name: 'Twin', tags: [], heightM: 1.6, seed: 9 });
+    const b = await importCharacter({ name: 'Twin', tags: [], heightM: 1.6, seed: 9 });
+    const hash = async (id: string) => createHash('sha256').update(await readFile((await readAsset(id)).modelPath)).digest('hex');
+    expect(await hash(a.id)).toBe(await hash(b.id));
+    const c = await importCharacter({ name: 'Other', tags: [], heightM: 1.6, seed: 10 });
+    expect(await hash(c.id)).not.toBe(await hash(a.id));
+  }, 120_000);
+
+  it('retargets a clip from one character onto another rig of a different size', async () => {
+    const src = await importCharacter({ name: 'Source', tags: [], heightM: 1.8, seed: 1 });
+    const dst = await importCharacter({ name: 'Child', tags: [], heightM: 1.2, seed: 2, build: 'slim' });
+    const out = await retargetAsset({ sourceId: src.id, targetId: dst.id, clips: ['Walk'], name: 'Child walking' });
+    expect(out.animations).toContain('Walk');
+    expect(out.stats!.height_m).toBeCloseTo(dst.stats!.height_m, 1);
+    // The stride scales with the leg length.
+    expect(out.character!.clips.Walk.strideM!).toBeLessThan(src.character!.clips.Walk.strideM!);
+    expect(out.character!.clips.Walk.strideM!).toBeGreaterThan(0.3);
+    await expect(retargetAsset({ sourceId: src.id, targetId: dst.id, clips: ['Moonwalk'], name: 'x' })).rejects.toThrow(/Moonwalk/);
+  }, 120_000);
+});
+
+describe('animation timing (matchSpeed, then)', () => {
+  const scene = (animation: unknown) =>
+    SceneSchema.parse({
+      ...basicScene(),
+      format: { width: 1080, height: 1920, fps: 30, duration: 8 },
+      objects: [
+        {
+          id: 'hero',
+          asset: 'lib:box-01',
+          transform: { position: [0, 0, 0] },
+          motion: [{ type: 'path', points: [[0, 0, 0], [0, 0, -6]], from: 1, to: 5, ease: 'linear' }],
+          animation,
+        },
+      ],
+      camera: [{ shot: 's1', from: 0, to: 8, type: 'static', position: [0, 1, 4], lookAt: [0, 1, 0] }],
+    });
+  const ctx = { clips: { hero: { Walk: { duration: 1, strideM: 1.5 }, Idle: { duration: 2 }, Wave: { duration: 2 } } } };
+  const clipsAt = (s: ReturnType<typeof scene>, t: number) => evaluateScene(s, t, ctx).objects.hero.clips!;
+
+  it('matchSpeed: clip time = distance travelled / strideM × duration, looping', () => {
+    const s = scene({ clip: 'Walk', matchSpeed: true });
+    // 6 m in 4 s = 1.5 m/s: one stride (1.5 m) per second, so one Walk cycle per second.
+    expect(clipsAt(s, 0.5)).toEqual([{ clip: 'Walk', time: 0, weight: 1 }]); // not moving yet
+    const at = (t: number) => clipsAt(s, t)[0].time;
+    expect(at(1.25)).toBeCloseTo(0.25, 2);
+    expect(at(3.4)).toBeCloseTo(0.4, 2); // 2.4 cycles → 0.4
+    expect(at(6)).toBeCloseTo(at(5), 5); // stopped: the feet stop too
+  });
+
+  it('speed scales plain clip time; then switches clips with a short crossfade', () => {
+    const s = scene({ clip: 'Idle', speed: 0.5, then: [{ clip: 'Wave', at: 6 }] });
+    expect(clipsAt(s, 3)).toEqual([{ clip: 'Idle', time: 1.5, weight: 1 }]);
+    const mid = clipsAt(s, 6.1);
+    expect(mid.map((c) => c.clip)).toEqual(['Idle', 'Wave']);
+    expect(mid[0].weight + mid[1].weight).toBeCloseTo(1, 5);
+    expect(mid[1].weight).toBeGreaterThan(0);
+    expect(mid[1].weight).toBeLessThan(1);
+    expect(clipsAt(s, 7)).toEqual([{ clip: 'Wave', time: 1, weight: 1 }]);
+  });
+});
+
+describe('validating character animation', () => {
+  it('needs a path and a measured stride for matchSpeed, and every then-clip to exist', async () => {
+    const meta = await importCharacter({ name: 'Walker', tags: [], seed: 4 });
+    const scene = (o: Record<string, unknown>) => {
+      const s = basicScene() as any;
+      s.objects = [...s.objects, { id: 'p', asset: `lib:${meta.id}`, transform: { position: [0, 0, 0] }, ...o }];
+      return s;
+    };
+    const path = [{ type: 'path', points: [[0, 0, 0], [0, 0, -3]], from: 0, to: 1.2, orient: true }];
+    const ok = await validateScene(await makeProject(scene({ motion: path, animation: { clip: 'Walk', matchSpeed: true, then: [{ clip: 'Wave', at: 1.4 }] } })));
+    expect(ok.errors).toEqual([]);
+    const noPath = await validateScene(await makeProject(scene({ animation: { clip: 'Walk', matchSpeed: true } })));
+    expect(noPath.errors.map((e) => e.path)).toContain('objects[1].animation.matchSpeed');
+    const noStride = await validateScene(await makeProject(scene({ motion: path, animation: { clip: 'Wave', matchSpeed: true } })));
+    expect(noStride.errors.find((e) => e.path === 'objects[1].animation.matchSpeed')?.message).toMatch(/stride/);
+    const badThen = await validateScene(await makeProject(scene({ animation: { clip: 'Idle', then: [{ clip: 'Moonwalk', at: 1 }] } })));
+    expect(badThen.errors.find((e) => e.path === 'objects[1].animation.then[0].clip')?.message).toMatch(/Moonwalk/);
+  }, 90_000);
+});

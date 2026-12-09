@@ -136,8 +136,21 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
         } else {
           const problem = await verifyAssetFile(id, meta, modelPath);
           if (problem) add(`${base}.asset`, problem);
-          else if (o.animation && !meta.animations.includes(o.animation.clip)) {
-            add(`${base}.animation.clip`, `asset "${id}" has no clip "${o.animation.clip}" (has: ${meta.animations.join(', ') || 'none'})`);
+          else if (o.animation) {
+            const segs = [{ ...o.animation, path: `${base}.animation` }, ...(o.animation.then ?? []).map((x, k) => ({ ...x, path: `${base}.animation.then[${k}]` }))];
+            for (const seg of segs) {
+              if (!meta.animations.includes(seg.clip)) {
+                add(`${seg.path}.clip`, `asset "${id}" has no clip "${seg.clip}" (has: ${meta.animations.join(', ') || 'none'})`);
+              } else if (seg.matchSpeed) {
+                if (!o.motion?.some((m) => m.type === 'path')) add(`${seg.path}.matchSpeed`, 'matchSpeed ties the clip to the distance travelled along a path: add a path motion');
+                else if (!meta.character?.clips[seg.clip]?.strideM) {
+                  add(`${seg.path}.matchSpeed`, `clip "${seg.clip}" of "${id}" has no measured stride (only a character's Walk and Run do): use speed instead`);
+                }
+              }
+            }
+            for (const [k, x] of (o.animation.then ?? []).entries()) {
+              if (x.at >= duration) add(`${base}.animation.then[${k}].at`, `starts at ${x.at}s, after the video ends (${duration}s)`);
+            }
           }
         }
       } catch (err) {

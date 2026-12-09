@@ -79,6 +79,13 @@ export const MotionSchema = z.discriminatedUnion('type', [
 ]);
 export type Motion = z.infer<typeof MotionSchema>;
 
+const clipSegment = {
+  clip: z.string().min(1),
+  loop: z.boolean().default(true),
+  speed: z.number().positive().max(10).default(1),
+  matchSpeed: z.boolean().optional(),
+};
+
 const fov = z.number().gt(1).lt(179);
 const shotBase = {
   shot: z.string().min(1),
@@ -135,7 +142,17 @@ export const ObjectSchema = z.strictObject({
     scale: z.union([z.number().positive(), Vec3]).optional(),
   }),
   motion: z.array(MotionSchema).optional(),
-  animation: z.strictObject({ clip: z.string().min(1), loop: z.boolean().default(true) }).optional(),
+  /**
+   * A clip of the model (meta.animations). speed scales its time; matchSpeed ties it to the distance the object travels
+   * along its path (needs the clip's strideM, e.g. a character's Walk or Run), so the feet don't slide. then: later clips,
+   * each from its `at` time, with a 0.25 s crossfade.
+   */
+  animation: z
+    .strictObject({
+      ...clipSegment,
+      then: z.array(z.strictObject({ ...clipSegment, at: nonNegTime })).optional(),
+    })
+    .optional(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
 export type SceneObject = z.infer<typeof ObjectSchema>;

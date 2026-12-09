@@ -10,6 +10,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { workspaceRoot } from '../src/config.ts';
 import { importProcedural } from '../src/assets/importer.ts';
+import { importCharacter } from '../src/assets/character.ts';
 import { listAssets } from '../src/library/write.ts';
 import { createProject } from '../src/project/state.ts';
 import { ffmpegPath } from '../src/render/encode.ts';
@@ -27,6 +28,14 @@ export async function procedural(name: string, code: string, heightM?: number): 
   const found = (await listAssets()).find((a) => a.name === name && a.source === 'procedural');
   if (found) return `lib:${found.id}`;
   const meta = await importProcedural({ name, tags: ['showcase'], code, seed: 1, heightM });
+  return `lib:${meta.id}`;
+}
+
+/** A procedural character, built once and found again by name. */
+export async function character(name: string, params: Parameters<typeof importCharacter>[0] extends infer P ? Omit<P & object, 'name' | 'tags'> : never): Promise<string> {
+  const found = (await listAssets()).find((a) => a.name === name && a.source === 'procedural');
+  if (found) return `lib:${found.id}`;
+  const meta = await importCharacter({ name, tags: ['showcase'], ...params });
   return `lib:${meta.id}`;
 }
 
@@ -351,7 +360,48 @@ async function clip10(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '07': clip07, '10': clip10 };
+/** A runner and a walker, legs matched to their paths (matchSpeed), then the runner stops and waves. */
+export async function clip06Scene(): Promise<Record<string, unknown>> {
+  const floor = await procedural('showcase floor 30', FLOOR_CODE.replace('params.size ?? 8, 0.02, params.size ?? 8', '30, 0.02, 30').replace('tex.repeat.set(4, 4)', 'tex.repeat.set(15, 15)'));
+  const runner = await character('showcase runner 2', { heightM: 1.75, seed: 7, palette: { shirt: '#e4572e', pants: '#29335c', shoes: '#f2f2f2' } });
+  const walker = await character('showcase walker 2', { heightM: 1.65, seed: 12, build: 'stocky', palette: { shirt: '#1fa39a' } });
+  const sky = await hdri();
+  return {
+    version: 1,
+    format: full(8),
+    environment: { hdri: sky, exposure: 1, rotation: 200 },
+    objects: [
+      { id: 'floor', asset: floor, transform: { position: [0, 0, 0] } },
+      {
+        id: 'runner',
+        asset: runner,
+        transform: { position: [0, 0, 0] },
+        motion: [{ type: 'path', points: [[-7, 0, -1], [-2, 0, -1.6], [2.5, 0, -0.8], [4, 0, 1]], from: 0.8, to: 4.4, ease: 'inOut', orient: true }],
+        animation: { clip: 'Idle', then: [{ clip: 'Run', at: 0.65, matchSpeed: true }, { clip: 'Wave', at: 4.45 }] },
+      },
+      {
+        id: 'walker',
+        asset: walker,
+        transform: { position: [0, 0, 0] },
+        motion: [{ type: 'path', points: [[-5, 0, -6], [4, 0, -6.5]], from: 0, to: 8, ease: 'linear', orient: true }],
+        animation: { clip: 'Walk', matchSpeed: true },
+      },
+    ],
+    camera: [
+      { shot: 's1', from: 0, to: 4.6, type: 'follow', target: 'runner', offset: [0.8, 1.6, 6.5], fov: 35 },
+      { shot: 's2', from: 4.6, to: 8, type: 'dolly', fromPos: [4.6, 1.5, 5.2], toPos: [4.3, 1.4, 4.4], lookAt: [4, 1.15, 1], fov: 35 },
+    ],
+  };
+}
+
+async function clip06(): Promise<string> {
+  const out = await renderScene('06 runner', await clip06Scene());
+  const final = path.join(SHOWCASE, '06-procedural-runner.mp4');
+  await labelled(out, 'Rigged characters: legs match the path', final);
+  return final;
+}
+
+export const CLIPS: Record<string, () => Promise<string>> = { '06': clip06, '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '07': clip07, '10': clip10 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });

@@ -130,10 +130,12 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
 
   const files = new Map<string, string>();
   const assetUrls: Record<string, string> = {};
+  const strides: Record<string, Record<string, number>> = {};
   const refs = [...scene.objects.map((o) => o.asset), scene.environment.hdri].filter((r): r is string => !!r);
   for (const ref of new Set(refs)) {
     const id = assetIdOf(ref);
-    const { modelPath } = await readAsset(id);
+    const { meta, modelPath } = await readAsset(id);
+    for (const [clip, c] of Object.entries(meta.character?.clips ?? {})) if (c.strideM) (strides[ref] ??= {})[clip] = c.strideM;
     const url = `/assets/${id}/${path.basename(modelPath)}`;
     files.set(url, modelPath);
     assetUrls[ref] = url;
@@ -170,8 +172,8 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb }),
-          [scene, assetUrls, words, physics, !!opts.draft] as const,
+          ([s, u, w, ph, nb, st]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

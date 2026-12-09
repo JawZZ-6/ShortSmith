@@ -12,7 +12,10 @@ export interface ObjectFrame {
   quaternion: Q4;
   scale: V3;
   opacity: number;
+  /** Time in the primary (latest) clip. */
   clipTime?: number;
+  /** Every clip playing now, with its time and blend weight (weights sum to 1). */
+  clips?: { clip: string; time: number; weight: number }[];
 }
 export interface CameraFrame {
   position: V3;
@@ -28,8 +31,10 @@ export interface FrameState {
 
 /** Facts only the renderer knows after loading assets. Keyed by object id. */
 export interface EvaluateContext {
-  /** Length in seconds of each object's animation clip. */
+  /** Length in seconds of each object's animation clip (single-clip objects; see clips). */
   clipDurations?: Record<string, number>;
+  /** Per object, per clip: its length and, for locomotion clips, the distance one cycle covers (metres, at scale 1). */
+  clips?: Record<string, Record<string, { duration: number; strideM?: number }>>;
   /** World-space vector from an object's origin (its base) to the point the camera should aim at. */
   focusOffsets?: Record<string, Vec3>;
   /** Baked rigid-body tracks (physics.json); a tracked object's position and rotation come from its track. */
@@ -147,6 +152,64 @@ function baseScale(o: SceneObject): Vector3 {
 
 const tuple3 = (v: Vector3): V3 => [v.x, v.y, v.z];
 
+/** Crossfade between consecutive clips of an animation. */
+export const CLIP_FADE = 0.25;
+
+const arcCache = new WeakMap<PathMotion, Float64Array>();
+const ARC_N = 256;
+
+/** Horizontal (xz) distance along the path from u = 0 to u, signed; extrapolated past the ends. */
+function pathArc(m: PathMotion, u: number): number {
+  let table = arcCache.get(m);
+  if (!table) {
+    table = new Float64Array(ARC_N + 1);
+    let prev = pathPoint(m, 0);
+    for (let i = 1; i <= ARC_N; i++) {
+      const p = pathPoint(m, i / ARC_N);
+      table[i] = table[i - 1] + Math.hypot(p.x - prev.x, p.z - prev.z);
+      prev = p;
+    }
+    arcCache.set(m, table);
+  }
+  if (u <= 0) return u * table[1] * ARC_N;
+  if (u >= 1) return table[ARC_N] + (u - 1) * (table[ARC_N] - table[ARC_N - 1]) * ARC_N;
+  const x = u * ARC_N;
+  const i = Math.floor(x);
+  return table[i] + (table[i + 1] - table[i]) * (x - i);
+}
+
+/** Metres the object has travelled along its path by time t (0 without a path). */
+function travelled(o: SceneObject, t: number): number {
+  const m = o.motion?.find((x): x is PathMotion => x.type === 'path');
+  return m ? pathArc(m, progress(m.ease, t, m.from, m.to, pathShape(m))) : 0;
+}
+
+/** The clips an animated object plays at time t: the current segment, fading in over the previous one. */
+function animationClips(o: SceneObject, t: number, ctx: EvaluateContext): { clip: string; time: number; weight: number }[] {
+  const a = o.animation!;
+  const segs = [{ ...a, at: 0 }, ...(a.then ?? [])].sort((x, y) => x.at - y.at);
+  const info = (clip: string) => ctx.clips?.[o.id]?.[clip] ?? (clip === a.clip && ctx.clipDurations?.[o.id] ? { duration: ctx.clipDurations[o.id] } : undefined);
+  const s = baseScale(o).y;
+  const timeIn = (seg: (typeof segs)[number]) => {
+    const i = info(seg.clip);
+    let ct: number;
+    if (seg.matchSpeed && i?.strideM) ct = ((travelled(o, t) - travelled(o, seg.at)) / (i.strideM * s)) * i.duration;
+    else ct = Math.max(0, t - seg.at) * seg.speed;
+    const d = i?.duration;
+    if (!d || d <= 0) return Math.max(0, ct);
+    return seg.loop ? ((ct % d) + d) % d : Math.min(Math.max(0, ct), d);
+  };
+  let k = 0;
+  for (let i = 0; i < segs.length; i++) if (segs[i].at <= t) k = i;
+  const cur = segs[k];
+  const fade = k > 0 ? Math.min(1, (t - cur.at) / CLIP_FADE) : 1;
+  const w = fade * fade * (3 - 2 * fade);
+  const out = [];
+  if (w < 1) out.push({ clip: segs[k - 1].clip, time: timeIn(segs[k - 1]), weight: 1 - w });
+  out.push({ clip: cur.clip, time: timeIn(cur), weight: w });
+  return out.map((c) => ({ ...c, time: Math.round(c.time * 1e9) / 1e9 }));
+}
+
 export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}): FrameState {
   // Pass 1: position, scale, opacity (no motion depends on another object's rotation).
   const positions = new Map<string, Vector3>();
@@ -233,9 +296,8 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     const { scale, opacity } = partial.get(o.id)!;
     const frame: ObjectFrame = { position: tuple3(pos), quaternion: [q.x, q.y, q.z, q.w], scale: tuple3(scale), opacity };
     if (o.animation) {
-      const d = ctx.clipDurations?.[o.id];
-      const ct = Math.max(0, t);
-      frame.clipTime = d && d > 0 ? (o.animation.loop ? ct % d : Math.min(ct, d)) : ct;
+      frame.clips = animationClips(o, t, ctx);
+      frame.clipTime = frame.clips[frame.clips.length - 1].time;
     }
     objects[o.id] = frame;
   }

@@ -27,6 +27,7 @@ interface LoadedObject {
   materials: THREE.Material[];
   baseOpacity: Map<THREE.Material, number>;
   mixer?: THREE.AnimationMixer;
+  actions?: Map<string, THREE.AnimationAction>;
 }
 
 interface Runtime {
@@ -52,6 +53,8 @@ interface Runtime {
 export interface LoadOptions {
   fps?: number;
   noBlur?: boolean;
+  /** Per asset ref, per clip: the distance one cycle covers (characters' meta.character), for matchSpeed. */
+  strides?: Record<string, Record<string, number>>;
 }
 
 let rt: Runtime | null = null;
@@ -168,7 +171,7 @@ async function load(
   const gltfCache = new Map<string, Promise<GLTF>>();
   const loader = new GLTFLoader();
   const objects = new Map<string, LoadedObject>();
-  const ctx: EvaluateContext = { clipDurations: {}, focusOffsets: {}, ...(physics ? { physics } : {}) };
+  const ctx: EvaluateContext = { clipDurations: {}, clips: {}, focusOffsets: {}, ...(physics ? { physics } : {}) };
   for (const o of scene.objects) {
     if (!o.asset) continue;
     const url = requireUrl(assetUrls, o.asset);
@@ -206,15 +209,25 @@ async function load(
       ctx.focusOffsets![o.id] = [c.x * sv[0], c.y * sv[1], c.z * sv[2]] as Vec3;
     }
     let mixer: THREE.AnimationMixer | undefined;
+    let actions: Map<string, THREE.AnimationAction> | undefined;
     if (o.animation) {
-      const clip = THREE.AnimationClip.findByName(gltf.animations, o.animation.clip);
-      if (!clip) throw new Error(`Asset ${o.asset} has no animation clip "${o.animation.clip}"`);
       mixer = new THREE.AnimationMixer(root);
-      mixer.clipAction(clip).play();
-      ctx.clipDurations![o.id] = clip.duration;
+      actions = new Map();
+      ctx.clips![o.id] = {};
+      for (const name of new Set([o.animation.clip, ...(o.animation.then ?? []).map((x) => x.clip)])) {
+        const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+        if (!clip) throw new Error(`Asset ${o.asset} has no animation clip "${name}"`);
+        const action = mixer.clipAction(clip);
+        action.play();
+        action.setEffectiveWeight(0);
+        actions.set(name, action);
+        const strideM = opts.strides?.[o.asset!]?.[name];
+        ctx.clips![o.id][name] = { duration: clip.duration, ...(strideM ? { strideM } : {}) };
+      }
+      ctx.clipDurations![o.id] = ctx.clips![o.id][o.animation.clip].duration;
     }
     three.add(root);
-    objects.set(o.id, { root, materials, baseOpacity, mixer });
+    objects.set(o.id, { root, materials, baseOpacity, mixer, actions });
   }
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 2000);
@@ -293,7 +306,17 @@ function applyState(t: number): FrameState {
         m.needsUpdate = true;
       }
     }
-    if (o.mixer && f.clipTime !== undefined) o.mixer.setTime(f.clipTime);
+    if (o.mixer && o.actions && f.clips) {
+      for (const a of o.actions.values()) a.setEffectiveWeight(0);
+      for (const c of f.clips) {
+        const a = o.actions.get(c.clip);
+        if (!a) continue;
+        // Keep a hair inside the clip so the last key never wraps to the first.
+        a.time = Math.min(c.time, a.getClip().duration - 1e-4);
+        a.setEffectiveWeight(c.weight);
+      }
+      o.mixer.update(0);
+    }
   }
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;

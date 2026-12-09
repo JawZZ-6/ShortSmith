@@ -65,7 +65,23 @@ Always include `captions` and `audio.narration` exactly as above. Optional music
 | wobble | `amplitude` (deg), `frequency` (Hz), `axis` x/y/z/all, `start`, `end?`, `decay` (per s), `seed` | a smooth jiggle: secondary motion after a hit or landing |
 | squash | `at`, `amount` (0-0.6), `duration` (s, default 0.35) | squashes flat and springs back (volume kept): landings, impacts |
 
-`ease`: linear, in, out, inOut, backIn, backOut, backInOut (a small pull-back or overshoot), elasticOut (springy settle), bounceOut (bounces to rest), spring (a damped spring). Models with an animation clip: `"animation": { "clip": "Walk", "loop": true }`.
+`ease`: linear, in, out, inOut, backIn, backOut, backInOut (a small pull-back or overshoot), elasticOut (springy settle), bounceOut (bounces to rest), spring (a damped spring). Models with an animation clip: `"animation": { "clip": "Walk", "loop": true }`. See "Characters" below for `speed`, `matchSpeed` and `then`.
+
+## Characters (rigged people from `asset_create_character` or `asset_import`)
+
+A character stands in a T-pose unless a clip plays, so always give it an `animation`. It faces -Z.
+
+```json
+{ "id": "kid", "asset": "lib:runner-01", "transform": { "position": [-3, 0, 0] },
+  "motion": [{ "type": "path", "points": [[0, 0, 0], [3, 0, -1], [6, 0, 0]], "from": 0.5, "to": 3.5, "ease": "inOut", "orient": true }],
+  "animation": { "clip": "Run", "matchSpeed": true, "then": [{ "clip": "Wave", "at": 3.8 }] } }
+```
+
+- `matchSpeed: true` plays Walk or Run exactly as fast as the character moves along its `path` (from the clip's `strideM`), so the feet don't slide; when the path stops, the legs stop. Always use it for Walk and Run with a path, plus `orient: true` so the character faces where it goes.
+- Pick the clip by speed: Walk covers about 1 m/s, Run about 3.7 m/s. Make the path's length ÷ time match: a 6 m path in 6 s walks, in 1.6 s runs. Faster or slower than that looks like skating or moonwalking.
+- `then`: later clips from their `at` time, with a 0.25 s crossfade: run, then stop and wave; walk, then Idle. Put `at` just after the path's `to`. `Jump` does not loop (set `"loop": false`); it crouches for 0.35 s before it leaves the ground.
+- `speed` (default 1) plays a clip faster or slower when there is no path (an Idle at 0.8 feels calmer).
+- A follow shot or a slow orbit on a moving character reads best; keep the whole body in frame for walks and runs.
 
 ## Animation principles (make motion feel hand-animated, not robotic)
 

@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withBakery } from '../assets/bakery.ts';
 import { importFile } from '../assets/import-file.ts';
+import { importCharacter, retargetAsset } from '../assets/character.ts';
 import { importProcedural } from '../assets/importer.ts';
 import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
@@ -63,6 +64,66 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+      }),
+  );
+
+  server.registerTool(
+    'asset_create_character',
+    {
+      title: 'Build a rigged character',
+      description:
+        'Creates a procedural rigged person (stylized puppet look: rounded body parts, vertex colours, eyes, hair) with a ' +
+        'Mixamo-named skeleton and five clips: Idle (3 s), Walk (1.1 s), Run (0.68 s), Jump (1.5 s, not looping) and Wave (2 s). ' +
+        'It faces -Z and stands in a T-pose until a clip plays, so always give it an animation in the scene. ' +
+        'meta.character.clips has each clip durationSec, and strideM (metres one cycle covers) for Walk and Run: use ' +
+        '"matchSpeed": true with a path so the feet do not slide. The same seed gives the same person; colours can be set. ' +
+        'Free. Adds the asset to the video. Returns { assetId, ref, stats, animations, character, thumb }. Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        name: z.string().min(1),
+        tags: z.array(z.string()),
+        heightM: z.number().min(0.3).max(3).optional().describe('Height in metres (default 1.75; a child about 1.2)'),
+        seed: z.number().int().optional().describe('Picks skin, hair and clothes colours (default 1)'),
+        build: z.enum(['slim', 'average', 'stocky']).optional(),
+        palette: z
+          .object({ skin: z.string(), hair: z.string(), shirt: z.string(), pants: z.string(), shoes: z.string() })
+          .partial()
+          .optional()
+          .describe('Colours as #rrggbb, overriding the seed'),
+      },
+    },
+    ({ id, name, tags, ...params }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const meta = await importCharacter({ name, tags, ...params });
+        await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
+        return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, animations: meta.animations, character: meta.character, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+      }),
+  );
+
+  server.registerTool(
+    'asset_retarget',
+    {
+      title: 'Copy animation clips between rigs',
+      description:
+        'Copies animation clips from one rigged library asset onto another rig with Mixamo bone names, as a new asset: for ' +
+        'example a Mixamo dance (imported with asset_import) onto a procedural character, or the Run of a character onto a ' +
+        'Mixamo model the user imported. Hip motion and strides scale with leg length. Free. Adds the new asset to the video. ' +
+        'Returns { assetId, ref, animations, character, thumb }. Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        sourceId: z.string().describe('Library id of the asset that has the clips'),
+        targetId: z.string().describe('Library id of the rig that should get them'),
+        clips: z.array(z.string().min(1)).min(1),
+        name: z.string().min(1),
+      },
+    },
+    ({ id, sourceId, targetId, clips, name }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const meta = await retargetAsset({ sourceId, targetId, clips, name });
+        await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
+        return { assetId: meta.id, ref: `lib:${meta.id}`, animations: meta.animations, character: meta.character, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
       }),
   );
 

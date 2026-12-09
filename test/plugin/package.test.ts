@@ -73,7 +73,7 @@ describe('plugin package', () => {
 
   it('the scene-author skill teaches every craft feature of the scene format', async () => {
     const md = await readFile(path.join(PLUGIN, 'skills', 'scene-author', 'SKILL.md'), 'utf8');
-    for (const word of ['physics', 'restitution', 'kinematic', 'anticipation', 'overshoot', 'followThrough', 'orient', 'wobble', 'squash', 'spring', 'overlays', 'counter', 'shutter', 'handheld', 'focus', 'pull', 'ambience', 'impacts', 'atShot', 'whoosh'])
+    for (const word of ['physics', 'restitution', 'kinematic', 'anticipation', 'overshoot', 'followThrough', 'orient', 'wobble', 'squash', 'spring', 'overlays', 'counter', 'shutter', 'handheld', 'focus', 'pull', 'ambience', 'impacts', 'atShot', 'whoosh', 'matchSpeed', 'then', 'T-pose'])
       expect(md, word).toContain(word);
   });
 

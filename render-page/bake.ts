@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { buildCharacter, RIG_PREFIX, type CharacterParams, type CharacterInfo } from './character.ts';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -338,4 +340,63 @@ export async function contactSheet(args: { cards: Card[]; title?: string }) {
   return url.slice(url.indexOf(',') + 1);
 }
 
+/** A procedural rigged character with its clips (see character.ts). */
+export async function character(args: CharacterParams) {
+  const { root, clips, info } = buildCharacter(args);
+  const glb = await exportGlb(root, clips);
+  const { min: _min, max: _max, ...stats } = statsOf(root);
+  return { glb: toB64(glb), stats, animations: clips.map((c) => c.name), character: info };
+}
+
+function skinnedOf(root: THREE.Object3D, what: string): THREE.SkinnedMesh {
+  let found: THREE.SkinnedMesh | undefined;
+  root.traverse((o) => {
+    if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh;
+  });
+  if (!found) throw new Error(`the ${what} model has no skinned mesh (it is not rigged)`);
+  return found;
+}
+
+/** Height of the hips above the feet at rest, from the bone named <prefix>Hips and the lowest foot bone. */
+function legLength(mesh: THREE.SkinnedMesh): number {
+  const bone = (n: string) => mesh.skeleton.bones.find((b) => b.name === RIG_PREFIX + n);
+  const hips = bone('Hips');
+  const foot = bone('LeftFoot') ?? bone('RightFoot');
+  if (!hips || !foot) return 1;
+  mesh.skeleton.pose();
+  mesh.updateMatrixWorld(true);
+  return Math.max(1e-3, hips.getWorldPosition(new THREE.Vector3()).y - foot.getWorldPosition(new THREE.Vector3()).y);
+}
+
+/**
+ * Copies clips from one Mixamo-named rig onto another (SkeletonUtils.retargetClip), scaling the hip motion by the ratio
+ * of leg lengths. Returns the target model with the new clips added (replacing clips of the same name).
+ */
+export async function retarget(args: { source: string; target: string; clips: string[]; strides?: Record<string, number> }) {
+  const src = await loadGltf('source.glb', { 'source.glb': args.source });
+  const dst = await loadGltf('target.glb', { 'target.glb': args.target });
+  const srcMesh = skinnedOf(src.scene, 'source');
+  const dstMesh = skinnedOf(dst.scene, 'target');
+  const ratio = legLength(dstMesh) / legLength(srcMesh);
+  const made: THREE.AnimationClip[] = [];
+  for (const name of args.clips) {
+    const clip = src.animations.find((c) => c.name === name);
+    if (!clip) throw new Error(`the source has no clip "${name}" (has: ${src.animations.map((c) => c.name).join(', ') || 'none'})`);
+    const out = retargetClip(dstMesh, srcMesh, clip, { hip: RIG_PREFIX + 'Hips', scale: ratio, fps: 30 } as Parameters<typeof retargetClip>[3]);
+    // retargetClip names tracks ".bones[name].prop"; glTF needs node names.
+    for (const tr of out.tracks) tr.name = tr.name.replace(/^\.bones\[([^\]]+)\]/, '$1');
+    out.name = name;
+    made.push(out);
+  }
+  dstMesh.skeleton.pose();
+  const keep = dst.animations.filter((c) => !args.clips.includes(c.name));
+  const animations = [...keep, ...made];
+  const glb = await exportGlb(dst.scene, animations);
+  const { min: _min, max: _max, ...stats } = statsOf(dst.scene);
+  const strides: Record<string, number> = {};
+  for (const [k, v] of Object.entries(args.strides ?? {})) strides[k] = Math.round(v * ratio * 1000) / 1000;
+  return { glb: toB64(glb), stats, animations: animations.map((c) => c.name), strides, legRatio: ratio };
+}
+
+export type { CharacterInfo };
 export const ready = true;

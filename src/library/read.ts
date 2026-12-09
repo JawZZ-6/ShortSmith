@@ -24,6 +24,14 @@ export const AssetMetaSchema = z.object({
   thumb: z.string().optional(),
   /** Measured size of a normalized model, in metres. */
   stats: z.object({ height_m: z.number(), width_m: z.number(), depth_m: z.number(), triangles: z.number() }).optional(),
+  /** A rigged character: its rig convention, bone names and clips (strideM: metres one Walk/Run cycle covers). */
+  character: z
+    .object({
+      rig: z.literal('mixamo'),
+      bones: z.array(z.string()),
+      clips: z.record(z.string(), z.object({ durationSec: z.number(), strideM: z.number().optional() })),
+    })
+    .optional(),
 });
 export type AssetMeta = z.infer<typeof AssetMetaSchema>;
 
