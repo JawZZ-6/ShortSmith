@@ -2,10 +2,56 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { hashFiles, prepareStep } from '../project/inputs.ts';
 import { markDraft } from '../project/state.ts';
+import { FRAME_RATES, RESOLUTIONS, type FrameRate, type OutputChoice, type Resolution } from '../render/browser.ts';
 import { previewFrames } from '../render/preview.ts';
 import { renderVideo } from '../render/video.ts';
+import { loadScene } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
+import { askUserChoices, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
+
+const RESOLUTION_LABELS: Record<Resolution, string> = {
+  '720p': '720p (720×1280): fastest, softer',
+  '1080p': '1080p (1080×1920): standard for Shorts',
+  '1440p': '1440p (1440×2560): sharper, about 2× slower',
+  '4k': '4K (2160×3840): sharpest, about 4× slower',
+};
+const FPS_LABELS: Record<FrameRate, string> = {
+  24: '24 fps: film look',
+  30: '30 fps: standard',
+  60: '60 fps: extra smooth, 2× slower',
+};
+
+export const NO_OUTPUT_FORM =
+  'This chat cannot show the resolution form (in Codex, "Full access" mode declines MCP forms). Ask the user which resolution ' +
+  `(${Object.keys(RESOLUTIONS).join(', ')}) and frame rate (${FRAME_RATES.join(', ')} fps) they want for the final video, ` +
+  'then call render_video again with resolution and fps set to their answer.';
+
+/** The final's resolution and frame rate: what the call gave, else what the user picks on a form. */
+async function chooseOutput(server: McpServer, id: string, resolution?: Resolution, fps?: FrameRate): Promise<OutputChoice> {
+  if (resolution && fps) return { resolution, fps };
+  if (!supportsFormElicitation(server)) throw new Error(NO_OUTPUT_FORM);
+  const scene = await loadScene(id);
+  const sceneFps = (FRAME_RATES as readonly number[]).includes(scene.format.fps) ? String(scene.format.fps) : '30';
+  const picked = await askUserChoices(
+    server,
+    `Final render of ${id}: pick the resolution and frame rate. Higher settings look sharper or smoother but take longer to render.`,
+    {
+      resolution: {
+        title: 'Resolution',
+        options: (Object.keys(RESOLUTIONS) as Resolution[]).map((r) => ({ value: r, title: RESOLUTION_LABELS[r] })),
+        default: resolution ?? '1080p',
+      },
+      fps: {
+        title: 'Frame rate',
+        options: FRAME_RATES.map((f) => ({ value: String(f), title: FPS_LABELS[f] })),
+        default: fps ? String(fps) : sceneFps,
+      },
+    },
+  );
+  if (!picked) throw new Error('The final render was cancelled: no resolution and frame rate were chosen. Nothing was rendered.');
+  return { resolution: picked.resolution as Resolution, fps: Number(picked.fps) as FrameRate };
+}
 
 export function registerRenderTools(server: McpServer, _opts: ServerOptions): void {
   server.registerTool(
@@ -30,20 +76,33 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
     {
       title: 'Render the MP4 (final or quick draft)',
       description:
-        'Renders the approved scene to out/final.mp4 (H.264 + AAC). Long renders send progress notifications; returns once the file ' +
-        'is written: { file, durationSec, webglRenderer, warning? }. Needs the scene step approved and scene.json unchanged since. ' +
-        'draft: true renders a quick check instead: half resolution, 15 fps, no motion blur, to out/draft.mp4, with the full audio ' +
-        '(about 4-10x faster). A draft needs only the assets approved, does not change the render step, and never touches final.mp4: ' +
-        'offer one at the scene checkpoint so the user can judge timing and motion before the slow final render.',
+        'Renders the approved scene to out/final.mp4 (H.264 + AAC). Before a final render the user picks its resolution ' +
+        `(${Object.keys(RESOLUTIONS).join(', ')}; the shape stays vertical 9:16) and frame rate (${FRAME_RATES.join(', ')} fps) on a form; ` +
+        'leave resolution and fps out so the form shows. Pass them only with what the user already told you (or when the form ' +
+        'cannot show and the tool asks you to). Long renders send progress notifications; returns once the file is written: ' +
+        '{ file, durationSec, width, height, fps, webglRenderer, warning? }. Needs the scene step approved and scene.json ' +
+        'unchanged since. draft: true renders a quick check instead: half resolution, 15 fps, no motion blur, to out/draft.mp4, ' +
+        'with the full audio (about 4-10x faster), with no form. A draft needs only the assets approved, does not change the ' +
+        'render step, and never touches final.mp4: offer one at the scene checkpoint so the user can judge timing and motion ' +
+        'before the slow final render.',
       inputSchema: {
         id: z.string(),
         draft: z.boolean().optional().describe('Quick draft render to out/draft.mp4 (half res, 15 fps, no motion blur)'),
+        resolution: z
+          .enum(Object.keys(RESOLUTIONS) as [Resolution, ...Resolution[]])
+          .optional()
+          .describe("Final only: the user's chosen resolution. Leave out to ask the user on a form."),
+        fps: z
+          .union(FRAME_RATES.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<24>, z.ZodLiteral<30>, z.ZodLiteral<60>])
+          .optional()
+          .describe("Final only: the user's chosen frame rate. Leave out to ask the user on a form."),
       },
     },
-    ({ id, draft }, extra) =>
+    ({ id, draft, resolution, fps }, extra) =>
       toolResult(async () => {
         await prepareStep(id, draft ? 'scene' : 'render');
         const hash = await hashFiles(id, ['scene.json']);
+        const output = draft ? undefined : await chooseOutput(server, id, resolution, fps);
         const token = extra._meta?.progressToken;
         let lastSent = -1;
         const result = await renderVideo(id, (done, total) => {
@@ -57,7 +116,7 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
               params: { progressToken: token, progress: done, total, message: `Rendered frame ${done}/${total}` },
             })
             .catch(() => {});
-        }, { draft });
+        }, { draft, output });
         if (draft) return result;
         await markDraft(id, 'render', hash);
         return result;

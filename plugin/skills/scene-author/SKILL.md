@@ -224,6 +224,6 @@ Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", 
 2. Render 3-6 frames with `preview_frames`: the start of each shot plus a moment of key motion (for example `[0.2, 3.4, 6.6, 9.2]`), and an impact or callout moment if there is one.
 3. Look at every frame and check it with the `review` skill. Fix problems and re-render before you show the user.
 4. Show the user the PNG paths and one line per frame. Offer a quick draft video too: `render_video` with `draft: true` writes `out/draft.mp4` (half resolution, 15 fps, no motion blur, a few times faster) so the user can judge timing and motion before the slow final render. Follow the `make-short` checkpoint protocol: on an explicit yes call `approve_step` with step "scene".
-5. Then call `render_video` (it can take several minutes, longer with motion blur), show the MP4 path and duration, and on an explicit yes call `approve_step` with step "render".
+5. Then call `render_video` without `resolution` and `fps`: the user picks them on a form (see `make-short`). It can take several minutes, longer with motion blur, 4K or 60 fps; show the MP4 path and duration, and on an explicit yes call `approve_step` with step "render".
 
 If a complex scene keeps failing review, suggest the user switch Codex to GPT-6.2 Astra for this step.

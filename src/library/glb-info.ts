@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
+import { modelTriangleBudget } from '../gpu-tier.ts';
 
 /** What a .glb holds, read from its JSON chunk without loading it: node names and each clip's length in seconds. */
 export interface GlbInfo {
@@ -43,17 +44,21 @@ export async function glbInfo(file: string): Promise<GlbInfo> {
   return info;
 }
 
-/** Above this many triangles a model slows renders and is usually a sign of over-detailed authored geometry. */
-export const TRIANGLE_BUDGET = 50_000;
+/**
+ * Above this many triangles a model slows renders and is usually a sign of over-detailed authored geometry
+ * (50k on onboard graphics, 200k with a dedicated card: see src/gpu-tier.ts).
+ */
+export const triangleBudget = modelTriangleBudget;
 /** Clips longer than this are usually a whole performance baked into one clip instead of short reusable ones. */
 export const LONG_CLIP_SEC = 8;
 
 /** Warnings about a model a user or the model is adding: too many triangles, clips that are whole performances. */
 export function modelWarnings(info: GlbInfo, triangles: number | undefined, narrationSec?: number): string[] {
   const out: string[] = [];
-  if (triangles !== undefined && triangles > TRIANGLE_BUDGET) {
+  const budget = triangleBudget();
+  if (triangles !== undefined && triangles > budget) {
     out.push(
-      `${triangles.toLocaleString('en-US')} triangles is heavy (budget about ${TRIANGLE_BUDGET.toLocaleString('en-US')}): renders get slower; ` +
+      `${triangles.toLocaleString('en-US')} triangles is heavy (budget about ${budget.toLocaleString('en-US')} on this computer): renders get slower; ` +
         'use a lighter model or fewer details.',
     );
   }

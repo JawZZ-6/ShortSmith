@@ -35,6 +35,29 @@ export interface OpenOptions {
   frameTimeoutMs?: number;
   /** A quick draft: half resolution, 15 fps, no motion blur. The returned scene carries the draft format. */
   draft?: boolean;
+  /** The final render's size and frame rate, chosen by the user (ignored for drafts). The returned scene carries it. */
+  output?: OutputChoice;
+}
+
+export const RESOLUTIONS = { '720p': 720, '1080p': 1080, '1440p': 1440, '4k': 2160 } as const;
+export type Resolution = keyof typeof RESOLUTIONS;
+export const FRAME_RATES = [24, 30, 60] as const;
+export type FrameRate = (typeof FRAME_RATES)[number];
+export interface OutputChoice {
+  resolution: Resolution;
+  fps: FrameRate;
+}
+
+/**
+ * The scene at the chosen resolution and frame rate: the short side becomes 720/1080/1440/2160 pixels and the shape
+ * (vertical 9:16 for Shorts) is kept. Captions, overlays and DOF scale with the canvas; timing is in seconds, so a
+ * different frame rate changes only smoothness.
+ */
+export function outputFormat(scene: Scene, choice: OutputChoice): Scene {
+  const { width, height } = scene.format;
+  const k = RESOLUTIONS[choice.resolution] / Math.min(width, height);
+  const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2);
+  return { ...scene, format: { ...scene.format, width: even(width), height: even(height), fps: choice.fps } };
 }
 
 /** Half resolution (kept even for H.264) at 15 fps. Captions, overlays and DOF scale with the canvas. */
@@ -122,7 +145,7 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
   // Validation first: a missing or corrupt asset fails here, with its id and path, before any browser starts.
   const fullScene = await loadScene(projectId);
   const physics = await ensurePhysics(projectId, fullScene);
-  const scene = opts.draft ? draftFormat(fullScene) : fullScene;
+  const scene = opts.draft ? draftFormat(fullScene) : opts.output ? outputFormat(fullScene, opts.output) : fullScene;
   const gpu = opts.gpu ?? process.env.SHORTSMITH_GPU !== '0';
 
   try {

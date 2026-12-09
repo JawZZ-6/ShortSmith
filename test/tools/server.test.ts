@@ -121,7 +121,7 @@ describe('MCP server: rendering tools (@gpu)', () => {
     await approveStep(id, 'scene');
     const progress: number[] = [];
     const res = await mcp.client.callTool(
-      { name: 'render_video', arguments: { id } },
+      { name: 'render_video', arguments: { id, resolution: '1080p', fps: 30 } },
       undefined,
       { onprogress: (p) => progress.push(p.progress), timeout: 300_000 },
     );

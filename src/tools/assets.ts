@@ -11,7 +11,7 @@ import { createPolyHaven } from '../assets/polyhaven.ts';
 import { createPolyPizza } from '../assets/polypizza.ts';
 import { importBlender } from '../assets/blender.ts';
 import { addUsed, removeUsed } from '../assets/project-assets.ts';
-import { TRIANGLE_BUDGET, glbInfo, modelWarnings } from '../library/glb-info.ts';
+import { triangleBudget, glbInfo, modelWarnings } from '../library/glb-info.ts';
 import { scenePath } from '../scene/validate.ts';
 import { assertNotAlive } from './asset-plan.ts';
 import { livingWord, scriptWritten, sourceFacts } from '../assets/living.ts';
@@ -342,7 +342,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const pp = createPolyPizza();
         if (!polypizzaId) {
           if (!query) throw new Error('Give a polypizzaId or query');
-          return { candidates: await pp.search(query, { animated, maxTriangles: maxTriangles ?? TRIANGLE_BUDGET }) };
+          return { candidates: await pp.search(query, { animated, maxTriangles: maxTriangles ?? triangleBudget() }) };
         }
         const { meta, hit, reused } = await pp.fetchModel(polypizzaId, { heightM, rotateY });
         await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });

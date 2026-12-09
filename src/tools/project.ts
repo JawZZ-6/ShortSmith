@@ -12,6 +12,7 @@ import { toolResult } from './util.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
 import { describeForApproval } from '../project/describe.ts';
 import { buildGuard } from '../version.ts';
+import { gpuTier, modelTriangleBudget, sceneTriangleBudget } from '../gpu-tier.ts';
 
 /** Project files the model may read back with project_file. */
 const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'style.json', 'physics.json', 'audio/words.json', 'costs.json', 'state.json'];
@@ -72,7 +73,8 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       description:
         `Returns the project state: language and the status of each step (${STEPS.join(' → ')}): pending | draft | approved | stale. ` +
         'Also { shortsmith: { version, server, page, upToDate, problem? } }: when upToDate is false, tell the user the problem (usually: restart Codex). ' +
-        'And { sources: { polypizza, blender } }: whether the free Poly Pizza key and Blender are set up (plan with what is available).',
+        'And { sources: { polypizza, blender } }: whether the free Poly Pizza key and Blender are set up (plan with what is available). ' +
+        'And { gpu: { tier, modelTriangles, sceneTriangles } }: "high" on a dedicated graphics card, with the triangle limits the warnings use.',
       inputSchema: { id: z.string().describe('Project id from project_create') },
       annotations: { readOnlyHint: true },
     },
@@ -81,6 +83,7 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
         ...(await loadProject(id)),
         shortsmith: buildGuard.info(),
         sources: { polypizza: !!process.env.POLYPIZZA_API_KEY?.trim(), blender: findBlender() !== null },
+        gpu: { tier: gpuTier(), modelTriangles: modelTriangleBudget(), sceneTriangles: sceneTriangleBudget() },
       })),
   );
 

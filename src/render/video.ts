@@ -2,7 +2,7 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { resolveProjectFile } from '../scene/validate.ts';
-import { openRenderer } from './browser.ts';
+import { openRenderer, type OutputChoice } from './browser.ts';
 import { startEncoder } from './encode.ts';
 import { planCues } from '../sfx/cues.ts';
 import { readSfx } from '../sfx/library.ts';
@@ -15,11 +15,16 @@ export interface RenderResult {
   warning?: string;
   /** True for a draft render (out/draft.mp4). */
   draft?: boolean;
+  width: number;
+  height: number;
+  fps: number;
 }
 
 export interface RenderOptions {
   /** Half resolution, 15 fps, no motion blur, written to out/draft.mp4 (final.mp4 is never touched). */
   draft?: boolean;
+  /** The final's resolution and frame rate (default: the scene's own format). */
+  output?: OutputChoice;
 }
 
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -60,7 +65,7 @@ export async function renderVideo(
   await mkdir(outDir, { recursive: true });
   await rm(partial, { force: true });
 
-  const renderer = await openRenderer(projectId, { draft: opts.draft });
+  const renderer = await openRenderer(projectId, { draft: opts.draft, output: opts.output });
   const { scene } = renderer;
   const { fps, duration } = scene.format;
   const total = Math.round(duration * fps);
@@ -105,6 +110,9 @@ export async function renderVideo(
   return {
     file: finalFile,
     durationSec,
+    width: scene.format.width,
+    height: scene.format.height,
+    fps,
     webglRenderer: renderer.webglRenderer,
     ...(opts.draft ? { draft: true } : {}),
     ...(renderer.warning ? { warning: renderer.warning } : {}),

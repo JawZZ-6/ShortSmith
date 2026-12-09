@@ -70,7 +70,7 @@ Only after the plan is approved:
 - import → `asset_import` with the plan's `path`, a `name`, `tags`, the `license` the user gave, and `heightM` if the model is not in metres. It returns the model's `animations` (clip names) and `clips` (their lengths) for the scene.
 - author → write the model with a script, then `asset_import` with `origin: "authored"` and the plan's `subject`.
 
-Read the `warnings` these tools return: a model over about 50,000 triangles slows previews and renders (ask for a lighter one or use it small in frame), and a clip over 8 s or as long as the narration is a baked performance (replace it with short clips).
+Read the `warnings` these tools return: a model over the triangle limit slows previews and renders (ask for a lighter one or use it small in frame). The limit depends on the computer: about 50,000 a model and 500,000 a scene on onboard graphics, 200,000 and 2,000,000 on a dedicated card (`project_status` shows `gpu`). On a dedicated card, don't trim good models below that, and a clip over 8 s or as long as the narration is a baked performance (replace it with short clips).
 
 To take an asset off the video (a replaced version, a model you no longer need), call `asset_remove`. It refuses while scene.json still uses it.
 

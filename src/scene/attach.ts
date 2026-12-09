@@ -2,6 +2,7 @@ import { glbInfo, LONG_CLIP_SEC } from '../library/glb-info.ts';
 import { readAsset } from '../library/read.ts';
 import { attachOrder, sanitizeNodeName } from '../runtime/attach-pose.ts';
 import { assetIdOf, type Scene } from './schema.ts';
+import { sceneTriangleBudget as sceneBudget } from '../gpu-tier.ts';
 
 export { attachOrder };
 
@@ -119,8 +120,8 @@ export async function clipWarnings(scene: Scene): Promise<Issue[]> {
   return out;
 }
 
-/** Above this many triangles in one scene, previews and renders slow down a lot (an office GPU struggles well before). */
-export const SCENE_TRIANGLE_BUDGET = 500_000;
+/** Above this many triangles in one scene, previews and renders slow down a lot (500k on onboard graphics, 2M with a dedicated card). */
+export const sceneTriangleBudget = sceneBudget;
 
 /** A warning when the models in the scene add up to more than the scene budget, naming the heaviest ones. */
 export async function triangleWarnings(scene: Scene): Promise<Issue[]> {
@@ -135,7 +136,8 @@ export async function triangleWarnings(scene: Scene): Promise<Issue[]> {
     }
   }
   const total = counts.reduce((n, c) => n + c.tris, 0);
-  if (total <= SCENE_TRIANGLE_BUDGET) return [];
+  const budget = sceneTriangleBudget();
+  if (total <= budget) return [];
   const heaviest = counts
     .sort((a, b) => b.tris - a.tris)
     .slice(0, 3)
@@ -145,7 +147,7 @@ export async function triangleWarnings(scene: Scene): Promise<Issue[]> {
     {
       path: 'objects',
       message:
-        `the scene's models add up to ${total.toLocaleString('en-US')} triangles (budget about ${SCENE_TRIANGLE_BUDGET.toLocaleString('en-US')}): ` +
+        `the scene's models add up to ${total.toLocaleString('en-US')} triangles (budget about ${budget.toLocaleString('en-US')} on this computer): ` +
         `previews and renders will be slow. Heaviest: ${heaviest}. Use lighter models, or fewer copies of the heavy ones.`,
     },
   ];

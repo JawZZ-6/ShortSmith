@@ -169,7 +169,7 @@ describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its 
     expect(text).toContain('[mcp_servers.shortsmith]');
     expect(text).toContain(`args = ['C:\\repo\\bin\\shortsmith-mcp.js']`);
     expect(text).toMatch(/tool_timeout_sec = 1800/);
-    expect(text).toMatch(/env_vars = \["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY", "SHORTSMITH_BLENDER"\]/);
+    expect(text).toMatch(/env_vars = \["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY", "SHORTSMITH_BLENDER", "SHORTSMITH_GPU_TIER"\]/);
     expect(text).toContain(`SHORTSMITH_HOME = 'C:\\Users\\me\\shortsmith'`);
     expect(text).toContain(`SHORTSMITH_TTS = 'fake'`);
     expect(text).toMatch(/approval_policy = \{ granular = \{[^\n]*mcp_elicitations = true/);

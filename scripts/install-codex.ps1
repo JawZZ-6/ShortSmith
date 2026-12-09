@@ -112,6 +112,18 @@ if (-not $blender -and -not $env:SHORTSMITH_BLENDER -and -not (Get-Command blend
   Write-Host 'Blender: found (crafted Blender models on).'
 }
 
+# Graphics card: a dedicated card (Radeon RX, GeForce/RTX, Arc...) handles several times more triangles before
+# previews and renders slow down, so the model-size warnings are raised there. Onboard graphics keep the lower limits.
+$gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+$dedicated = $gpus | Where-Object { $_ -match 'Radeon RX|Radeon Pro|GeForce|RTX|Quadro|Arc A|Arc B' } | Select-Object -First 1
+$tier = if ($dedicated) { 'high' } else { 'standard' }
+[Environment]::SetEnvironmentVariable('SHORTSMITH_GPU_TIER', $tier, 'User')
+if ($dedicated) {
+  Write-Host "Graphics: $dedicated (dedicated card: higher model-size limits, 200k triangles a model and 2M a scene)."
+} else {
+  Write-Host "Graphics: $(if ($gpus) { $gpus -join ', ' } else { 'unknown' }) (onboard: model-size limits 50k triangles a model, 500k a scene)."
+}
+
 # API keys: only needed in paid mode; forwarded from the environment Codex starts in.
 if ($Mode -eq 'paid') {
   foreach ($k in 'ELEVENLABS_API_KEY', 'MESHY_API_KEY') {

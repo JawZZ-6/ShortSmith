@@ -38,6 +38,8 @@ Every video has a look: colour grade, grain, motion blur, camera sway, caption c
 
 Always in this order, never straight to the final: `preview_frames` (seconds) until the frames pass the review skill, then a draft, then on the user's approval the final. At the scene checkpoint, render a draft: `render_video` with `draft: true` renders `out/draft.mp4` at half resolution and 15 fps with no motion blur, a few times faster than the final. It needs no extra approval and never replaces `final.mp4`. Show its path; the user watches it for timing and motion, then approves the scene for the final render.
 
+The final render asks the user for its **resolution and frame rate** on a form (720p, 1080p, 1440p or 4K; 24, 30 or 60 fps). Call `render_video` without `resolution` and `fps` so the form shows. Pass them only when the user already told you what they want, or when the tool says the form cannot show: then ask the user in chat and pass their answer. Never pick them yourself. 1440p and 4K take about 2× and 4× longer, and 60 fps twice as long, so mention that on a computer with onboard graphics.
+
 ## The checkpoint protocol (every step, no exceptions)
 
 1. Do the step (its skill tells you how) and save it with the step's tool.

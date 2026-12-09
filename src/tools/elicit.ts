@@ -38,3 +38,40 @@ export async function askUserYesNo(server: McpServer, message: string, field: { 
   );
   return answer.action === 'accept' && answer.content?.approve === true;
 }
+
+export interface FormOption {
+  value: string;
+  title: string;
+}
+
+/**
+ * Asks the user to pick one option per field through an MCP form. Resolves the picked values, or null when the
+ * user declined or cancelled.
+ */
+export async function askUserChoices(
+  server: McpServer,
+  message: string,
+  fields: Record<string, { title: string; description?: string; options: FormOption[]; default: string }>,
+): Promise<Record<string, string> | null> {
+  const properties: Record<string, object> = {};
+  for (const [key, f] of Object.entries(fields)) {
+    properties[key] = {
+      type: 'string',
+      title: f.title,
+      ...(f.description ? { description: f.description } : {}),
+      oneOf: f.options.map((o) => ({ const: o.value, title: o.title })),
+      default: f.default,
+    };
+  }
+  const answer = await server.server.elicitInput(
+    { mode: 'form', message, requestedSchema: { type: 'object', properties, required: Object.keys(fields) } as never },
+    { timeout: PROMPT_TIMEOUT_MS },
+  );
+  if (answer.action !== 'accept' || !answer.content) return null;
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(fields)) {
+    const v = answer.content[key];
+    out[key] = typeof v === 'string' && fields[key].options.some((o) => o.value === v) ? v : fields[key].default;
+  }
+  return out;
+}
