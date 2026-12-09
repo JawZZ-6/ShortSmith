@@ -189,7 +189,7 @@ The docs don't define what `prompt` does, so test it. If Codex runs `approve_ste
 
 ## Timeouts and long calls
 
-- `render_video`: about 1-5 minutes for a 30-60 s video on a GPU.
+- `render_video`: about 1-5 minutes for a 30-60 s video on a GPU without motion blur. With motion blur (most styles turn it on), frames where something moves render 4-6 times (one per blur sample); still frames render once. A 60 s short full of movement can take 15-25 minutes, so offer a draft (`draft: true`, no blur) first.
 - `asset_generate_3d`: 1-5 minutes.
 
 All of these fit in `tool_timeout_sec = 1800`.

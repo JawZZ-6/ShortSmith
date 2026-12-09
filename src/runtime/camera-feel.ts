@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Scene, Target } from '../scene/schema.ts';
 import { ease, mulberry32 } from './ease.ts';
-import type { EvaluateContext, FrameState } from './evaluate.ts';
+import { evaluateScene, type EvaluateContext, type FrameState } from './evaluate.ts';
 
 /** Camera feel (craft addendum §8): handheld sway, focus pulls and motion-blur sampling. All deterministic. */
 
@@ -83,7 +83,44 @@ export function focusDistanceAt(scene: Scene, state: FrameState, ctx: EvaluateCo
  * Times to render and average for motion blur on frame i: N samples spread over the shutter (shutter/360 of a frame),
  * centred on the frame time, clamped to the shot active at the frame so no sample shows the other side of a cut.
  */
-export function blurSampleTimes(scene: Scene, frame: number, opts: { fps?: number; noBlur?: boolean } = {}): number[] {
+/** Below this much movement on screen during the shutter (pixels), blur is invisible and the sub-frames are skipped. */
+export const BLUR_MIN_PX = 0.5;
+
+/**
+ * Largest on-screen movement (pixels, approximate) between two times: camera turn and travel, and each visible object's
+ * travel and spin seen from the camera. Infinity when an animation clip advances (a character's limbs move).
+ */
+export function screenMotionPx(scene: Scene, a: FrameState, b: FrameState): number {
+  const pxPerRad = scene.format.height / ((a.camera.fov * Math.PI) / 180);
+  const p0 = new Vector3(...a.camera.position);
+  const p1 = new Vector3(...b.camera.position);
+  const d0 = new Vector3(...a.camera.target).sub(p0);
+  const d1 = new Vector3(...b.camera.target).sub(p1);
+  const reach = Math.max(0.1, d0.length());
+  let rad = d0.clone().normalize().angleTo(d1.clone().normalize()) + p0.distanceTo(p1) / reach;
+  if (Math.abs(a.camera.fov - b.camera.fov) > 1e-6) rad += (Math.abs(a.camera.fov - b.camera.fov) * Math.PI) / 180;
+  for (const [id, fa] of Object.entries(a.objects)) {
+    const fb = b.objects[id];
+    if (!fb || (fa.opacity < 0.001 && fb.opacity < 0.001)) continue;
+    const ca = fa.clips ?? [];
+    const cb = fb.clips ?? [];
+    if (ca.length !== cb.length || ca.some((c, k) => c.clip !== cb[k].clip || Math.abs(c.time - cb[k].time) > 1e-5)) return Infinity;
+    const pa = new Vector3(...fa.position);
+    const dist = Math.max(0.05, pa.distanceTo(p0));
+    const dot = Math.min(1, Math.abs(fa.quaternion[0] * fb.quaternion[0] + fa.quaternion[1] * fb.quaternion[1] + fa.quaternion[2] * fb.quaternion[2] + fa.quaternion[3] * fb.quaternion[3]));
+    const spin = 2 * Math.acos(dot);
+    const radius = 0.5 * Math.max(...fa.scale.map(Math.abs));
+    const grow = Math.max(...fa.scale.map((v, k) => Math.abs(v - fb.scale[k])));
+    rad = Math.max(rad, (pa.distanceTo(new Vector3(...fb.position)) + spin * radius + grow) / dist);
+  }
+  return rad * pxPerRad;
+}
+
+export function blurSampleTimes(
+  scene: Scene,
+  frame: number,
+  opts: { fps?: number; noBlur?: boolean; motionCheck?: EvaluateContext } = {},
+): number[] {
   const fps = opts.fps ?? scene.format.fps;
   const t = frame / fps;
   const shutter = opts.noBlur ? 0 : (scene.post?.shutter ?? 0);
@@ -94,5 +131,12 @@ export function blurSampleTimes(scene: Scene, frame: number, opts: { fps?: numbe
   const lo = Math.max(0, shot.from);
   const hi = Math.min(scene.format.duration, shot.to) - 1e-6;
   const span = shutter / 360 / fps;
-  return Array.from({ length: n }, (_, k) => Math.min(hi, Math.max(lo, t + ((k + 0.5) / n - 0.5) * span)));
+  const times = Array.from({ length: n }, (_, k) => Math.min(hi, Math.max(lo, t + ((k + 0.5) / n - 0.5) * span)));
+  if (opts.motionCheck) {
+    // Styles turn blur on for every shot; a still moment renders once instead of n times.
+    const first = evaluateScene(scene, times[0], opts.motionCheck);
+    const last = evaluateScene(scene, times[n - 1], opts.motionCheck);
+    if (screenMotionPx(scene, first, last) < BLUR_MIN_PX) return [t];
+  }
+  return times;
 }

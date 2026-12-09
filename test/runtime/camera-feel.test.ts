@@ -77,6 +77,20 @@ describe('motion blur sample times', () => {
     expect(blurSampleTimes(scene({ post: { shutter: 0 } }), 15)).toEqual([0.5]);
     expect(blurSampleTimes(scene(), 15)).toEqual([0.5]);
   });
+  it('skips the sub-frames when nothing moves on screen during the shutter (a style with blur costs nothing on still shots)', () => {
+    const still = scene({ post: { shutter: 180, motionBlurSamples: 6 } });
+    expect(blurSampleTimes(still, 30, { motionCheck: {} })).toEqual([1]);
+    const moving = scene({
+      post: { shutter: 180, motionBlurSamples: 6 },
+      objects: [{ id: 'near', asset: 'lib:box-01', transform: { position: [0, 0, 1] }, motion: [{ type: 'path', points: [[0, 0, 0], [3, 0, 0]], from: 0, to: 2, ease: 'linear' }] }],
+    });
+    expect(blurSampleTimes(moving, 30, { motionCheck: {} })).toHaveLength(6);
+    const panning = scene({
+      post: { shutter: 180, motionBlurSamples: 6 },
+      camera: [{ shot: 's1', from: 0, to: 4, type: 'orbit', target: [0, 0, 0], distance: 5, height: 1, angle: 0, speed: 0.5 }],
+    });
+    expect(blurSampleTimes(panning, 30, { motionCheck: {} })).toHaveLength(6);
+  });
 });
 
 // @gpu

@@ -18,6 +18,8 @@ export interface PhysicsSummary {
   bodies: number;
   /** Impacts recorded (they drive automatic impact sounds). */
   contacts: number;
+  /** The first 12 impacts by time: t (s), the two objects ("ground" for the floor) and the speed (m/s). */
+  impacts: { t: number; a: string; b: string; speed: number }[];
   /** Bodies that fell below physics.killY, and when. */
   fellOut: { object: string; t: number }[];
 }
@@ -150,6 +152,10 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
             }
             for (const [k, x] of (o.animation.then ?? []).entries()) {
               if (x.at >= duration) add(`${base}.animation.then[${k}].at`, `starts at ${x.at}s, after the video ends (${duration}s)`);
+              const prev = k === 0 ? o.animation.clip : o.animation.then![k - 1].clip;
+              if (x.clip === prev) {
+                add(`${base}.animation.then[${k}].clip`, `the same clip "${x.clip}" as the segment before it: merge the two into one segment`);
+              }
             }
           }
         }
@@ -352,7 +358,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
       ok: true,
       errors,
       ...warn,
-      physics: { bodies: parsed.scene.physics.bodies.length, contacts: bake.contacts.length, fellOut: bake.fellOut },
+      physics: { bodies: parsed.scene.physics.bodies.length, contacts: bake.contacts.length, impacts: bake.contacts.slice(0, 12), fellOut: bake.fellOut },
     };
   } catch (err) {
     return { ok: false, errors: [{ path: 'physics', message: `the physics bake failed: ${(err as Error).message}` }] };

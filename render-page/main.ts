@@ -335,7 +335,7 @@ async function renderFrame(i: number): Promise<void> {
   if (!rt) throw new Error('shortsmith.load() has not been called');
   const { scene, composer, out, accum } = rt;
   const t = i / rt.fps;
-  const times = blurSampleTimes(scene, i, { fps: rt.fps, noBlur: rt.noBlur });
+  const times = blurSampleTimes(scene, i, { fps: rt.fps, noBlur: rt.noBlur, motionCheck: rt.ctx });
   if (rt.film) rt.film.uniforms.seed.value = (i * 0.618034) % 1;
   let state: FrameState | null = null;
   if (times.length === 1) {

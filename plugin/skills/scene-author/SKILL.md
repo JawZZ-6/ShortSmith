@@ -118,7 +118,7 @@ Add a `physics` section and the server simulates it once with Rapier, before the
 - `start` holds a body still until that time (drop it on a narration beat). `velocity` (m/s) and `angularVelocity` (rad/s) launch it; `impulses: [{ "at": 2, "impulse": [0, 3, -1] }]` kick it later.
 - Place dynamic bodies where they start, above the ground (`position[1]` > 0 to drop). `ground: null` removes the floor.
 - A dynamic body must not also have a `path`, `bob`, `rotate` or `lookAt` motion (two things would drive it): `validate_scene` says so. `scale`, `fade`, `squash` and `wobble` are fine.
-- `validate_scene` reports `physics.contacts` (impacts with times and speeds) and `fellOut` (bodies that left the world: move them or add a floor). Use the contact times to cut, to place a `squash`, or for a callout.
+- `validate_scene` reports `physics.contacts` (how many impacts), `physics.impacts` (the first 12, each with its time `t`, the two objects and the speed) and `fellOut` (bodies that left the world: move them or add a floor). Use the contact times to cut, to place a `squash`, or for a callout.
 
 ## On-screen graphics (`overlays`)
 

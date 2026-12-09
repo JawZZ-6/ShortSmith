@@ -147,6 +147,8 @@ describe('validating character animation', () => {
     expect(noStride.errors.find((e) => e.path === 'objects[1].animation.matchSpeed')?.message).toMatch(/stride/);
     const badThen = await validateScene(await makeProject(scene({ animation: { clip: 'Idle', then: [{ clip: 'Moonwalk', at: 1 }] } })));
     expect(badThen.errors.find((e) => e.path === 'objects[1].animation.then[0].clip')?.message).toMatch(/Moonwalk/);
+    const same = await validateScene(await makeProject(scene({ animation: { clip: 'Idle', then: [{ clip: 'Idle', at: 1, speed: 2 }] } })));
+    expect(same.errors.find((e) => e.path === 'objects[1].animation.then[0].clip')?.message).toMatch(/same clip/);
   }, 90_000);
 });
 

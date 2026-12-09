@@ -149,6 +149,10 @@ describe('physics in validation and storage', () => {
     expect(r.ok).toBe(true);
     expect(r.physics).toMatchObject({ bodies: 1, fellOut: [] });
     expect(r.physics!.contacts).toBeGreaterThan(0);
+    // The first impacts, with times and speeds, so the model can cut or place a squash on them.
+    expect(r.physics!.impacts[0]).toMatchObject({ a: expect.any(String), b: expect.any(String) });
+    expect(r.physics!.impacts[0].t).toBeGreaterThan(0);
+    expect(r.physics!.impacts.length).toBeLessThanOrEqual(12);
     const stored = JSON.parse(await readFile(path.join(projectDir(id), 'physics.json'), 'utf8'));
     expect(stored.tracks.box.p.length).toBe(61 * 3);
   });
