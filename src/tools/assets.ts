@@ -8,16 +8,40 @@ import { importCharacter, retargetAsset } from '../assets/character.ts';
 import { importProcedural } from '../assets/importer.ts';
 import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
-import { addUsed } from '../assets/project-assets.ts';
-import { libraryDir } from '../config.ts';
+import { addUsed, removeUsed } from '../assets/project-assets.ts';
+import { glbInfo, modelWarnings } from '../library/glb-info.ts';
+import { scenePath } from '../scene/validate.ts';
+import { LIVING_REFUSAL } from './asset-plan.ts';
+import { libraryDir, projectDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
 import { searchLibrary } from '../library/search.ts';
 import { updateMeta } from '../library/write.ts';
-import { prepareStep } from '../project/inputs.ts';
+import { draftFromFiles, prepareStep } from '../project/inputs.ts';
 import type { ServerOptions } from '../server.ts';
 import { toolResult } from './util.ts';
 
 const Kind = z.enum(['object', 'environment', 'hdri', 'material', 'procedural']);
+
+const Subject = z
+  .enum(['prop', 'machine', 'scenery', 'creature', 'person'])
+  .describe('What the model is. Creatures and people are refused: build those as rigged models (asset_create_character or asset_import).');
+
+/** The narration length in seconds (end of the last word), or undefined before narration. */
+async function narrationSec(id: string): Promise<number | undefined> {
+  try {
+    const words = JSON.parse(await readFile(path.join(projectDir(id), 'audio', 'words.json'), 'utf8')) as { words?: { end: number }[] } | { end: number }[];
+    const list = Array.isArray(words) ? words : (words.words ?? []);
+    return list.length ? list[list.length - 1].end : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Triangle and clip-length warnings for a model just added to the library. */
+async function warningsFor(id: string, assetId: string, triangles: number | undefined): Promise<string[]> {
+  const { modelPath } = await readAsset(assetId);
+  return modelWarnings(await glbInfo(modelPath), triangles, await narrationSec(id));
+}
 
 export function registerAssetTools(server: McpServer, _opts: ServerOptions): void {
   server.registerTool(
@@ -47,10 +71,12 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         '(Mesh/Group) built in metres with realistic PBR materials (MeshStandardMaterial/MeshPhysicalMaterial). rng() is a ' +
         'seeded random in [0,1); Math.random is not deterministic. The code runs once in an isolated offline page (no network, ' +
         'no files, 20 s limit); the result is normalized (pivot at base, optional heightM) and stored as model.glb. Free. ' +
-        'Adds the asset to the video. Returns { assetId, ref, stats, thumb }. Needs the storyboard approved.',
+        'Only for props, machines and scenery: animals and people built from code look like toys and are refused. ' +
+        'Adds the asset to the video. Returns { assetId, ref, stats, thumb, warnings? }. Needs the storyboard approved.',
       inputSchema: {
         id: z.string().describe('Project id'),
         code: z.string().min(1),
+        subject: Subject.optional(),
         name: z.string().min(1),
         tags: z.array(z.string()),
         heightM: z.number().positive().optional().describe('Scale the result to this height in metres'),
@@ -58,12 +84,14 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         seed: z.number().int().optional(),
       },
     },
-    ({ id, code, name, tags, heightM, params, seed }) =>
+    ({ id, code, subject, name, tags, heightM, params, seed }) =>
       toolResult(async () => {
+        if (subject === 'creature' || subject === 'person') throw new Error(`Refused: ${LIVING_REFUSAL}`);
         await prepareStep(id, 'assets');
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
-        return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+        const warnings = await warningsFor(id, meta.id, meta.stats?.triangles);
+        return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png'), ...(warnings.length ? { warnings } : {}) };
       }),
   );
 
@@ -136,7 +164,10 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         'in its own folder) or .fbx (converted to GLB; textures are taken from its folder; centimetre FBX is detected). ' +
         'Rigged models keep their animation clips (meta.animations): use one in the scene with "animation": { "clip": ... }. ' +
         'Free. Use it for models the user downloaded, for example from Quaternius (CC0) or Mixamo. Record the licence the ' +
-        'user gives you. Adds the asset to the video. Returns { assetId, ref, stats, animations, thumb }. Needs the storyboard approved.',
+        'user gives you. A model Codex wrote itself (a .glb made by a script) is origin "authored" and must be a prop, machine ' +
+        'or scenery: authored animals and people are refused. Adds the asset to the video. Returns { assetId, ref, stats, ' +
+        'animations, clips (seconds), thumb, warnings? }: show any warnings (heavy model, a clip that is a whole performance) to the user. ' +
+        'Needs the storyboard approved.',
       inputSchema: {
         id: z.string().describe('Project id'),
         path: z.string().min(1).describe('Absolute path of the .glb, .gltf or .fbx file'),
@@ -146,19 +177,29 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         sourceUrl: z.string().optional(),
         heightM: z.number().positive().optional().describe('Scale to this height in metres'),
         rotateY: z.number().optional().describe('Turn about Y (degrees) so the model faces -Z'),
+        origin: z.enum(['downloaded', 'authored']).optional().describe('authored: a model Codex built itself (default downloaded)'),
+        subject: Subject.optional().describe('Required for authored models: prop, machine or scenery'),
       },
     },
-    ({ id, ...input }) =>
+    ({ id, origin, subject, ...input }) =>
       toolResult(async () => {
+        if (origin === 'authored' && (!subject || subject === 'creature' || subject === 'person')) {
+          throw new Error(subject ? `Refused: ${LIVING_REFUSAL}` : 'An authored model needs a subject: prop, machine or scenery.');
+        }
         await prepareStep(id, 'assets');
         const meta = await importFile(input);
-        await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
+        await addUsed(id, { assetId: meta.id, origin: origin ?? 'downloaded', usd: 0 });
+        const { modelPath } = await readAsset(meta.id);
+        const info = await glbInfo(modelPath);
+        const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
         return {
           assetId: meta.id,
           ref: `lib:${meta.id}`,
           stats: meta.stats,
           animations: meta.animations,
+          clips: info.clips,
           thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
+          ...(warnings.length ? { warnings } : {}),
         };
       }),
   );
@@ -251,6 +292,34 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         await writeFile(thumb, png);
         if (meta.thumb !== 'thumb.png') await updateMeta(assetId, { thumb: 'thumb.png' });
         return { thumb };
+      }),
+  );
+
+  server.registerTool(
+    'asset_remove',
+    {
+      title: 'Remove an asset from this video',
+      description:
+        "Takes an asset off this video's asset list (and its contact sheet), for example a superseded version or a model the user " +
+        'rejected. The library keeps the file. Refused while scene.json still uses it. Marks the assets step as a draft again. ' +
+        'Returns { removed, used }.',
+      inputSchema: { id: z.string().describe('Project id'), assetId: z.string() },
+    },
+    ({ id, assetId }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        let scene = '';
+        try {
+          scene = await readFile(scenePath(id), 'utf8');
+        } catch {
+          /* no scene yet */
+        }
+        if (scene.includes(`"lib:${assetId}"`)) {
+          throw new Error(`scene.json still uses lib:${assetId}: change the scene to another asset first`);
+        }
+        const data = await removeUsed(id, assetId);
+        await draftFromFiles(id, 'assets');
+        return { removed: assetId, used: data.used.map((u) => u.assetId) };
       }),
   );
 }

@@ -73,7 +73,7 @@ describe('plugin package', () => {
 
   it('the scene-author skill teaches every craft feature of the scene format', async () => {
     const md = await readFile(path.join(PLUGIN, 'skills', 'scene-author', 'SKILL.md'), 'utf8');
-    for (const word of ['physics', 'restitution', 'kinematic', 'anticipation', 'overshoot', 'followThrough', 'orient', 'wobble', 'squash', 'spring', 'overlays', 'counter', 'shutter', 'handheld', 'focus', 'pull', 'ambience', 'impacts', 'atShot', 'whoosh', 'matchSpeed', 'then', 'T-pose'])
+    for (const word of ['physics', 'restitution', 'kinematic', 'anticipation', 'overshoot', 'followThrough', 'orient', 'wobble', 'squash', 'spring', 'overlays', 'counter', 'shutter', 'handheld', 'focus', 'pull', 'ambience', 'impacts', 'atShot', 'whoosh', 'matchSpeed', 'then', 'T-pose', 'attach', 'childNode', 'Short clips, chained'])
       expect(md, word).toContain(word);
   });
 
@@ -85,6 +85,16 @@ describe('plugin package', () => {
     const mk = await readFile(path.join(PLUGIN, 'skills', 'make-short', 'SKILL.md'), 'utf8');
     expect(mk).toContain('draft: true');
     expect(mk).toContain('style');
+  });
+
+  it('the skills carry the model-quality guardrails', async () => {
+    const read = (s: string) => readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8');
+    const as = await read('assets');
+    for (const word of ['creature', 'decision order', 'With Skin', 'CC0', 'motion test', 'short reusable clips', 'tell the user plainly']) expect(as, word).toContain(word);
+    const rv = (await read('review')).toLowerCase();
+    for (const word of ['dead stops', 'freezes', 'doll look', 'posture', 'faces', 'attach', 'nothing happening', 'doing something']) expect(rv, word).toContain(word);
+    const mk = await read('make-short');
+    for (const word of ['Sol', 'Astra', 'helper agents', 'Previews, then a draft, then the final', 'install-codex.ps1', 'Full access']) expect(mk, word).toContain(word);
   });
 });
 

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -21,12 +22,19 @@ import { readAsset } from '../library/read.ts';
 import { draftFromFiles, prepareStep } from '../project/inputs.ts';
 import { loadProject, saveStateFields } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
-import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
+import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { NO_APPROVAL_CHANNEL } from './project.ts';
 import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
 
 const money = (n: number) => (n > 0 ? '$' + n.toFixed(2) : 'free');
+
+/** Why Codex may not build animals or people from code: they come out as rigid toys that move unnaturally. */
+export const LIVING_REFUSAL =
+  'a creature or person built from code (rigid parts, hand-keyed motion) looks like a toy and moves unnaturally. Use a rigged ' +
+  'model instead: action "character" for a person (asset_create_character), or "import" of a rigged model the user downloaded ' +
+  '(for example a Mixamo character with Mixamo clips, or a CC0 animated animal pack), or "generate" when text-to-3D is on. ' +
+  'If none fits, tell the user and offer those options (see the assets skill); do not fake it.';
 
 /** Tools for the assets checkpoint (spec §5 step 4): the plan (4a) and the contact sheet (4b). */
 export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): void {
@@ -50,6 +58,16 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
           if (it.action === 'import' && !it.path?.trim()) throw new Error(`${where}: an import item needs the model file's path`);
+          if (it.action === 'import' && !existsSync(it.path!)) {
+            throw new Error(
+              `${where}: ${it.path} does not exist. Plan an import only for a file that is on disk (the user downloaded it). ` +
+                'A model Codex would build itself is action "author", and only for props, machines and scenery.',
+            );
+          }
+          if (it.action === 'author' || it.action === 'procedural') {
+            if (it.action === 'author' && !it.subject) throw new Error(`${where}: an author item needs a subject (prop, machine or scenery)`);
+            if (it.subject === 'creature' || it.subject === 'person') throw new Error(`${where}: ${LIVING_REFUSAL}`);
+          }
           if (it.action === 'reuse') {
             if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);
             await readAsset(it.assetId);
@@ -90,7 +108,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
             description: 'Approving allows the listed downloads and paid generations (each paid one still shows its cost).',
           });
         }
-        if (!yes) return { approved: false, message: 'Not approved by user. Ask the user what to change in the plan.' };
+        if (!yes) return { approved: false, message: `Not approved by user. Ask the user what to change in the plan. ${NO_FORM_HINT}` };
         const now = await readProjectAssets(id);
         if (!now.plan || planHash(now.plan) !== shown) {
           throw new Error('Not approved: the plan changed while the user was being asked. Show the new plan and ask again.');
@@ -123,8 +141,11 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
       title: "Contact sheet of the video's assets (checkpoint 4b)",
       description:
         'Renders assets/contact-sheet.png: one thumbnail per asset this video uses, marked reused / downloaded / generated / ' +
-        'procedural, with its cost and licence. Show it to the user, then call approve_step(assets). Needs the asset plan approved. ' +
-        'Marks the assets step as a draft. Returns { file, assets[{ assetId, ref, name, kind, origin, usd }], totalUsd }.',
+        'procedural / authored, with its cost and licence. For every animated model it also renders a motion test, ' +
+        'assets/motion-<assetId>.png (a turntable row and frames across each clip). Show the sheet AND each motion test to the ' +
+        'user, with your honest critique of the motion (see the review skill), then call approve_step(assets). Needs the asset ' +
+        'plan approved. Marks the assets step as a draft. Returns { file, motion[{ assetId, file, clips }], assets[{ assetId, ref, ' +
+        'name, kind, origin, usd }], totalUsd }.',
       inputSchema: { id: z.string() },
     },
     ({ id }) =>
@@ -135,6 +156,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           throw new Error('This video uses no assets yet. Add them with use_asset, asset_fetch_polyhaven, asset_generate_3d or asset_create_procedural.');
         }
         const rows: { assetId: string; ref: string; name: string; kind: string; origin: string; usd: number }[] = [];
+        const motion: { assetId: string; file: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[] }[] = [];
         const sheet = await withBakery(async (b) => {
           const cards: Card[] = [];
           for (const u of data.used) {
@@ -148,16 +170,22 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
               png = await b.thumbnail(meta.kind === 'hdri' ? { hdr: bytes } : { glb: bytes });
               await writeFile(thumbPath, png);
             }
+            if (meta.kind !== 'hdri' && meta.animations.length > 0) {
+              const strip = await b.motionStrip(await readFile(modelPath));
+              const file = await writeProjectFile(id, `assets/motion-${u.assetId}.png`, strip.png);
+              motion.push({ assetId: u.assetId, file, clips: strip.clips });
+            }
             const size = meta.stats ? ' · ' + meta.stats.height_m.toFixed(2) + ' m' : '';
             const licence = meta.license.startsWith('CC0') ? 'CC0' : meta.license.split(':')[0];
-            cards.push({ png, title: meta.name, badge: u.origin, note: money(u.usd) + ' · ' + licence + size });
+            const anim = meta.animations.length ? ` · ${meta.animations.length} clip${meta.animations.length > 1 ? 's' : ''}` : '';
+            cards.push({ png, title: meta.name, badge: u.origin, note: money(u.usd) + ' · ' + licence + size + anim });
             rows.push({ assetId: u.assetId, ref: 'lib:' + u.assetId, name: meta.name, kind: meta.kind, origin: u.origin, usd: u.usd });
           }
           return b.contactSheet(cards, 'Assets for ' + id);
         });
         const file = await writeProjectFile(id, 'assets/contact-sheet.png', sheet);
         await draftFromFiles(id, 'assets');
-        return { file, assets: rows, totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100 };
+        return { file, motion, assets: rows, totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100 };
       }),
   );
 }

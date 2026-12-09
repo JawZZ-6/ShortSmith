@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when looking at shortsmith preview frames, a draft or a rendered short before showing them to the user, or when the user says a frame or video looks wrong (wrong scale, clipping, floating objects, empty frames, unreadable captions, too dark, robotic or busy motion, overlays in the way).
+description: Use when looking at shortsmith preview frames, a motion test, a draft or a rendered short before showing them to the user, or when the user says a frame or video looks wrong (wrong scale, clipping, floating objects, empty frames, unreadable captions, too dark, robotic, stiff or unnatural motion, a creature that looks like a toy, hands that miss what they hold, overlays in the way).
 ---
 
 # Review frames
@@ -24,6 +24,8 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Overlays | A label or arrow pointing at nothing, covering the captions or the subject's face, two callouts fighting | Fix the `anchor` object or offset; move it away from the caption `placement`; stagger `start`/`end` |
 | Physics | Bodies resting inside each other, falling through the floor, flying off screen | Start bodies apart and above the ground; check `fellOut` in the `validate_scene` report; a fixed floor or `ground` |
 | Focus | The sharp plane on the wrong thing | `dof.focus` keys follow the narration's subject |
+| Contacts | A hand near a sword, cup or rope it should hold, but the object stays put or floats beside the hand; a carried thing sliding through the palm | Add `attach` to the held object (its `to` the holder, `node` the hand bone) for the time it is held |
+| Doing something | The focal subject is in frame but not acting (standing in an idle while the narration describes action) | Give it a clip or motion for that moment; cut to what is happening |
 
 Between frames and across the previews (the craft check):
 
@@ -32,7 +34,21 @@ Between frames and across the previews (the craft check):
 - **Constant motion**: if every shot drifts and nothing ever holds still, add a static hold after the key moment.
 - **Robotic motion**: linear moves that start and stop dead. Add anticipation, overshoot, `orient`, a squash on landing (see `scene-author`).
 - **Shot length variety**: all shots the same length feels mechanical.
+- **Nothing happening**: no shot holds more than about 3 s with no motion, no action and no new information. Cut it shorter or give it something to do.
 - If a draft video exists (`out/draft.mp4`), timing and motion are judged best there; frames only show composition.
+
+## Motion checks (motion tests, previews and drafts)
+
+Creatures and people are judged hardest. Check each and say what you see:
+
+- **Dead stops**: a limb or body moves, stops completely, then moves again. Real bodies ease and overlap (the arm settles while the body still turns).
+- **Freezes**: a pose held for more than about 1.5 s. The motion test row title shows the longest freeze in a clip; anything over 1.5 s on a living thing fails, except a deliberate held beat.
+- **Doll look**: a creature made of rigid parts that rotate as blocks, no bending, no follow-through in tail, ears or hair. Means it was built from code, not rigged: go back to the assets skill's character decision order.
+- **Posture**: the species' real stance (a monkey is a crouched quadruped that knuckle-walks and climbs; a cat slinks low; a person stands upright). A monkey standing like a person reads as a costume.
+- **Faces**: eyes that stare without blinking, mouths that never move while the narration says they talk, faces too human on an animal. If it is uncanny, keep the face small in frame or turned away.
+- **One clip for everything**: the same clip on a loop for a whole fight, or one long clip timed to the narration. Use short clips chained with `animation.then`.
+
+A failing motion test is a reason to change the asset, not to hope the camera hides it. Tell the user plainly what fails and what you propose.
 
 ## Reporting to the user
 

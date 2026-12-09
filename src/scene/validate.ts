@@ -8,6 +8,7 @@ import { bodySizes, ensurePhysics } from '../physics/store.ts';
 import { resolveSound } from '../sfx/cues.ts';
 import { hasSfx } from '../sfx/library.ts';
 import { applyStyle } from '../style/apply.ts';
+import { checkAttachments, clipWarnings } from './attach.ts';
 import { projectStyle } from '../style/store.ts';
 
 export interface ValidationError {
@@ -180,6 +181,8 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
     });
   }
 
+  for (const e of await checkAttachments(scene)) add(e.path, e.message);
+
   if (scene.physics) {
     const sizes = await bodySizes(scene);
     const seen = new Set<string>();
@@ -350,7 +353,8 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  const warn = parsed.warnings.length ? { warnings: parsed.warnings } : {};
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : await clipWarnings(parsed.scene))];
+  const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {
     const bake = (await ensurePhysics(projectId, parsed.scene))!;

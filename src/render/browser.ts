@@ -10,6 +10,7 @@ import { assetIdOf, parseWordsFile, type Scene, type Word } from '../scene/schem
 import { loadScene, resolveProjectFile } from '../scene/validate.ts';
 import { ensurePhysics } from '../physics/store.ts';
 import type { PhysicsBake } from '../physics/track.ts';
+import { buildGuard } from '../version.ts';
 
 export interface Renderer {
   scene: Scene;
@@ -20,6 +21,8 @@ export interface Renderer {
   warning?: string;
   /** PNG bytes of frame i (drawn at t = i / fps). */
   frame(i: number): Promise<Buffer>;
+  /** World positions of objects or their named nodes (bones) at time t: for tests and debugging. */
+  inspect(t: number, queries: { object: string; node?: string }[]): Promise<[number, number, number][]>;
   close(): Promise<void>;
 }
 
@@ -127,6 +130,7 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
   } catch {
     throw new Error(`Render page not built (${PAGE_DIR}). Run "npm run build:page".`);
   }
+  buildGuard.check();
 
   const files = new Map<string, string>();
   const assetUrls: Record<string, string> = {};
@@ -200,6 +204,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
           `Rendering frame ${i}`,
         );
         return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+      },
+      async inspect(t, queries) {
+        return withTimeout(page.evaluate(([tt, q]) => window.shortsmith.inspect(tt, q), [t, queries] as const), frameMs, 'Inspecting the scene');
       },
       close: cleanup,
     };

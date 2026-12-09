@@ -6,11 +6,12 @@
  *   node scripts/build-page.ts        (npm run build:page)
  */
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
+import { hashSources, type BuildInfo } from '../src/version.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,6 +45,24 @@ async function swapIn(staged: string, target: string): Promise<void> {
   await rm(old, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
 }
 
+/** A vite plugin that records the project source files a bundle is made from (for dist/build.json). */
+function collectSources(into: Set<string>): Plugin {
+  return {
+    name: 'shortsmith-collect-sources',
+    generateBundle(_opts, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        for (const id of chunk.moduleIds) {
+          if (id.startsWith('\0') || id.includes('node_modules')) continue;
+          const file = id.split('?')[0];
+          const rel = path.relative(ROOT, file);
+          if (!rel.startsWith('..') && !path.isAbsolute(rel) && existsSync(file)) into.add(rel.split(path.sep).join('/'));
+        }
+      }
+    },
+  };
+}
+
 /** Builds both bundles into dist/ (or distDir), atomically per bundle. Returns the output files. */
 export async function buildPages(opts: { distDir?: string; quiet?: boolean } = {}): Promise<string[]> {
   const distDir = opts.distDir ?? path.join(ROOT, 'dist');
@@ -51,10 +70,28 @@ export async function buildPages(opts: { distDir?: string; quiet?: boolean } = {
   await mkdir(stage, { recursive: true });
   try {
     const logLevel = opts.quiet ? 'error' : 'warn';
-    await build({ configFile: path.join(ROOT, 'vite.config.ts'), logLevel, build: { outDir: path.join(stage, 'render-page'), emptyOutDir: true } });
-    await build({ configFile: path.join(ROOT, 'vite.bake.config.ts'), logLevel, build: { outDir: path.join(stage, 'bake'), emptyOutDir: true } });
+    const sources = new Set<string>();
+    await build({
+      configFile: path.join(ROOT, 'vite.config.ts'),
+      logLevel,
+      plugins: [collectSources(sources)],
+      build: { outDir: path.join(stage, 'render-page'), emptyOutDir: true },
+    });
+    await build({
+      configFile: path.join(ROOT, 'vite.bake.config.ts'),
+      logLevel,
+      plugins: [collectSources(sources)],
+      build: { outDir: path.join(stage, 'bake'), emptyOutDir: true },
+    });
     verifyBuild(stage);
+    if (sources.size === 0) throw new Error('The build recorded no source files');
     for (const dir of ['render-page', 'bake']) await swapIn(path.join(stage, dir), path.join(distDir, dir));
+    // Last, so a running server sees the new build id only once the new bundles are in place (see src/version.ts).
+    const list = [...sources].sort();
+    const info: BuildInfo = { hash: hashSources(ROOT, list), sources: list, builtAt: new Date().toISOString() };
+    const tmp = path.join(distDir, `build.json.${randomUUID().slice(0, 8)}`);
+    await writeFile(tmp, JSON.stringify(info, null, 2) + '\n');
+    await rename(tmp, path.join(distDir, 'build.json'));
     return verifyBuild(distDir);
   } finally {
     await rm(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});

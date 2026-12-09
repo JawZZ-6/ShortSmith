@@ -82,6 +82,24 @@ A character stands in a T-pose unless a clip plays, so always give it an `animat
 - `then`: later clips from their `at` time, with a 0.25 s crossfade: run, then stop and wave; walk, then Idle. Put `at` just after the path's `to`. `Jump` does not loop (set `"loop": false`); it crouches for 0.35 s before it leaves the ground.
 - `speed` (default 1) plays a clip faster or slower when there is no path (an Idle at 0.8 feels calmer).
 - A follow shot or a slow orbit on a moving character reads best; keep the whole body in frame for walks and runs.
+- **Short clips, chained.** Build a performance from short clips: `{ "clip": "Idle", "then": [{ "clip": "Punch", "at": 2.1, "loop": false }, { "clip": "Idle", "at": 2.9 }] }`. Time each `at` to the narration word it illustrates (audio/words.json). Two segments in a row may not use the same clip. `validate_scene` warns about clips over 8 s and clips as long as the video: those are baked performances; ask for short clips instead.
+- Living things never stand still in a pose: an Idle under every pause, and nothing held frozen for more than about 1.5 s.
+
+## Holding things (attach)
+
+A hand that grabs something must carry it: a sword, a cup, a banana, a rope. Give the held object an `attach` list. While a hold is active the object rides on a node of the other object and its own `motion` is ignored; outside every hold it is where its transform and motions put it.
+
+```json
+{ "id": "banana", "asset": "lib:banana-01", "transform": { "position": [0.6, 0, 0.2], "scale": 1 },
+  "attach": [{ "to": "kid", "node": "mixamorigRightHand", "from": 2.4, "until": 5.0, "offset": [0, 0.06, 0.03], "rotation": [0, 0, 90] }] }
+```
+
+- `to`: the holder's id. `node`: a bone or named part of the holder (Mixamo hands: `mixamorigRightHand`, `mixamorigLeftHand`; head: `mixamorigHead`). Without `node` the object rides on the holder's origin (a rider on a cart).
+- `childNode`: the part of the held object that sits on the node, e.g. a character hanging by its hand from a bar: `{ "to": "bar", "childNode": "mixamorigLeftHand" }`.
+- `offset` (metres) and `rotation` (degrees) are in the node's own frame: nudge the object into the palm. Check it in a close preview frame.
+- `from` and `until` (default: the end) are the time it is held. Holds of one object may not overlap. Put the pick-up `from` on the frame the hand reaches the object, and place the object there before it (on a table, the ground): it then jumps into the hand at `from`, so make the hand meet it.
+- Holds can chain (a cup in a hand of a rider on a horse) but not loop. An object with a physics body cannot be held. A camera that follows a held object follows where its own motions would put it, so frame the holder instead.
+- `validate_scene` names unknown nodes and suggests close names from the model.
 
 ## Animation principles (make motion feel hand-animated, not robotic)
 

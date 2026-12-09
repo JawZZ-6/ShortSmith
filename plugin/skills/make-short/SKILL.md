@@ -34,9 +34,9 @@ The state on disk is the truth. A step the user approved yesterday is approved; 
 
 Every video has a look: colour grade, grain, motion blur, camera sway, caption colours, sound set. Once the narration is approved, call `style_list` and show the user the presets (name and one line each): natural, warm-film, neon-night, clean-studio, storybook, plus any they saved. Suggest one that fits the script. When they pick, call `project_set_style` with that name. If they describe a look none of the presets has ("like an old VHS tape"), read the closest with `style_get`, change what differs and save it with `style_save` under a new name, then set it. The scene inherits the style; changing it later makes an approved scene stale.
 
-## Draft before final
+## Previews, then a draft, then the final
 
-At the scene checkpoint, offer a draft: `render_video` with `draft: true` renders `out/draft.mp4` at half resolution and 15 fps with no motion blur, a few times faster than the final. It needs no extra approval and never replaces `final.mp4`. Show its path; the user watches it for timing and motion, then approves the scene for the final render.
+Always in this order, never straight to the final: `preview_frames` (seconds) until the frames pass the review skill, then a draft, then on the user's approval the final. At the scene checkpoint, render a draft: `render_video` with `draft: true` renders `out/draft.mp4` at half resolution and 15 fps with no motion blur, a few times faster than the final. It needs no extra approval and never replaces `final.mp4`. Show its path; the user watches it for timing and motion, then approves the scene for the final render.
 
 ## The checkpoint protocol (every step, no exceptions)
 
@@ -45,7 +45,7 @@ At the scene checkpoint, offer a draft: `render_video` with `draft: true` render
 3. **Ask**: "Approve this step, or tell me what to change." Then stop and wait for the user's reply.
 4. If the user asks for changes: redo **only this step**, save again, show it again, ask again.
 5. If the user's reply is an explicit yes to **this** step ("approve", "yes", "looks good", "ship it"): call `approve_step` (or `approve_asset_plan`). The server asks the user once more through Codex; that second confirmation is theirs to give, not yours.
-6. If `approve_step` returns "Not approved by user", ask what to change. Do not call it again until the user has said yes again in chat.
+6. If `approve_step` returns "Not approved by user", ask what to change. Do not call it again until the user has said yes again in chat. If the user says they never saw an approval form, the chat is in Codex "Full access" mode, which declines forms by itself: ask them to switch to a mode that asks for approval, then call it again.
 7. Only after the step is approved, move to the next step.
 
 When the user wants to change an earlier, approved step: redo that step, get it approved, then redo every later step the server marks stale, each with its own checkpoint.
@@ -54,9 +54,15 @@ When the user wants to change an earlier, approved step: redo that step, get it 
 
 By default shortsmith runs in **free mode**: the Kokoro voice runs on this computer, text-to-3D is off and the budget is $0, so nothing can be charged. Plan with free sources only (library, Poly Haven, procedural). If the user installed paid mode, narration with ElevenLabs and text-to-3D with Meshy cost money: the server asks the user to confirm each paid call and enforces a per-video budget (default $5). Always show the estimated cost at the checkpoint before the paid work. Never retry a paid call that failed without telling the user; a failed generation may still have been charged.
 
-## Model choice
+## Model choice and speed
 
-Script, storyboard and simple scenes work well on GPT-6.2 Sol. For scenes with many objects, several camera moves or tricky composition, tell the user once that switching to GPT-6.2 Astra in Codex usually gives better scenes; the plugin cannot switch models itself.
+Script, narration, storyboard, assets and render are routine: GPT-6.2 Sol at normal effort does them well and fast. Only writing the scene (step 5) gains from GPT-6.2 Astra; tell the user once, at step 5, that switching to Astra for the scene and back to Sol afterwards is usually best. Higher effort settings (Ultra) mostly add waiting. The plugin cannot switch models itself.
+
+Keep helper agents to a minimum: do the steps yourself, in this chat, one tool call at a time. Never start a separate MCP server process or a subagent to run shortsmith tools; the server already connected to this chat is the one that knows the project.
+
+## When the server says it was updated
+
+If a render or preview tool says shortsmith was updated or rebuilt while Codex was running, the server in this chat is older than the render page. Tell the user to restart Codex (and, after a plugin update, to run `scripts\install-codex.ps1` first); do not work around it. `project_status` shows the version (`shortsmith.version`, `upToDate`).
 
 ## Red flags: stop if you catch yourself
 

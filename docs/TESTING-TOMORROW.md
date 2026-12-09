@@ -17,6 +17,21 @@ Craft features on `feat/craft`, all done and tested:
 - Procedural rigged characters (`asset_create_character`): stylized people with Idle, Walk, Run, Jump and Wave. `asset_retarget` copies clips between rigs with Mixamo bone names. In scenes, `animation.then` chains clips with crossfades, and `matchSpeed` ties Walk and Run to the path so the feet don't slide.
 - The skills teach Codex every craft tool: picking a style, offering a draft, physics, principles, graphics, camera feel, sound and characters.
 
+Model-quality guardrails (added after the monkey-vs-robot test):
+
+- Creatures and people can no longer be built from code. `save_asset_plan` refuses `author` or `procedural` items with subject "creature" or "person", and so do `asset_import` with `origin: "authored"` and `asset_create_procedural`. The assets skill gives Codex a decision order for anything alive: the character builder, then an imported rigged model with mocap (it tells you exactly what to download from Mixamo or a CC0 animal pack), then tells you plainly when there is no good free option.
+- An import plan item must name a file that exists.
+- Warnings on import: models over about 50,000 triangles, clips over 8 s, and a clip as long as the narration (a baked performance like the 48.7 s "BananaPerformance"). `validate_scene` repeats the clip warnings. The skills require short clips chained with `animation.then`.
+- The contact sheet also writes a **motion test** per animated model (`assets/motion-<id>.png`): a turntable and six frames from each clip, with the longest freeze. On the test monkey it shows a 4 s freeze inside its one clip. The review skill tells Codex what to check (dead stops, freezes over 1.5 s, doll look, wrong posture, uncanny faces).
+- `attach` in the scene: an object rides on a bone or part of another object for a time range, so a hand that grabs a banana really carries it. Validation names unknown bones and suggests close names.
+- Review checks for framing: the subject is visible and doing something, and no shot holds over about 3 s with nothing happening.
+- `asset_remove` takes an asset off a video (refused while the scene uses it). Hand-made models show as "authored" on the contact sheet.
+- A version check: `project_status` shows `shortsmith.version` and `upToDate`. If `dist/` is rebuilt while Codex is running, previews and renders stop with "Restart Codex" instead of rendering frozen poses from a mismatched page. A refused approval now says that Codex's **Full access** mode declines approval forms by itself.
+
+**Before your next test:** run `scripts\install-codex.ps1` again (Codex copies the skills at install time, so it still has the old ones), then restart Codex. Check `project_status` shows `upToDate: true`.
+
+**Model and speed.** Use GPT-6.2 **Sol** at normal effort for everything except writing the scene; switch to **Astra** for step 5 (scene) only, then back. The script, storyboard, asset and render steps are routine tool calls that Sol does as well and much faster; the scene is the one step that needs spatial reasoning. Ultra effort mostly adds waiting: in the monkey test, the preview tool itself took 4 s, while the 21 minutes before it were Codex thinking and waiting on rate limits. The skills now say: no helper agents, previews first, then a draft, then the final.
+
 **Your Codex runs the server from this folder.** `feat/craft` is checked out here and `dist/` is built for it. After pulling in new commits, run `npm run build:page` (it swaps the build in atomically and prints what it built), then restart Codex.
 
 ## 0. Sanity check without Codex (free, about 2 minutes)
@@ -86,13 +101,18 @@ Things to watch for, and report back:
 - [ ] Does Codex offer a style before the scene, and a draft render before the final one?
 - [ ] Ask for a short with a person in it ("someone running to catch a bus"). Does Codex plan a character, give it a path with `matchSpeed`, and say that it is a stylized figure?
 - [ ] Ask for something that falls or crashes. Does Codex use physics, and do you hear the impacts?
+- [ ] Ask for a short with an animal in it. Does Codex refuse to build the animal from code, and instead tell you what to download (or use the character builder for a person)?
+- [ ] Does Codex show the motion test PNGs at the asset checkpoint and critique them honestly?
+- [ ] Ask for someone picking something up. Does the scene use `attach`, and does the object stay in the hand in the preview?
 - [ ] Are any tools listed twice? That would mean the plugin's server copy also started; see the troubleshooting table.
 
 ## 3. If something goes wrong
 
 | Symptom | Fix |
 |---------|-----|
-| "Not approved by user" with no form shown | Codex auto-rejected the elicitation. Check that the active `approval_policy` has `mcp_elicitations = true`, including in any `[profiles.*]` you use. |
+| "Not approved by user" with no form shown | Codex auto-rejected the elicitation. In **Full access** mode Codex declines every approval form: switch the chat to a mode that asks for approval. Otherwise check that the active `approval_policy` has `mcp_elicitations = true`, including in any `[profiles.*]` you use. |
+| Preview or render: "shortsmith was updated while Codex was running" | `dist/` was rebuilt after Codex started its server. Restart Codex. |
+| Preview or render: "The render page in dist/ was built from different code than this server runs" | Run `npm run build:page`, then restart Codex. |
 | "Cannot ask the user for approval: this MCP client does not support elicitation" | Your Codex build lacks form elicitation. Use the `--approval=client` fallback in [codex-setup.md](codex-setup.md). |
 | Tool calls time out during render | `tool_timeout_sec` is not applied. Check `[mcp_servers.shortsmith]` in config.toml. |
 | shortsmith tools appear twice, or "server shortsmith already exists" | The plugin's own `mcp.json` server also started. Try `[plugins."shortsmith@shortsmith-local".mcp_servers.shortsmith]` `enabled = false`, or delete `plugin/mcp.json` and reinstall the plugin. |

@@ -153,9 +153,29 @@ export const ObjectSchema = z.strictObject({
       then: z.array(z.strictObject({ ...clipSegment, at: nonNegTime })).optional(),
     })
     .optional(),
+  /**
+   * Holds: from `from` until `until` (or the end), this object rides on a node (bone or named part) of another object,
+   * so a hand that grabs something really carries it. node: in the other object (default its origin). childNode: the
+   * node of this object that sits on it (default this object's origin), e.g. a wrist hanging from a hand. offset (metres)
+   * and rotation (degrees) shift it from the node. While held, this object's own motions are ignored.
+   */
+  attach: z
+    .array(
+      z.strictObject({
+        to: z.string().min(1),
+        node: z.string().min(1).optional(),
+        childNode: z.string().min(1).optional(),
+        from: nonNegTime,
+        until: nonNegTime.optional(),
+        offset: Vec3.optional(),
+        rotation: Vec3.optional(),
+      }),
+    )
+    .optional(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
 export type SceneObject = z.infer<typeof ObjectSchema>;
+export type Attach = NonNullable<SceneObject['attach']>[number];
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
 const projectFile = z.string().min(1);

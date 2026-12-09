@@ -141,8 +141,18 @@ Restart Codex. Open the plugin browser (the Plugins Directory in the desktop app
 1. In Codex, ask "list my shortsmith projects". Codex calls `project_list`, which proves the server runs.
 2. Ask "make a 30-second short about rubber ducks". The `make-short` skill starts, writes a script and asks you to approve it.
 3. Say "approve". Codex calls `approve_step`, and **you** must get a form titled "Approve script for …". Answer it; the step becomes approved.
-   - If the tool says "Not approved by user" without showing a form, Codex auto-rejected the elicitation. Check `mcp_elicitations = true` (section 4).
+   - If the tool says "Not approved by user" without showing a form, Codex auto-rejected the elicitation. Codex's **Full access** mode declines every MCP form by itself: switch the chat to a mode that asks for approval. Otherwise check `mcp_elicitations = true` (section 4).
    - If the tool says the client cannot show approval prompts, your Codex build lacks form elicitation. See "Fallback" below.
+
+## Updates and the version check
+
+Codex starts the shortsmith server once and copies the plugin's skills when you install it. After updating shortsmith:
+
+1. `npm run build:page` (rebuilds the render page in `dist/` and writes `dist/build.json`, a hash of the code it was built from).
+2. Rerun `scripts\install-codex.ps1` so Codex copies the new skills.
+3. Restart Codex.
+
+The server compares `dist/build.json` with the code it started with. If the page was rebuilt while Codex was running, previews and renders stop with "shortsmith was updated … Restart Codex" instead of rendering with a mismatched page. `project_status` reports `shortsmith.version`, the two hashes and `upToDate`.
 
 ## Why approval works this way
 

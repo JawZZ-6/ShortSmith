@@ -18,6 +18,7 @@ import fontUrl from '@fontsource/noto-sans/files/noto-sans-latin-800-normal.woff
 import { evaluateScene, type EvaluateContext, type FrameState } from '../src/runtime/evaluate.ts';
 import { blurSampleTimes, focusDistanceAt } from '../src/runtime/camera-feel.ts';
 import { drawOverlays } from './overlays.ts';
+import { activeAttach, attachOrder, sanitizeNodeName } from '../src/runtime/attach-pose.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
 import type { PhysicsBake } from '../src/physics/track.ts';
 import { CAPTION_FONT_FAMILY, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
@@ -48,6 +49,8 @@ interface Runtime {
   fps: number;
   /** Drafts skip motion blur. */
   noBlur: boolean;
+  /** Objects with holds (attach), parents first. */
+  holdOrder: string[];
 }
 
 export interface LoadOptions {
@@ -281,6 +284,7 @@ async function load(
     accum,
     fps: opts.fps ?? scene.format.fps,
     noBlur: opts.noBlur ?? false,
+    holdOrder: attachOrder(scene),
   };
   // Compile shaders up front so the first captured frame is not special.
   renderer.compile(three, camera);
@@ -318,6 +322,7 @@ function applyState(t: number): FrameState {
       o.mixer.update(0);
     }
   }
+  applyHolds(t, state);
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;
   camera.updateProjectionMatrix();
@@ -325,6 +330,76 @@ function applyState(t: number): FrameState {
   camera.updateMatrixWorld();
   if (rt!.bokeh) (rt!.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = focusDistanceAt(scene, state, ctx, t);
   return state;
+}
+
+const _m = new THREE.Matrix4();
+const _rel = new THREE.Matrix4();
+const _off = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const _rp = new THREE.Vector3();
+const _rq = new THREE.Quaternion();
+const ONE = new THREE.Vector3(1, 1, 1);
+
+function findNode(root: THREE.Object3D, name: string | undefined, owner: string): THREE.Object3D {
+  if (!name) return root;
+  const n = root.getObjectByName(sanitizeNodeName(name));
+  if (!n) throw new Error(`object "${owner}" has no node "${name}"`);
+  return n;
+}
+
+/**
+ * Holds (objects[].attach): an object rides on a node of another object. Its root is placed so that its childNode (or
+ * its origin) sits on the parent's node, turned with it, shifted by offset/rotation; its own scale is kept. Applied
+ * after every object is posed, parents before children, and written back to the frame state for overlays.
+ */
+function applyHolds(t: number, state: FrameState): void {
+  const { scene, objects } = rt!;
+  for (const id of rt!.holdOrder) {
+    const o = scene.objects.find((x) => x.id === id)!;
+    const a = activeAttach(o, t, scene.format.duration);
+    if (!a) continue;
+    const child = objects.get(id);
+    const parent = objects.get(a.to);
+    if (!child || !parent) continue;
+    parent.root.updateMatrixWorld(true);
+    findNode(parent.root, a.node, a.to).matrixWorld.decompose(_p, _q, _s);
+    const r = (a.rotation ?? [0, 0, 0]).map((d) => THREE.MathUtils.degToRad(d)) as [number, number, number];
+    _off.compose(new THREE.Vector3(...(a.offset ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), ONE);
+    _m.compose(_p, _q, ONE).multiply(_off);
+    _m.decompose(_p, _q, _s);
+    if (a.childNode) {
+      // Where the child's node sits in the child's own frame (with its current pose and scale).
+      child.root.updateMatrixWorld(true);
+      _rel.copy(child.root.matrixWorld).invert().multiply(findNode(child.root, a.childNode, id).matrixWorld);
+      _rel.decompose(_rp, _rq, _s);
+      _rp.multiply(child.root.scale);
+      _q.multiply(_rq.invert());
+      _p.sub(_rp.applyQuaternion(_q));
+    }
+    child.root.position.copy(_p);
+    child.root.quaternion.copy(_q);
+    child.root.updateMatrixWorld(true);
+    const f = state.objects[id];
+    if (f) {
+      f.position = [_p.x, _p.y, _p.z];
+      f.quaternion = [_q.x, _q.y, _q.z, _q.w];
+    }
+  }
+}
+
+/** Test and debugging aid: poses time t and returns world positions of objects or their named nodes. */
+function inspect(t: number, queries: { object: string; node?: string }[]): Vec3[] {
+  if (!rt) throw new Error('shortsmith.load() has not been called');
+  applyState(t);
+  return queries.map((q) => {
+    const o = rt!.objects.get(q.object);
+    if (!o) throw new Error(`unknown object "${q.object}"`);
+    o.root.updateMatrixWorld(true);
+    const v = findNode(o.root, q.node, q.object).getWorldPosition(new THREE.Vector3());
+    return [v.x, v.y, v.z];
+  });
 }
 
 /**
@@ -361,7 +436,7 @@ async function renderFrame(i: number): Promise<void> {
 
 declare global {
   interface Window {
-    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; ready: true };
+    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; inspect: typeof inspect; ready: true };
   }
 }
-window.shortsmith = { load, renderFrame, ready: true };
+window.shortsmith = { load, renderFrame, inspect, ready: true };

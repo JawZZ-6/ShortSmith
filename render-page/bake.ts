@@ -295,7 +295,7 @@ export interface Card {
   note: string;
 }
 
-const BADGE_COLORS: Record<string, string> = { reused: '#2e7d32', downloaded: '#1565c0', generated: '#ad1457', procedural: '#ef6c00' };
+const BADGE_COLORS: Record<string, string> = { reused: '#2e7d32', downloaded: '#1565c0', generated: '#ad1457', procedural: '#ef6c00', authored: '#6d4c41' };
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
@@ -339,6 +339,132 @@ export async function contactSheet(args: { cards: Card[]; title?: string }) {
   }
   const url = canvas.toDataURL('image/png');
   return url.slice(url.indexOf(',') + 1);
+}
+
+/**
+ * A motion test of an animated model for the asset checkpoint: a turntable row (the first clip's first pose, turned
+ * through 360°), then one row per clip with frames spread evenly over the clip. Same camera and scale everywhere, so
+ * dead stops, freezes and stiff poses show up before the user approves the model.
+ */
+export async function motionStrip(args: { glb: string; size?: number; frames?: number; maxClips?: number }) {
+  const size = args.size ?? 220;
+  const n = Math.max(2, args.frames ?? 6);
+  const gltf = await loadGltf('model.glb', { 'model.glb': args.glb });
+  const clips = gltf.animations.slice(0, args.maxClips ?? 4);
+  const renderer = makeRenderer(size);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#c7ccd4');
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const key = new THREE.DirectionalLight(0xffffff, 1.2);
+  key.position.set(3, 5, 4);
+  scene.add(key);
+  const root = gltf.scene;
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const pose = (clip: THREE.AnimationClip | undefined, t: number) => {
+    mixer.stopAllAction();
+    if (clip) {
+      const a = mixer.clipAction(clip);
+      a.reset();
+      a.play();
+      a.time = Math.min(t, Math.max(0, clip.duration - 1e-4));
+      mixer.update(0);
+    }
+    root.updateMatrixWorld(true);
+  };
+  const timeAt = (clip: THREE.AnimationClip, k: number) => (clip.duration * k) / (n - 1);
+  // One framing for every frame: the union of the model's extent over all sampled poses (a sphere, so turning fits).
+  const box = new THREE.Box3();
+  pose(clips[0], 0);
+  box.expandByObject(root, true);
+  for (const clip of clips) {
+    for (let k = 0; k < n; k++) {
+      pose(clip, timeAt(clip, k));
+      box.expandByObject(root, true);
+    }
+  }
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+  const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05;
+  camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.45, 0.3, 1).normalize(), dist);
+  camera.near = dist / 100;
+  camera.far = dist * 10;
+  camera.updateProjectionMatrix();
+  camera.lookAt(sphere.center);
+
+  const label = 26;
+  const rows = 1 + clips.length;
+  const canvas = document.createElement('canvas');
+  canvas.width = n * size;
+  canvas.height = rows * (size + label);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#14171c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textBaseline = 'top';
+  const row = (r: number, title: string, draw: (k: number) => string) => {
+    const y = r * (size + label);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText(fitText(ctx, title, canvas.width - 16), 8, y + 4);
+    for (let k = 0; k < n; k++) {
+      const caption = draw(k);
+      renderer.render(scene, camera);
+      ctx.drawImage(renderer.domElement, k * size, y + label, size, size);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(k * size, y + label + size - 22, size, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '14px sans-serif';
+      ctx.fillText(caption, k * size + 6, y + label + size - 19);
+    }
+  };
+  // The longest stretch in each clip where nothing moves more than 0.5 % of the model's size per 0.1 s: a freeze.
+  const nodes: THREE.Object3D[] = [];
+  root.traverse((o) => o !== root && nodes.push(o));
+  const still = clips.map((clip) => {
+    const step = 0.1;
+    const limit = sphere.radius * 0.005;
+    let prev: THREE.Vector3[] | null = null;
+    let run = 0;
+    let longest = 0;
+    for (let t = 0; t <= clip.duration + 1e-6; t += step) {
+      pose(clip, t);
+      const cur = nodes.map((o) => o.getWorldPosition(new THREE.Vector3()));
+      if (prev) {
+        let moved = 0;
+        for (let j = 0; j < cur.length; j++) moved = Math.max(moved, cur[j].distanceTo(prev[j]));
+        run = moved < limit ? run + step : 0;
+        longest = Math.max(longest, run);
+      }
+      prev = cur;
+    }
+    return Math.round(longest * 10) / 10;
+  });
+  try {
+    row(0, clips.length ? 'Turntable (first pose of ' + clips[0].name + ')' : 'Turntable', (k) => {
+      pose(clips[0], 0);
+      root.rotation.y = (2 * Math.PI * k) / n;
+      root.updateMatrixWorld(true);
+      return Math.round((360 * k) / n) + '°';
+    });
+    root.rotation.y = 0;
+    clips.forEach((clip, i) =>
+      row(i + 1, clip.name + ' · ' + clip.duration.toFixed(2) + ' s' + (still[i] >= 0.5 ? ` · longest freeze ${still[i].toFixed(1)} s` : ''), (k) => {
+        const t = timeAt(clip, k);
+        pose(clip, t);
+        return t.toFixed(2) + ' s';
+      }),
+    );
+    const url = canvas.toDataURL('image/png');
+    return {
+      png: url.slice(url.indexOf(',') + 1),
+      clips: clips.map((c, i) => ({ name: c.name, durationSec: Math.round(c.duration * 1000) / 1000, longestFreezeSec: still[i] })),
+      allClips: gltf.animations.length,
+    };
+  } finally {
+    pmrem.dispose();
+    renderer.dispose();
+  }
 }
 
 /** A procedural rigged character with its clips (see character.ts). */

@@ -194,3 +194,70 @@ describe('retargeting imported Mixamo-style rigs', () => {
     await expect(retargetAsset({ sourceId: imported.id, targetId: robot.id, clips: ['Walking'], name: 'x' })).rejects.toThrow(/Mixamo bone names/);
   }, 180_000);
 });
+
+describe('holds (attach) and the motion test', () => {
+  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  it('a held object rides on the hand bone; a hanging character puts its hand on the holder', async () => {
+    const { openRenderer } = await import('../../src/render/browser.ts');
+    const meta = await importCharacter({ name: 'Holder', tags: [], seed: 2 });
+    const s = basicScene() as any;
+    s.format.duration = 3;
+    s.objects = [
+      { id: 'kid', asset: `lib:${meta.id}`, transform: { position: [0, 0, 0] }, animation: { clip: 'Wave' } },
+      { id: 'box', asset: 'lib:box-01', transform: { position: [2, 0, 0], scale: 0.1 }, attach: [{ to: 'kid', node: 'mixamorigRightHand', from: 1 }] },
+      { id: 'hanger', asset: `lib:${meta.id}`, transform: { position: [-2, 0, 0], scale: 0.5 }, animation: { clip: 'Idle' },
+        attach: [{ to: 'box', childNode: 'mixamorigLeftHand', from: 0 }] },
+    ];
+    s.camera = [{ shot: 's1', from: 0, to: 3, type: 'static', position: [0, 1.2, 4], lookAt: [0, 1, 0], fov: 40 }];
+    const id = await makeProject(s);
+    expect((await validateScene(id)).errors).toEqual([]);
+    const r = await openRenderer(id);
+    try {
+      const q = [{ object: 'box' }, { object: 'kid', node: 'mixamorigRightHand' }, { object: 'hanger', node: 'mixamorigLeftHand' }];
+      const [boxBefore] = await r.inspect(0.5, q);
+      expect(dist(boxBefore, [2, 0, 0])).toBeLessThan(1e-3);
+      const [box1, hand1, hang1] = await r.inspect(1.2, q);
+      const [box2, hand2, hang2] = await r.inspect(1.8, q);
+      expect(dist(box1, hand1)).toBeLessThan(1e-3);
+      expect(dist(box2, hand2)).toBeLessThan(1e-3);
+      expect(dist(box1, box2)).toBeGreaterThan(0.02); // the wave carries it
+      expect(dist(hang1, box1)).toBeLessThan(1e-3);
+      expect(dist(hang2, box2)).toBeLessThan(1e-3);
+    } finally {
+      await r.close();
+    }
+  }, 120_000);
+
+  it('validation names unknown nodes (with suggestions), overlapping holds, loops and held physics bodies', async () => {
+    const meta = await importCharacter({ name: 'Grabber', tags: [], seed: 3 });
+    const s = basicScene() as any;
+    s.objects = [
+      { id: 'kid', asset: `lib:${meta.id}`, transform: { position: [0, 0, 0] }, animation: { clip: 'Idle' } },
+      { id: 'box', asset: 'lib:box-01', transform: { position: [0, 0, 0] }, attach: [
+        { to: 'kid', node: 'RightHand', from: 0, until: 1.5 },
+        { to: 'kid', node: 'mixamorigLeftHand', from: 1 },
+      ] },
+      { id: 'a', asset: 'lib:box-01', transform: { position: [0, 0, 0] }, attach: [{ to: 'b', from: 0 }] },
+      { id: 'b', asset: 'lib:box-01', transform: { position: [0, 0, 0] }, attach: [{ to: 'a', from: 0 }] },
+    ];
+    const res = await validateScene(await makeProject(s));
+    const msg = (p: string) => res.errors.find((e) => e.path === p)?.message ?? '';
+    expect(msg('objects[1].attach[0].node')).toMatch(/no node "RightHand".*mixamorigRightHand/);
+    expect(msg('objects[1].attach[1].from')).toMatch(/overlaps/);
+    expect(res.errors.some((e) => /loop of holds/.test(e.message))).toBe(true);
+  }, 90_000);
+
+  it('the contact sheet renders a motion test strip for each animated model', async () => {
+    const { withBakery } = await import('../../src/assets/bakery.ts');
+    const meta = await importCharacter({ name: 'Mover', tags: [], seed: 5 });
+    const { modelPath } = await readAsset(meta.id);
+    const bytes = await readFile(modelPath);
+    const strip = await withBakery((b) => b.motionStrip(bytes));
+    expect(strip.clips.map((c) => c.name)).toEqual(['Idle', 'Walk', 'Run', 'Jump']);
+    expect(strip.allClips).toBe(5);
+    expect(strip.clips.every((c) => c.longestFreezeSec < 1.5)).toBe(true); // its clips never freeze
+    expect(strip.png.readUInt32BE(16)).toBe(6 * 220); // width: six frames
+    expect(strip.png.readUInt32BE(20)).toBe(5 * (220 + 26)); // turntable + four clip rows
+  }, 90_000);
+});

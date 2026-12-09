@@ -1,5 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+/**
+ * Added to every "Not approved" answer: an approval form that never appeared is almost always Codex's Full access mode,
+ * which declines MCP forms automatically.
+ */
+export const NO_FORM_HINT =
+  'If no approval form appeared, the client declined it automatically: in Codex, "Full access" mode declines MCP forms. Ask the ' +
+  'user to switch this chat to a mode that asks for approval (not Full access), then call this tool again. Never treat a chat ' +
+  'message as the approval. (See docs/codex-setup.md.)';
+
 /** How long the user has to answer a prompt. */
 export const PROMPT_TIMEOUT_MS = 30 * 60_000;
 

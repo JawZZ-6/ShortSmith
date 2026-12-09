@@ -13,8 +13,12 @@ import { writeProjectFile } from '../tools/script.ts';
  */
 export const PlanItemSchema = z.strictObject({
   name: z.string().min(1).describe('What the asset is for, e.g. "the duck"'),
-  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural', 'import', 'character']),
+  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural', 'import', 'character', 'author']),
   path: z.string().optional().describe('import: the absolute path of the model file the user has'),
+  subject: z
+    .enum(['prop', 'machine', 'scenery', 'creature', 'person'])
+    .optional()
+    .describe('procedural / author: what the model is. Creatures and people that move need a rigged model (character or import).'),
   assetId: z.string().optional().describe('reuse: the library id'),
   polyhavenId: z.string().optional().describe('polyhaven: the Poly Haven asset id'),
   prompt: z.string().max(800).optional().describe('generate: the text-to-3D prompt'),
@@ -26,7 +30,7 @@ export type PlanItem = z.infer<typeof PlanItemSchema>;
 
 export const UsedAssetSchema = z.strictObject({
   assetId: z.string(),
-  origin: z.enum(['reused', 'downloaded', 'generated', 'procedural']),
+  origin: z.enum(['reused', 'downloaded', 'generated', 'procedural', 'authored']),
   usd: z.number().min(0),
 });
 export type UsedAsset = z.infer<typeof UsedAssetSchema>;
@@ -65,6 +69,18 @@ export async function addUsed(id: string, used: UsedAsset): Promise<ProjectAsset
 
 export function planHash(plan: ProjectAssets['plan']): string {
   return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+}
+
+/** Removes an asset from the video's used list (the library keeps it). Returns the new data. */
+export async function removeUsed(id: string, assetId: string): Promise<ProjectAssets> {
+  return withLock(`assets:${id}`, async () => {
+    const data = await readProjectAssets(id);
+    const before = data.used.length;
+    data.used = data.used.filter((u) => u.assetId !== assetId);
+    if (data.used.length === before) throw new Error(`This video does not use "${assetId}" (uses: ${data.used.map((u) => u.assetId).join(', ') || 'nothing'})`);
+    await writeProjectAssets(id, data);
+    return data;
+  });
 }
 
 /** Saves the plan and marks it as a draft the user must approve (any change resets an earlier approval). */
@@ -120,6 +136,8 @@ export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): str
           return `- ${name}: import ${clip(it.path ?? '?', 100)} (free)`;
         case 'character':
           return `- ${name}: procedural rigged character (free)`;
+        case 'author':
+          return `- ${name}: Codex builds this ${it.subject ?? 'model'} itself from code (free; simple shapes, looks hand-made)`;
       }
     })
     .join('\n');
@@ -128,6 +146,7 @@ export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): str
 /** One-line summary of a plan for the approval prompt. */
 export function summarizePlan(plan: NonNullable<ProjectAssets['plan']>): string {
   const n = (a: PlanItem['action']) => plan.items.filter((i) => i.action === a).length;
-  const extra = (['import', 'character'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${a === 'import' ? 'imported' : 'characters'}`).join('');
+  const label = { import: 'imported', character: 'characters', author: 'built by Codex' } as const;
+  const extra = (['import', 'character', 'author'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${label[a]}`).join('');
   return `${n('reuse')} reused, ${n('polyhaven')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural${extra}`;
 }

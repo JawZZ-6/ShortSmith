@@ -6,10 +6,11 @@ import path from 'node:path';
 import { projectDir, videosDir } from '../config.ts';
 import { STEPS, approveStep, assertApprovable, createProject, loadProject, type Step } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
-import { askUserYesNo, supportsFormElicitation } from './elicit.ts';
+import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { toolResult } from './util.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
 import { describeForApproval } from '../project/describe.ts';
+import { buildGuard } from '../version.ts';
 
 /** Project files the model may read back with project_file. */
 const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'style.json', 'physics.json', 'audio/words.json', 'costs.json', 'state.json'];
@@ -43,9 +44,7 @@ async function approveTool(server: McpServer, opts: ServerOptions, id: string, s
     }
     return {
       approved: false,
-      message:
-        'Not approved by user. Ask the user what to change. (If no prompt ever appeared, the client may be auto-rejecting ' +
-        'MCP elicitations; see docs/codex-setup.md.)',
+      message: `Not approved by user. Ask the user what to change. ${NO_FORM_HINT}`,
     };
   });
 }
@@ -69,11 +68,13 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
     'project_status',
     {
       title: 'Project status',
-      description: `Returns the project state: language and the status of each step (${STEPS.join(' → ')}): pending | draft | approved | stale.`,
+      description:
+        `Returns the project state: language and the status of each step (${STEPS.join(' → ')}): pending | draft | approved | stale. ` +
+        'Also { shortsmith: { version, server, page, upToDate, problem? } }: when upToDate is false, tell the user the problem (usually: restart Codex).',
       inputSchema: { id: z.string().describe('Project id from project_create') },
       annotations: { readOnlyHint: true },
     },
-    ({ id }) => toolResult(() => loadProject(id)),
+    ({ id }) => toolResult(async () => ({ ...(await loadProject(id)), shortsmith: buildGuard.info() })),
   );
 
   server.registerTool(

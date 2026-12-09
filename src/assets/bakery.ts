@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { chromiumArgs } from '../render/browser.ts';
+import { buildGuard } from '../version.ts';
 
 /**
  * The bakery: an offline, isolated Chromium page that runs the three.js side of the asset pipeline
@@ -61,6 +62,12 @@ export interface Bakery {
   inspect(glb: Buffer): Promise<Inspection>;
   thumbnail(input: { glb: Buffer } | { hdr: Buffer }, size?: number): Promise<Buffer>;
   contactSheet(cards: Card[], title?: string): Promise<Buffer>;
+  /** Turntable + per-clip frame rows of an animated model (the asset checkpoint's motion test). */
+  motionStrip(glb: Buffer, opts?: { size?: number; frames?: number; maxClips?: number }): Promise<{
+    png: Buffer;
+    clips: { name: string; durationSec: number; longestFreezeSec: number }[];
+    allClips: number;
+  }>;
   close(): Promise<void>;
 }
 
@@ -80,6 +87,7 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
   } catch {
     throw new Error(`Bakery script not built (${BUNDLE}). Run "npm run build:page".`);
   }
+  buildGuard.check();
   const gpu = opts.gpu ?? process.env.SHORTSMITH_GPU !== '0';
   const browser: Browser = await chromium.launch({
     headless: true,
@@ -166,6 +174,10 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
       },
       async contactSheet(cards, title) {
         return unb64(await call<string>('contactSheet', { title, cards: cards.map((c) => ({ ...c, png: b64(c.png) })) }));
+      },
+      async motionStrip(glb, o = {}) {
+        const r = await call<{ png: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[]; allClips: number }>('motionStrip', { glb: b64(glb), ...o });
+        return { ...r, png: unb64(r.png) };
       },
       close,
     };

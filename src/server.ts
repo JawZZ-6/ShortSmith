@@ -1,3 +1,5 @@
+// First: records the code this server loaded, to catch a render page rebuilt under it (see version.ts).
+import './version.ts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAssetPlanTools } from './tools/asset-plan.ts';
