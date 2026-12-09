@@ -10,7 +10,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { workspaceRoot } from '../src/config.ts';
 import { importProcedural } from '../src/assets/importer.ts';
-import { importCharacter } from '../src/assets/character.ts';
+import { importCharacter, retargetAsset } from '../src/assets/character.ts';
 import { listAssets } from '../src/library/write.ts';
 import { createProject } from '../src/project/state.ts';
 import { ffmpegPath } from '../src/render/encode.ts';
@@ -394,6 +394,41 @@ export async function clip06Scene(): Promise<Record<string, unknown>> {
   };
 }
 
+/** A clip retargeted: the adult's Jump and Wave copied onto a child and a tall, stocky adult, all three in sync. */
+async function clip05(): Promise<string> {
+  const floor = await procedural('showcase floor 30', FLOOR_CODE.replace('params.size ?? 8, 0.02, params.size ?? 8', '30, 0.02, 30').replace('tex.repeat.set(4, 4)', 'tex.repeat.set(15, 15)'));
+  const adult = await character('showcase adult', { heightM: 1.75, seed: 3, palette: { shirt: '#f3a712' } });
+  const kid = await character('showcase kid', { heightM: 1.2, seed: 5, build: 'slim', palette: { shirt: '#1fa39a' } });
+  const tall = await character('showcase tall', { heightM: 1.95, seed: 8, build: 'stocky', palette: { shirt: '#7a4ec7' } });
+  const copy = async (target: string, name: string) => {
+    const found = (await listAssets()).find((a) => a.name === name);
+    if (found) return `lib:${found.id}`;
+    const meta = await retargetAsset({ sourceId: adult.slice(4), targetId: target.slice(4), clips: ['Jump', 'Wave'], name });
+    return `lib:${meta.id}`;
+  };
+  const kidR = await copy(kid, 'showcase kid retargeted 2');
+  const tallR = await copy(tall, 'showcase tall retargeted 2');
+  const sky = await hdri();
+  const anim = { clip: 'Idle', then: [{ clip: 'Jump', at: 0.8, loop: false }, { clip: 'Wave', at: 2.6 }] };
+  const person = (id: string, asset: string, x: number) => ({ id, asset, transform: { position: [x, 0, 0], rotation: [0, 180, 0] }, animation: anim });
+  const scene = {
+    version: 1,
+    format: full(6),
+    environment: { hdri: sky, exposure: 1, rotation: 60 },
+    objects: [{ id: 'floor', asset: floor, transform: { position: [0, 0, 0] } }, person('kid', kidR, -0.72), person('adult', adult, 0), person('tall', tallR, 0.82)],
+    camera: [{ shot: 's1', from: 0, to: 6, type: 'dolly', fromPos: [0.05, 1.35, 8.8], toPos: [0.05, 1.3, 8.1], lookAt: [0.05, 1.0, 0], fov: 35 }],
+    overlays: [
+      { type: 'label', text: 'source clip', anchor: { object: 'adult', offset: [0, 2.05, 0] }, start: 0.3, end: 5.6 },
+      { type: 'label', text: 'retargeted', anchor: { object: 'kid', offset: [0, 1.45, 0] }, start: 0.3, end: 5.6 },
+      { type: 'label', text: 'retargeted', anchor: { object: 'tall', offset: [0, 2.2, 0] }, start: 0.3, end: 5.6 },
+    ],
+  };
+  const out = await renderScene('05 retarget', scene);
+  const final = path.join(SHOWCASE, '05-retargeted-clips.mp4');
+  await labelled(out, 'One clip, three bodies (asset_retarget)', final);
+  return final;
+}
+
 async function clip06(): Promise<string> {
   const out = await renderScene('06 runner', await clip06Scene());
   const final = path.join(SHOWCASE, '06-procedural-runner.mp4');
@@ -401,7 +436,7 @@ async function clip06(): Promise<string> {
   return final;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '06': clip06, '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '07': clip07, '10': clip10 };
+export const CLIPS: Record<string, () => Promise<string>> = { '05': clip05, '06': clip06, '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '07': clip07, '10': clip10 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });

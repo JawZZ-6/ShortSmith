@@ -14,6 +14,22 @@ function glbJson(buf: Buffer): { nodes: { name?: string }[]; skins?: { joints: n
   return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
 }
 
+/** Largest rotation (degrees) away from identity in an animation channel of a GLB: proof a clip really moves a bone. */
+function channelSwingDeg(buf: Buffer, clip: string, node: string): number {
+  const len = buf.readUInt32LE(12);
+  const j = JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+  const bin = buf.subarray(20 + len + 8);
+  const anim = j.animations.find((a: { name: string }) => a.name === clip);
+  const ch = anim.channels.find((c: { target: { node: number; path: string } }) => j.nodes[c.target.node].name === node && c.target.path === 'rotation');
+  if (!ch) return 0;
+  const acc = j.accessors[anim.samplers[ch.sampler].output];
+  const view = j.bufferViews[acc.bufferView];
+  const f = new Float32Array(bin.buffer.slice(bin.byteOffset + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0), bin.byteOffset + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0) + acc.count * 16));
+  let max = 0;
+  for (let i = 0; i < acc.count; i++) max = Math.max(max, (2 * Math.acos(Math.min(1, Math.abs(f[i * 4 + 3]))) * 180) / Math.PI);
+  return max;
+}
+
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
 beforeAll(async () => {
   ws = await setupWorkspace('character');
@@ -60,6 +76,9 @@ describe('procedural rigged characters', () => {
     const dst = await importCharacter({ name: 'Child', tags: [], heightM: 1.2, seed: 2, build: 'slim' });
     const out = await retargetAsset({ sourceId: src.id, targetId: dst.id, clips: ['Walk'], name: 'Child walking' });
     expect(out.animations).toContain('Walk');
+    // The copied Walk really moves the legs (not the rest pose).
+    const glb = await readFile((await readAsset(out.id)).modelPath);
+    expect(channelSwingDeg(glb, 'Walk', 'mixamorigLeftUpLeg')).toBeGreaterThan(15);
     expect(out.stats!.height_m).toBeCloseTo(dst.stats!.height_m, 1);
     // The stride scales with the leg length.
     expect(out.character!.clips.Walk.strideM!).toBeLessThan(src.character!.clips.Walk.strideM!);

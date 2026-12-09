@@ -382,7 +382,8 @@ export async function retarget(args: { source: string; target: string; clips: st
   for (const name of args.clips) {
     const clip = src.animations.find((c) => c.name === name);
     if (!clip) throw new Error(`the source has no clip "${name}" (has: ${src.animations.map((c) => c.name).join(', ') || 'none'})`);
-    const out = retargetClip(dstMesh, srcMesh, clip, { hip: RIG_PREFIX + 'Hips', scale: ratio, fps: 30 } as Parameters<typeof retargetClip>[3]);
+    const out = retargetClip(dstMesh, srcMesh, clip, { hip: RIG_PREFIX + 'Hips', scale: ratio, fps: 30, getBoneName: (b: THREE.Bone) => b.name } as Parameters<typeof retargetClip>[3]);
+    // Without getBoneName, retargetClip matches no bones (it looks names up in options.names) and bakes the rest pose.
     // retargetClip names tracks ".bones[name].prop"; glTF needs node names.
     for (const tr of out.tracks) tr.name = tr.name.replace(/^\.bones\[([^\]]+)\]/, '$1');
     out.name = name;
