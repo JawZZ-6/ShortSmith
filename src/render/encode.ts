@@ -165,7 +165,18 @@ export function startEncoder(opts: EncoderOptions): Encoder {
     },
     async finish() {
       proc.stdin.end();
-      const code = await exited;
+      // ffmpeg should finish within seconds of the last frame; never let a stuck encoder hold the tool call forever.
+      const limitSec = Number(process.env.SHORTSMITH_ENCODE_TIMEOUT_SEC) || 600;
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<'late'>((resolve) => {
+        timer = setTimeout(() => resolve('late'), limitSec * 1000);
+      });
+      const code = await Promise.race([exited, late]).finally(() => clearTimeout(timer));
+      if (code === 'late') {
+        proc.kill('SIGKILL');
+        await exited;
+        throw new Error(`ffmpeg did not finish writing the video within ${limitSec} s after the last frame and was stopped. Render again; if it repeats, report it.`);
+      }
       if (code !== 0) throw describe();
     },
     async abort() {

@@ -189,3 +189,18 @@ describe('validateScene', () => {
     expect(errorAt(r, 'objects[1].id').message).toContain('box');
   });
 });
+
+describe('scene triangle budget', () => {
+  it('warns when the models add up to more than the budget, naming the heaviest', async () => {
+    const metaFile = path.join(process.env.SHORTSMITH_HOME!, 'library', 'box-01', 'meta.json');
+    const meta = JSON.parse(await readFile(metaFile, 'utf8'));
+    await writeFile(metaFile, JSON.stringify({ ...meta, stats: { height_m: 1, width_m: 1, depth_m: 1, triangles: 151_187 } }));
+    const scene = basicScene();
+    const one = await validateScene(await makeProject(scene));
+    expect(one.warnings ?? []).toEqual([]);
+    scene.objects = [scene.objects[0], ...[0, 1, 2].map((i) => ({ ...scene.objects[0], id: `monkey${i}` }))];
+    const four = await validateScene(await makeProject(scene));
+    expect(four.ok, JSON.stringify(four.errors)).toBe(true);
+    expect(four.warnings?.[0].message).toMatch(/604,748 triangles.*Heaviest: box \(151,187\), monkey0/);
+  });
+});

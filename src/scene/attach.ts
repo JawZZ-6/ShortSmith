@@ -118,3 +118,35 @@ export async function clipWarnings(scene: Scene): Promise<Issue[]> {
   }
   return out;
 }
+
+/** Above this many triangles in one scene, previews and renders slow down a lot (an office GPU struggles well before). */
+export const SCENE_TRIANGLE_BUDGET = 500_000;
+
+/** A warning when the models in the scene add up to more than the scene budget, naming the heaviest ones. */
+export async function triangleWarnings(scene: Scene): Promise<Issue[]> {
+  const counts: { i: number; id: string; tris: number }[] = [];
+  for (const [i, o] of scene.objects.entries()) {
+    if (!o.asset) continue;
+    try {
+      const { meta } = await readAsset(assetIdOf(o.asset));
+      if (meta.stats?.triangles) counts.push({ i, id: o.id, tris: meta.stats.triangles });
+    } catch {
+      continue;
+    }
+  }
+  const total = counts.reduce((n, c) => n + c.tris, 0);
+  if (total <= SCENE_TRIANGLE_BUDGET) return [];
+  const heaviest = counts
+    .sort((a, b) => b.tris - a.tris)
+    .slice(0, 3)
+    .map((c) => `${c.id} (${c.tris.toLocaleString('en-US')})`)
+    .join(', ');
+  return [
+    {
+      path: 'objects',
+      message:
+        `the scene's models add up to ${total.toLocaleString('en-US')} triangles (budget about ${SCENE_TRIANGLE_BUDGET.toLocaleString('en-US')}): ` +
+        `previews and renders will be slow. Heaviest: ${heaviest}. Use lighter models, or fewer copies of the heavy ones.`,
+    },
+  ];
+}

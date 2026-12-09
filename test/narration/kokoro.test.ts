@@ -51,6 +51,16 @@ describe('Kokoro TTS provider (free, local)', () => {
     expect(e.seen).toEqual([{ text: 'One sentence. Two sentences.', voice: 'bm_george' }]);
   });
 
+  it('a model load that never finishes fails with a timeout instead of hanging', async () => {
+    process.env.SHORTSMITH_KOKORO_LOAD_TIMEOUT_SEC = '0.05';
+    try {
+      const p = createKokoroProvider(() => new Promise<KokoroEngine>(() => {}));
+      await expect(p.synthesize('A.', KOKORO_DEFAULT_VOICE)).rejects.toThrow(/did not load within 0.05 s/);
+    } finally {
+      delete process.env.SHORTSMITH_KOKORO_LOAD_TIMEOUT_SEC;
+    }
+  });
+
   it('loads the model once per provider', async () => {
     const e = fakeEngine();
     const p = createKokoroProvider(e.load);

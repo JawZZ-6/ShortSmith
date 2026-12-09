@@ -8,7 +8,7 @@ import { bodySizes, ensurePhysics } from '../physics/store.ts';
 import { resolveSound } from '../sfx/cues.ts';
 import { hasSfx } from '../sfx/library.ts';
 import { applyStyle } from '../style/apply.ts';
-import { checkAttachments, clipWarnings } from './attach.ts';
+import { checkAttachments, clipWarnings, triangleWarnings } from './attach.ts';
 import { projectStyle } from '../style/store.ts';
 
 export interface ValidationError {
@@ -353,7 +353,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : await clipWarnings(parsed.scene))];
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene))])];
   const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {

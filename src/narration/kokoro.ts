@@ -44,10 +44,20 @@ async function loadEngine(): Promise<KokoroEngine> {
   };
 }
 
+function withDeadline<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 export function createKokoroProvider(load: () => Promise<KokoroEngine> = loadEngine): TtsProvider {
   let engine: Promise<KokoroEngine> | null = null;
   const getEngine = async () => {
-    engine ??= load();
+    // The first load downloads about 90 MB; a stalled download must fail with a message instead of hanging the tool call.
+    const limitSec = Number(process.env.SHORTSMITH_KOKORO_LOAD_TIMEOUT_SEC) || 600;
+    engine ??= withDeadline(load(), limitSec * 1000, `did not load within ${limitSec} s (the first run downloads it; check the internet connection and try again)`);
     try {
       return await engine;
     } catch (err) {
