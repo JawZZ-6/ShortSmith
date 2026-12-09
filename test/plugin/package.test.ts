@@ -88,6 +88,34 @@ describe('plugin package', () => {
   });
 });
 
+describe('build outputs', () => {
+  it('install-codex.ps1 checks exactly the files the renderer and the bakery load', async () => {
+    const { BUILD_OUTPUTS } = await import('../../scripts/build-page.ts');
+    const ps1 = await readFile(path.join(ROOT, 'scripts', 'install-codex.ps1'), 'utf8');
+    const checked = [...ps1.matchAll(/Join-Path \$repo '(dist[^']+)'/g)].map((m) => m[1].replace(/\\/g, '/')).sort();
+    expect(checked).toEqual(BUILD_OUTPUTS.map((o) => 'dist/' + o).sort());
+    const browser = await readFile(path.join(ROOT, 'src', 'render', 'browser.ts'), 'utf8');
+    expect(browser).toContain("'dist', 'render-page'");
+    const bakery = await readFile(path.join(ROOT, 'src', 'assets', 'bakery.ts'), 'utf8');
+    expect(bakery).toContain("'dist', 'bake', 'bake.js'");
+  });
+
+  it('verifyBuild names the missing files of an incomplete build', async () => {
+    const { verifyBuild } = await import('../../scripts/build-page.ts');
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'shortsmith-dist-'));
+    try {
+      expect(() => verifyBuild(tmp)).toThrow(/index\.html.*bake\.js/s);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('the real dist/ is complete after the test run built it', async () => {
+    const { verifyBuild } = await import('../../scripts/build-page.ts');
+    expect(verifyBuild(path.join(ROOT, 'dist'))).toHaveLength(2);
+  });
+});
+
 describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its config module unit-tested; never run here)', () => {
   let tmp: string;
   beforeAll(async () => {

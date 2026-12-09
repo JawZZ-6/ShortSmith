@@ -51,7 +51,7 @@ if ($ver -lt [version]'22.18.0') { throw "Node.js $ver is too old; shortsmith ne
 $server = Join-Path $repo 'bin\shortsmith-mcp.js'
 if (-not (Test-Path $server)) { throw "Missing $server. Run this script from the shortsmith repo." }
 if (-not (Test-Path (Join-Path $repo 'node_modules'))) { Write-Warning 'node_modules is missing: run "npm install" in the repo first.' }
-if (-not (Test-Path (Join-Path $repo 'dist\index.html')) -or -not (Test-Path (Join-Path $repo 'dist\bake\bake.js'))) {
+if (-not (Test-Path (Join-Path $repo 'dist\render-page\index.html')) -or -not (Test-Path (Join-Path $repo 'dist\bake\bake.js'))) {
   Write-Warning 'The render pages are not built: run "npm run build:page" in the repo first.'
 }
 

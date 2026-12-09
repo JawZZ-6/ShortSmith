@@ -1,9 +1,9 @@
-import { build } from 'vite';
+import { buildPages } from '../scripts/build-page.ts';
 
-const config = (name: string) => new URL(`../${name}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-
-/** Builds the render page and the bakery script once per test run so browser tests always use current code. */
+/**
+ * Builds the render page and the bakery script once per test run so browser tests always use current code.
+ * The build swaps into dist/ atomically, so a render running from this folder at the same time is not disturbed.
+ */
 export default async function setup() {
-  await build({ configFile: config('vite.config.ts'), logLevel: 'error' });
-  await build({ configFile: config('vite.bake.config.ts'), logLevel: 'error' });
+  await buildPages({ quiet: true });
 }

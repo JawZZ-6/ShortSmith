@@ -11,7 +11,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build:page": "vite build && vite build -c vite.bake.config.ts",
+    "build:page": "node scripts/build-page.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.ts",
