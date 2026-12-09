@@ -9,7 +9,7 @@ export const AssetMetaSchema = z.object({
   name: z.string(),
   tags: z.array(z.string()),
   kind: z.enum(['object', 'environment', 'hdri', 'material', 'procedural']),
-  source: z.enum(['polyhaven', 'meshy', 'tripo', 'procedural', 'user']),
+  source: z.enum(['polyhaven', 'polypizza', 'meshy', 'tripo', 'procedural', 'user']),
   license: z.string(),
   realSize: z.object({ height_m: z.number() }).optional(),
   up: z.string().default('Y'),

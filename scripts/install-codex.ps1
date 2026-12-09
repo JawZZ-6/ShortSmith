@@ -95,6 +95,15 @@ if (-not $SkipMarketplace) {
   }
 }
 
+# Poly Pizza (free artist-made models) needs a free key in any mode.
+$pp = [Environment]::GetEnvironmentVariable('POLYPIZZA_API_KEY', 'User') -or [Environment]::GetEnvironmentVariable('POLYPIZZA_API_KEY', 'Process')
+if (-not $pp) {
+  Write-Host 'POLYPIZZA_API_KEY is not set (free Poly Pizza models stay off). Get a free key at https://poly.pizza/settings/api, then:'
+  Write-Host "  [Environment]::SetEnvironmentVariable('POLYPIZZA_API_KEY', '<key>', 'User')   and run this script again."
+} else {
+  Write-Host 'Poly Pizza: key found (free artist-made models on).'
+}
+
 # API keys: only needed in paid mode; forwarded from the environment Codex starts in.
 if ($Mode -eq 'paid') {
   foreach ($k in 'ELEVENLABS_API_KEY', 'MESHY_API_KEY') {

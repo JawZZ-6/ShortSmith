@@ -59,8 +59,8 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
     {
       title: 'Save the asset plan (checkpoint 4a)',
       description:
-        "Saves the plan for this video's assets: for each element of the storyboard, reuse a library asset, download from Poly Haven " +
-        '(free, CC0), generate with text-to-3D (paid) or bake procedurally. The server prices each generate item. Show the plan and its ' +
+        "Saves the plan for this video's assets: for each element of the storyboard, reuse a library asset, download from Poly Pizza " +
+        '(free artist-made models, many rigged) or Poly Haven (free, CC0), generate with text-to-3D (paid) or bake procedurally. The server prices each generate item. Show the plan and its ' +
         'total to the user, then call approve_asset_plan. Nothing is fetched or generated here. Returns { plan, status, summary }.',
       inputSchema: { id: z.string(), items: z.array(PlanItemSchema.omit({ estUsd: true })).min(1) },
     },
@@ -73,6 +73,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           if (it.action === 'generate') assertTextTo3dEnabled();
           if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
+          if (it.action === 'polypizza' && !it.polypizzaId) throw new Error(`${where}: a polypizza item needs a polypizzaId`);
           if (it.action === 'import' && !it.path?.trim()) throw new Error(`${where}: an import item needs the model file's path`);
           if (it.action === 'import' && !existsSync(it.path!)) {
             throw new Error(
@@ -165,7 +166,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         'assets/motion-<assetId>.png (a turntable row and frames across each clip). Show the sheet AND each motion test to the ' +
         'user, with your honest critique of the motion (see the review skill), then call approve_step(assets). Needs the asset ' +
         'plan approved. Marks the assets step as a draft. Returns { file, motion[{ assetId, file, clips }], assets[{ assetId, ref, ' +
-        'name, kind, origin, usd }], totalUsd }. Pass motionClips to show the clips the storyboard needs (a character has 13; ' +
+        'name, kind, origin, usd }], totalUsd, credits? (CC-BY credit lines for the video description) }. Pass motionClips to show the clips the storyboard needs (a character has 13; ' +
         'without it the test shows the first 4).',
       inputSchema: {
         id: z.string(),
@@ -180,9 +181,10 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         await prepareStep(id, 'assets');
         const data = await assertPlanApproved(id);
         if (data.used.length === 0) {
-          throw new Error('This video uses no assets yet. Add them with use_asset, asset_fetch_polyhaven, asset_generate_3d or asset_create_procedural.');
+          throw new Error('This video uses no assets yet. Add them with use_asset, asset_fetch_polypizza, asset_fetch_polyhaven, asset_generate_3d or asset_create_procedural.');
         }
         const rows: { assetId: string; ref: string; name: string; kind: string; origin: string; usd: number }[] = [];
+        const licences: string[] = [];
         const motion: { assetId: string; file: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[] }[] = [];
         const sheet = await withBakery(async (b) => {
           const cards: Card[] = [];
@@ -206,6 +208,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
               motion.push({ assetId: u.assetId, file, clips: strip.clips });
             }
             const size = meta.stats ? ' · ' + meta.stats.height_m.toFixed(2) + ' m' : '';
+            licences.push(meta.license);
             const licence = meta.license.startsWith('CC0') ? 'CC0' : meta.license.split(':')[0];
             const anim = meta.animations.length ? ` · ${meta.animations.length} clip${meta.animations.length > 1 ? 's' : ''}` : '';
             cards.push({ png, title: meta.name, badge: u.origin, note: money(u.usd) + ' · ' + licence + size + anim });
@@ -215,7 +218,14 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         });
         const file = await writeProjectFile(id, 'assets/contact-sheet.png', sheet);
         await draftFromFiles(id, 'assets');
-        return { file, motion, assets: rows, totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100 };
+        const credits = [...new Set(licences.filter((l) => /^CC-BY/i.test(l)).map((l) => l.slice(l.indexOf(':') + 1).trim()))];
+        return {
+          file,
+          motion,
+          assets: rows,
+          totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100,
+          ...(credits.length ? { credits, creditsNote: 'CC-BY models: put these credit lines in the video description.' } : {}),
+        };
       }),
   );
 }

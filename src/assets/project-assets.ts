@@ -13,7 +13,7 @@ import { writeProjectFile } from '../tools/script.ts';
  */
 export const PlanItemSchema = z.strictObject({
   name: z.string().min(1).describe('What the asset is for, e.g. "the duck"'),
-  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural', 'import', 'character', 'author']),
+  action: z.enum(['reuse', 'polyhaven', 'polypizza', 'generate', 'procedural', 'import', 'character', 'author']),
   path: z.string().optional().describe('import: the absolute path of the model file the user has'),
   subject: z
     .enum(['prop', 'machine', 'scenery', 'creature', 'person'])
@@ -21,6 +21,7 @@ export const PlanItemSchema = z.strictObject({
     .describe('procedural / author: what the model is. Creatures and people that move need a rigged model (character or import).'),
   assetId: z.string().optional().describe('reuse: the library id'),
   polyhavenId: z.string().optional().describe('polyhaven: the Poly Haven asset id'),
+  polypizzaId: z.string().optional().describe('polypizza: the Poly Pizza model id'),
   prompt: z.string().max(800).optional().describe('generate: the text-to-3D prompt'),
   quality: z.enum(['draft', 'standard', 'high']).optional(),
   note: z.string().optional(),
@@ -128,6 +129,8 @@ export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): str
           return `- ${name}: reuse ${it.assetId}`;
         case 'polyhaven':
           return `- ${name}: Poly Haven ${it.polyhavenId} (free)`;
+        case 'polypizza':
+          return `- ${name}: Poly Pizza ${it.polypizzaId} (free, artist-made)`;
         case 'generate':
           return `- ${name}: generate ${JSON.stringify(it.prompt ?? '')} (${it.quality ?? 'standard'}, about $${it.estUsd.toFixed(2)})`;
         case 'procedural':
@@ -148,5 +151,5 @@ export function summarizePlan(plan: NonNullable<ProjectAssets['plan']>): string 
   const n = (a: PlanItem['action']) => plan.items.filter((i) => i.action === a).length;
   const label = { import: 'imported', character: 'characters', author: 'built by Codex' } as const;
   const extra = (['import', 'character', 'author'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${label[a]}`).join('');
-  return `${n('reuse')} reused, ${n('polyhaven')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural${extra}`;
+  return `${n('reuse')} reused, ${n('polyhaven') + n('polypizza')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural${extra}`;
 }

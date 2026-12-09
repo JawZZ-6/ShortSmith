@@ -8,8 +8,9 @@ import { importCharacter, retargetAsset } from '../assets/character.ts';
 import { importProcedural } from '../assets/importer.ts';
 import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
+import { createPolyPizza } from '../assets/polypizza.ts';
 import { addUsed, removeUsed } from '../assets/project-assets.ts';
-import { glbInfo, modelWarnings } from '../library/glb-info.ts';
+import { TRIANGLE_BUDGET, glbInfo, modelWarnings } from '../library/glb-info.ts';
 import { scenePath } from '../scene/validate.ts';
 import { assertNotAlive } from './asset-plan.ts';
 import { livingWord, scriptWritten, sourceFacts } from '../assets/living.ts';
@@ -272,6 +273,57 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           reused,
           thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
           ...(meta.stats ? { stats: meta.stats } : {}),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'asset_fetch_polypizza',
+    {
+      title: 'Find or download a Poly Pizza model (free, artist-made)',
+      description:
+        'Poly Pizza has thousands of free low-poly models made by artists (Quaternius, Kenney and others): animals, people, ' +
+        'vehicles, food, buildings, nature, props. Many animals and characters are rigged with clips (walk, run, idle, attack). ' +
+        'With `query`: returns { candidates[{ polypizzaId, title, creator, licence, triangles, animated, thumbnailUrl, pageUrl }] } ' +
+        '(nothing downloaded); set animated: true for anything alive that moves. With `polypizzaId`: downloads the .glb, ' +
+        'normalizes it (metres, pivot at base; heightM scales it), stores it in the library, adds it to this video and returns ' +
+        '{ assetId, ref, licence, credit?, animations, clips, stats, thumb, warnings? }. CC-BY models need the credit line in the ' +
+        "video description (the contact sheet lists them). A model fetched before is reused. Needs a free POLYPIZZA_API_KEY. " +
+        'Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        query: z.string().optional().describe('Search words, e.g. "monkey", "alien", "pizza box"'),
+        animated: z.boolean().optional().describe('Search: only rigged models with animation clips'),
+        maxTriangles: z.number().int().positive().optional().describe('Search: skip heavier models (default 50000)'),
+        polypizzaId: z.string().optional().describe('Download this model'),
+        heightM: z.number().positive().optional().describe('Download: scale to this real height in metres'),
+        rotateY: z.number().optional().describe('Download: turn about Y (degrees) so the model faces -Z'),
+      },
+    },
+    ({ id, query, animated, maxTriangles, polypizzaId, heightM, rotateY }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const pp = createPolyPizza();
+        if (!polypizzaId) {
+          if (!query) throw new Error('Give a polypizzaId or query');
+          return { candidates: await pp.search(query, { animated, maxTriangles: maxTriangles ?? TRIANGLE_BUDGET }) };
+        }
+        const { meta, hit, reused } = await pp.fetchModel(polypizzaId, { heightM, rotateY });
+        await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
+        const { modelPath } = await readAsset(meta.id);
+        const info = await glbInfo(modelPath);
+        const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
+        return {
+          assetId: meta.id,
+          ref: `lib:${meta.id}`,
+          reused,
+          licence: hit.licence,
+          ...(meta.license.startsWith('CC-BY') ? { credit: meta.license.slice(meta.license.indexOf(':') + 1).trim() } : {}),
+          animations: meta.animations,
+          clips: info.clips,
+          thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
+          ...(meta.stats ? { stats: meta.stats } : {}),
+          ...(warnings.length ? { warnings } : {}),
         };
       }),
   );

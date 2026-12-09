@@ -11,8 +11,10 @@ Realism comes from assets: scanned or generated models with real materials, and 
 
 Animals, people, monsters and anything else that walks, breathes or fights are the hardest assets to fake and the first thing viewers judge. A creature built from code (spheres and boxes stacked into a body, one part per limb, key-framed by hand) looks like a jointed toy: stiff, with dead stops between poses. The server refuses it (`author` or `procedural` with `subject` "creature" or "person"). Go down this list and stop at the first that fits:
 
-1. **A rig tool.** A person → `asset_create_character` (free, stylized, five clips; more moves from Mixamo via `asset_retarget`). A rigged model already in the library → reuse it.
-2. **An imported rigged model with motion capture** (`asset_import`, then `asset_retarget` for extra clips). This is the route for animals and realistic people. Ask the user to download one, since you cannot download it yourself:
+1. **A rigged model already in the library** → reuse it.
+2. **Poly Pizza, animated** (`asset_fetch_polypizza` with `query` and `animated: true`): free artist-made animals, people, monsters and robots with clips, downloaded by the server itself, no work for the user. Search the species and synonyms ("monkey", "ape", "chimp"). Prefer one artist's set for all the characters of a video (Quaternius models share a style). Check the clips it returns cover the storyboard's verbs.
+3. **The character builder** for people and humanoid aliens: `asset_create_character` (free, stylized, `style` human, cartoon or alien, with acting clips; more moves from Mixamo via `asset_retarget`).
+4. **An imported rigged model with motion capture** (`asset_import`, then `asset_retarget` for extra clips). This is the route for animals and realistic people. Ask the user to download one, since you cannot download it yourself:
    - People and humanoid monsters: Mixamo (free with an Adobe account). Pick a character, click **Download**, Format **FBX Binary**, Skin **With Skin**. Then each animation the shot needs (for a fight: Idle, Punch, Hit Reaction, Dodge, Fall), same settings. Give me the folder path.
    - Animals, free sources in this order (tell the user the exact steps):
      - **Quaternius** (quaternius.com, CC0, no account): the animated animal packs (for example the Ultimate Animated Animal Pack and the Farm Animal Pack) have rigged glTF/FBX animals with clips such as Idle, Walk, Run and Attack. Download the pack, unzip it, give me the path of the species' .gltf/.glb (or .fbx). Check the pack has the species first.
@@ -21,8 +23,8 @@ Animals, people, monsters and anything else that walks, breathes or fights are t
      - Check before planning: the model has a rig and at least the clips the shot needs. Static (unrigged) animal models are fine only small in the background.
    - Record the source page as `sourceUrl` and the licence the page shows.
    - Say which clips you need and why. Import each file with `asset_import` (licence: "CC0" or "Mixamo (Adobe) licence").
-3. **Paid text-to-3D** (`asset_generate_3d`), only in paid mode, and only for a creature that stands still or is tiny in frame: generated models have no rig.
-4. **None fits:** tell the user plainly ("there is no free rigged monkey in the library; the best result is a Quaternius CC0 animal pack, here is how to get it") and wait. Do not build a stand-in and call it fine. Offering a different subject (a robot instead of an animal) is fine if the user agrees.
+5. **Paid text-to-3D** (`asset_generate_3d`), only in paid mode, and only for a creature that stands still or is tiny in frame: generated models have no rig.
+6. **None fits:** tell the user plainly ("there is no free rigged monkey in the library; the best result is a Quaternius CC0 animal pack, here is how to get it") and wait. Do not build a stand-in and call it fine. Offering a different subject (a robot instead of an animal) is fine if the user agrees.
 
 Machines, vehicles, robots and props can be built from code: plan them as `author` with `subject` "machine", "prop" or "scenery". Rigid parts read as intentional on a robot.
 
@@ -37,19 +39,20 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 ## Where assets come from, in this order
 
 1. **Library** (`asset_search`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy").
-2. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
-3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
-4. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
-5. **Procedural characters** (`asset_create_character`): free rigged people that walk, run, jump, wave and idle. See "Character builder" below.
-6. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects, never for creatures or people.
-7. **Authored by you** (a .glb you write with a script, then `asset_import` with `origin: "authored"` and a `subject`): for machines, props and scenery too detailed for one procedural function (a robot with moving parts). Plan it as `author`. Never for creatures or people.
+2. **Poly Pizza** (`asset_fetch_polypizza` with `query`, then with `polypizzaId`): free, artist-made low-poly models (Quaternius, Kenney and many others): animals, characters, vehicles, food, buildings, nature, props, often in matching sets. **The first choice for anything the library lacks**, because a real artist's model always beats one built from code. Search returns candidates with triangle counts, licence and whether it is animated; pick light ones (under about 50,000 triangles) and keep one art style per video. CC0 needs no credit; CC-BY needs the credit line in the video description (the contact sheet returns `credits`; show them to the user). Needs the free `POLYPIZZA_API_KEY`: if the tool says it is not set, pass on its steps to the user and carry on with the other sources.
+3. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
+4. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
+5. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
+6. **Procedural characters** (`asset_create_character`): free rigged people and aliens with walking, running and acting clips. See "Character builder" below.
+7. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects, never for creatures or people.
+8. **Authored by you** (a .glb you write with a script, then `asset_import` with `origin: "authored"` and a `subject`): for machines, props and scenery too detailed for one procedural function (a robot with moving parts). Plan it as `author`. Never for creatures or people.
 
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
 
 ## Step 4a: the plan
 
 1. For each distinct asset in the storyboard, decide its source using the order above. Search the library and Poly Haven before deciding.
-2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polyhaven / generate / procedural / import / character / author) and the matching field: `assetId` for reuse, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` for import (the file must already be on disk: the server refuses a path that does not exist), `subject` (prop / machine / scenery) for author. Give procedural items a `subject` too. The server prices each generate item.
+2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polypizza / polyhaven / generate / procedural / import / character / author) and the matching field: `assetId` for reuse, `polypizzaId` for polypizza, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` for import (the file must already be on disk: the server refuses a path that does not exist), `subject` (prop / machine / scenery) for author. Give procedural items a `subject` too. The server prices each generate item.
 3. Show the user a table: asset, source, id or prompt, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it.
 4. On the user's explicit yes, call `approve_asset_plan`. The server asks the user to confirm. If the user changes the plan, save it again and show it again.
 
@@ -59,6 +62,7 @@ Only after the plan is approved:
 
 - reuse → `use_asset` with the library id
 - polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
+- polypizza → `asset_fetch_polypizza` with the plan's `polypizzaId` (and `heightM` for its real height)
 - generate → `asset_generate_3d` with exactly the plan's prompt and quality, a `name`, `tags` and `heightM` (real height in metres). The server asks the user to confirm the cost again.
 - procedural → `asset_create_procedural`
 - character → `asset_create_character` (see below)
