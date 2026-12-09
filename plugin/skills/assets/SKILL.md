@@ -116,10 +116,14 @@ return g;
 
 ## Character builder
 
-`asset_create_character` builds a person in a stylized puppet look (rounded body parts, solid colours, eyes and hair), rigged with Mixamo bone names, with five clips: **Idle**, **Walk**, **Run**, **Jump** (once, 1.5 s, with a crouch before and a landing after) and **Wave**. Plan it as action `character`.
+`asset_create_character` builds a stylized character (one smooth body, limbs that bend, solid colours, a face with eyes and a mouth), rigged with Mixamo bone names. Plan it as action `character`.
+
+- `style`: **human** (default, everyday proportions), **cartoon** (big head and eyes, mitten hands: kids' stories, mascots, comedy), **alien** (big cranium, almond eyes, antennae unless `antennae: false`, slim suit). Pick the style that fits the script; a "green alien" is `style: "alien"`, never a human painted green.
+- Clips: **Idle**, **Walk**, **Run**, **Jump** (once, 1.5 s), **Wave**, and acting clips **Talk** (3 s loop of gestures while speaking), **Point** (1.8 s), **Nod** (1 s), **Sniff** (2 s), **Eat** (2.2 s, right hand to mouth), **PickUp** (2 s, ends carrying in both hands), **Float** (3 s loop, hovering) and **LookAround** (4 s loop). Match the storyboard's verbs to clips at this step ("sniffed the air" → Sniff, "one bite" → Eat, "floated down" → Float). If a verb has no clip, say so and propose the closest or a Mixamo download.
+- At the contact sheet, pass `motionClips` with the clips the shots will use, so the motion test shows those.
 
 - `heightM`: 1.75 for an adult (default), 1.6 smaller, 1.2 a child. `build`: slim, average or stocky.
-- `seed` picks skin, hair and clothes colours; two people in one video need two seeds. `palette` sets colours exactly (`shirt`, `pants`, `shoes`, `skin`, `hair` as #rrggbb), for example the style's palette.
+- `seed` picks skin, hair and clothes colours; two people in one video need two seeds. `palette` sets colours exactly (`shirt`, `pants`, `shoes`, `skin`, `hair`, `eyes` as #rrggbb), for example the style's palette. On an alien, `hair` colours the antenna tips and `shirt`/`pants` the suit.
 - The same name, seed and options always give the same person, so it can be rebuilt.
 - `meta.character.clips` gives each clip's length, and `strideM` for Walk and Run (the metres one cycle covers), which the scene uses to keep feet from sliding.
 - More moves: the user downloads a Mixamo animation as FBX **"With Skin"** (a skin-less file has no mesh and is refused), you import it with `asset_import`, then copy it onto the character with `asset_retarget` (source: the import, target: the character, clips: the names `asset_import` returned). Generic clip names such as "mixamo.com" become the file name (`Silly_Dancing.fbx` gives "Silly Dancing"), so several downloads can go onto one character, one after another. The new asset has the character's clips plus the new ones. Retargeting needs Mixamo bone names on both rigs (any `mixamorig` prefix); other skeletons are refused with an error that lists both rigs' bones.

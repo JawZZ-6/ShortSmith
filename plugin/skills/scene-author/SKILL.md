@@ -84,6 +84,7 @@ A character stands in a T-pose unless a clip plays, so always give it an `animat
 - A follow shot or a slow orbit on a moving character reads best; keep the whole body in frame for walks and runs.
 - **Short clips, chained.** Build a performance from short clips: `{ "clip": "Idle", "then": [{ "clip": "Punch", "at": 2.1, "loop": false }, { "clip": "Idle", "at": 2.9 }] }`. Time each `at` to the narration word it illustrates (audio/words.json). Two segments in a row may not use the same clip. `validate_scene` warns about clips over 8 s and clips as long as the video: those are baked performances; ask for short clips instead.
 - Living things never stand still in a pose: an Idle under every pause, and nothing held frozen for more than about 1.5 s.
+- **Acting clips** (built characters): Talk under spoken lines, Point at what the narration names, Nod to agree, Sniff, Eat (attach the food to `mixamorigRightHand` from just before the clip starts), PickUp (attach the object to a hand at about 1.0 s into the clip), Float for hovering or drifting (combine with a path), LookAround for searching. One-shots start and end standing: chain them, `{ "clip": "Idle", "then": [{ "clip": "Sniff", "at": 9.6, "loop": false }, { "clip": "Talk", "at": 11.4 }] }`, and land each on its narration word.
 
 ## Holding things (attach)
 
