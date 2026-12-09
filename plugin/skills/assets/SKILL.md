@@ -44,8 +44,9 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 4. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
 5. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
 6. **Procedural characters** (`asset_create_character`): free rigged people and aliens with walking, running and acting clips. See "Character builder" below.
-7. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects, never for creatures or people.
-8. **Authored by you** (a .glb you write with a script, then `asset_import` with `origin: "authored"` and a `subject`): for machines, props and scenery too detailed for one procedural function (a robot with moving parts). Plan it as `author`. Never for creatures or people.
+7. **Blender** (`asset_create_blender`): free, if installed (`project_status` → `sources.blender`). For props, machines, vehicles, buildings and scenery that no library has. You write Python for Blender; its subdivision (`smooth`) and bevels (`bevel`) make shapes look crafted, not stacked. Prefer it over three.js procedural code for anything the viewer looks at. See "Building with Blender" below.
+8. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects, never for creatures or people.
+9. **Authored by you** (a .glb you write with a script, then `asset_import` with `origin: "authored"` and a `subject`): for machines, props and scenery too detailed for one procedural function (a robot with moving parts). Plan it as `author`. Never for creatures or people.
 
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
 
@@ -64,7 +65,7 @@ Only after the plan is approved:
 - polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
 - polypizza → `asset_fetch_polypizza` with the plan's `polypizzaId` (and `heightM` for its real height)
 - generate → `asset_generate_3d` with exactly the plan's prompt and quality, a `name`, `tags` and `heightM` (real height in metres). The server asks the user to confirm the cost again.
-- procedural → `asset_create_procedural`
+- procedural → `asset_create_blender` when Blender is available, otherwise `asset_create_procedural`
 - character → `asset_create_character` (see below)
 - import → `asset_import` with the plan's `path`, a `name`, `tags`, the `license` the user gave, and `heightM` if the model is not in metres. It returns the model's `animations` (clip names) and `clips` (their lengths) for the scene.
 - author → write the model with a script, then `asset_import` with `origin: "authored"` and the plan's `subject`.
@@ -88,6 +89,17 @@ If an asset looks wrong, replace it (search again, a different Poly Haven id, a 
 - Add "realistic" or "photorealistic" for this pipeline's look; avoid "cartoon" unless the user wants it.
 - No text, logos or brand names. No people's likenesses.
 - `quality`: draft (15 credits) for background props, standard (30, default) for most, high (35) for the hero object in close-ups.
+
+## Building with Blender
+
+`code` is the body of `def create():`. Model in metres, Z up, the front facing -Y (Blender's Front view), standing on z = 0; the server turns it to face -Z. Helpers: `material(name, "#rrggbb", roughness, metallic, emission=None, alpha=1)`, `assign(obj, mat)`, `smooth(obj, levels=2)` (subdivision: rounded bodies, cushions, rocks, hulls), `bevel(obj, width, segments)` (rounded manufactured edges that catch light), `shade_smooth(obj)`, `mesh_object(name, bm)`, `active()` (the object a `bpy.ops.mesh.primitive_*_add` just made). Only bpy, bmesh, math, mathutils, random and colorsys can be imported.
+
+Craft rules, so it looks made by a person:
+- Start from a few simple forms with clear proportions, then `smooth` organic parts and `bevel` hard ones. No raw cubes or cylinders with sharp edges.
+- Fewer, bigger shapes beat many small ones. Add 2-3 details that tell the story (a ticket stuck to the hull, a dent, a light strip), not noise.
+- One coherent palette (the style's colours), roughness 0.3-0.7 for most surfaces; metal only where it is metal.
+- Keep it under about 30,000 triangles: subdivision level 2 at most, and on the parts that need it.
+- After it builds, look at the thumbnail. If it reads as a pile of parts, simplify and rebuild.
 
 ## Procedural code contract
 

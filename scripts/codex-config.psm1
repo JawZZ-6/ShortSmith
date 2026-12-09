@@ -93,7 +93,7 @@ function Update-ShortsmithCodexConfig {
       '# Renders take minutes.',
       'tool_timeout_sec = 1800',
       '# Forwarded from your environment; never written here.',
-      'env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY"]',
+      'env_vars = ["ELEVENLABS_API_KEY", "MESHY_API_KEY", "POLYPIZZA_API_KEY", "SHORTSMITH_BLENDER"]',
       '',
       '[mcp_servers.shortsmith.env]',
       "SHORTSMITH_HOME = $(ConvertTo-TomlString $ShortsmithHome)",

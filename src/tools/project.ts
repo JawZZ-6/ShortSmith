@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { findBlender } from '../assets/blender.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { readFile, readdir } from 'node:fs/promises';
@@ -70,11 +71,17 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       title: 'Project status',
       description:
         `Returns the project state: language and the status of each step (${STEPS.join(' → ')}): pending | draft | approved | stale. ` +
-        'Also { shortsmith: { version, server, page, upToDate, problem? } }: when upToDate is false, tell the user the problem (usually: restart Codex).',
+        'Also { shortsmith: { version, server, page, upToDate, problem? } }: when upToDate is false, tell the user the problem (usually: restart Codex). ' +
+        'And { sources: { polypizza, blender } }: whether the free Poly Pizza key and Blender are set up (plan with what is available).',
       inputSchema: { id: z.string().describe('Project id from project_create') },
       annotations: { readOnlyHint: true },
     },
-    ({ id }) => toolResult(async () => ({ ...(await loadProject(id)), shortsmith: buildGuard.info() })),
+    ({ id }) =>
+      toolResult(async () => ({
+        ...(await loadProject(id)),
+        shortsmith: buildGuard.info(),
+        sources: { polypizza: !!process.env.POLYPIZZA_API_KEY?.trim(), blender: findBlender() !== null },
+      })),
   );
 
   server.registerTool(

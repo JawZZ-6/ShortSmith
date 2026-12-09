@@ -104,6 +104,14 @@ if (-not $pp) {
   Write-Host 'Poly Pizza: key found (free artist-made models on).'
 }
 
+# Blender (free) builds smoother, crafted props. Optional.
+$blender = Get-ChildItem -Path "$env:ProgramFiles\Blender Foundation\*\blender.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+if (-not $blender -and -not $env:SHORTSMITH_BLENDER -and -not (Get-Command blender -ErrorAction SilentlyContinue)) {
+  Write-Host 'Blender not found (crafted Blender models stay off). It is free: winget install BlenderFoundation.Blender'
+} else {
+  Write-Host 'Blender: found (crafted Blender models on).'
+}
+
 # API keys: only needed in paid mode; forwarded from the environment Codex starts in.
 if ($Mode -eq 'paid') {
   foreach ($k in 'ELEVENLABS_API_KEY', 'MESHY_API_KEY') {

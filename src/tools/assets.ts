@@ -9,6 +9,7 @@ import { importProcedural } from '../assets/importer.ts';
 import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
 import { createPolyPizza } from '../assets/polypizza.ts';
+import { importBlender } from '../assets/blender.ts';
 import { addUsed, removeUsed } from '../assets/project-assets.ts';
 import { TRIANGLE_BUDGET, glbInfo, modelWarnings } from '../library/glb-info.ts';
 import { scenePath } from '../scene/validate.ts';
@@ -91,6 +92,41 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         assertNotAlive('Refused', name, tags, subject);
         await prepareStep(id, 'assets');
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
+        await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
+        const warnings = await warningsFor(id, meta.id, meta.stats?.triangles);
+        return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png'), ...(warnings.length ? { warnings } : {}) };
+      }),
+  );
+
+  server.registerTool(
+    'asset_create_blender',
+    {
+      title: 'Build a crafted model with Blender (free)',
+      description:
+        'Builds a prop, machine or scenery model in Blender (free, must be installed) from Python you write: smoother and more ' +
+        'crafted than asset_create_procedural, because Blender has subdivision surfaces, bevels and smooth shading. `code` is ' +
+        'the BODY of def create(): build the model in an empty scene in metres, Z up, its front facing -Y (Blender\'s Front ' +
+        'view), standing on z = 0. Use bpy.ops.mesh.primitive_* / bmesh / bpy.data, then the helpers: material(name, "#rrggbb", ' +
+        'roughness, metallic, emission), assign(obj, mat), smooth(obj, levels) for rounded organic forms, bevel(obj, width, ' +
+        'segments) for manufactured edges, shade_smooth(obj), mesh_object(name, bm). Only bpy, bmesh, math, mathutils, random ' +
+        'and colorsys can be imported; no files, no operators outside modelling. 120 s limit. Every mesh in the scene is ' +
+        'exported. Animals and people are refused (use Poly Pizza or the character builder). Adds the asset to the video. ' +
+        'Returns { assetId, ref, stats, thumb, warnings? }. Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        code: z.string().min(1),
+        subject: Subject.optional(),
+        name: z.string().min(1),
+        tags: z.array(z.string()),
+        heightM: z.number().positive().optional().describe('Scale the result to this height in metres'),
+        seed: z.number().int().optional().describe('Seeds random (default 1)'),
+      },
+    },
+    ({ id, code, subject, name, tags, heightM, seed }) =>
+      toolResult(async () => {
+        assertNotAlive('Refused', name, tags, subject);
+        await prepareStep(id, 'assets');
+        const meta = await importBlender({ name, tags, code, heightM, seed });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         const warnings = await warningsFor(id, meta.id, meta.stats?.triangles);
         return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png'), ...(warnings.length ? { warnings } : {}) };
