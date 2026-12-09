@@ -63,6 +63,22 @@ describe('physics bake (Rapier, fixed 1/fps step)', () => {
     expect(b.contacts.length).toBeLessThan(15); // impacts, not one event per step of resting contact
   });
 
+  it('a resting stack makes no impact contacts once it has settled (its weight is not an impact)', async () => {
+    const ids = ['s0', 's1', 's2', 's3', 's4'];
+    const s = scene(
+      ids.map((id, i) => box(id, [0, 0.302 * i, 0])),
+      { bodies: ids.map((id) => ({ object: id, type: 'dynamic', restitution: 0 })) },
+    );
+    const b = await bakePhysics(s, Object.fromEntries(ids.map((id) => [id, BOX])));
+    expect(b.contacts.filter((c) => c.t > 0.5)).toEqual([]);
+    // A heavy box resting on a small one: no stream of cues either.
+    const heavy = scene([box('small', [0, 0, 0]), box('big', [0, 0.202, 0])], {
+      bodies: [{ object: 'small', type: 'dynamic' }, { object: 'big', type: 'dynamic', mass: 40 }],
+    });
+    const h = await bakePhysics(heavy, { small: { w: 0.2, h: 0.2, d: 0.2 }, big: { w: 0.5, h: 0.5, d: 0.5 } });
+    expect(h.contacts.filter((c) => c.t > 0.5)).toEqual([]);
+  });
+
   it('a kinematic body with a path pushes a dynamic one', async () => {
     const s = scene(
       [

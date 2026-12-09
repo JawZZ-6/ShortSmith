@@ -2,12 +2,22 @@
 
 Everything is on local branches, stacked in this order: `feat/render-core` → `feat/narration` → `feat/assets` → `feat/skills-plugin` → `feat/craft`. Nothing has been pushed.
 
-**Which branch to test: `feat/craft`.** It is committed and its full suite is green (288 passed, 6 skipped). If anything on it misbehaves, fall back to `feat/skills-plugin` (240 passed, 6 skipped), which has everything except the craft features below.
+**Which branch to test: `feat/craft`.** It is committed and its full suite is green (@@COUNT@@). If anything on it misbehaves, fall back to `feat/skills-plugin` (240 passed, 6 skipped), which has everything except the craft features below.
 
-Craft features on `feat/craft`:
+Craft features on `feat/craft`, all done and tested:
 
-- Done and tested: animation principles (back/elastic/spring eases, anticipation, overshoot, orient, follow-through, wobble, squash); rigid-body physics baked with Rapier; style presets (`style_list`, `style_get`, `style_save`, `project_set_style`) with grain, vignette, colour grade and caption styles; motion blur, handheld sway and focus pulls; on-screen graphics (text, labels, arrows, counters, highlight circles).
-- Not done yet: procedural rigged characters, `asset_import` (glb/gltf/fbx) and retargeting, sound design (SFX library, cues, impact SFX, ambience, ducking), draft renders, the skills update for the craft tools (the skills don't mention them yet, so Codex won't use them unprompted), and the craft e2e.
+- Animation principles: back, elastic and spring eases, anticipation, overshoot, orient, follow-through, wobble, squash.
+- Rigid-body physics baked with Rapier.
+- Style presets (`style_list`, `style_get`, `style_save`, `project_set_style`) with grain, vignette, colour grade and caption styles.
+- Motion blur, handheld sway and focus pulls.
+- On-screen graphics: text, labels, arrows, counters and highlight circles.
+- Draft renders: `render_video` with `draft: true` writes `out/draft.mp4` at half resolution, 15 fps, with no motion blur, in about a quarter of the time.
+- Sound design: a free synthesized sound pack, `sfx_search` and `sfx_import`, cues in the scene, ambience beds and impact sounds made automatically from the physics. The effects are ducked under the narration.
+- `asset_import`: your own glb, gltf or fbx files, with their animation clips.
+- Procedural rigged characters (`asset_create_character`): stylized people with Idle, Walk, Run, Jump and Wave. `asset_retarget` copies clips between rigs with Mixamo bone names. In scenes, `animation.then` chains clips with crossfades, and `matchSpeed` ties Walk and Run to the path so the feet don't slide.
+- The skills teach Codex every craft tool: picking a style, offering a draft, physics, principles, graphics, camera feel, sound and characters.
+
+**Your Codex runs the server from this folder.** `feat/craft` is checked out here and `dist/` is built for it. After pulling in new commits, run `npm run build:page` (it swaps the build in atomically and prints what it built), then restart Codex.
 
 ## 0. Sanity check without Codex (free, about 2 minutes)
 
@@ -18,13 +28,16 @@ npx playwright install chromium
 npm run build:page
 npm test
 npm run e2e
+npm run e2e:craft
 ```
 
-`npm test` should end with 288 passed and 6 skipped on `feat/craft` (240 on `feat/skills-plugin`). The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
+`npm test` should end with @@COUNT@@ on `feat/craft` (240 passed on `feat/skills-plugin`). The skipped tests are the live tests for ElevenLabs, Meshy and Poly Haven, plus the slow Whisper and Kokoro tests (`$env:SHORTSMITH_SLOW='1'` runs those two).
 
 `npm run e2e` drives the real server the way Codex does: script → narration (fake voice) → storyboard → assets → scene → preview → render. It downloads a free Poly Haven duck and HDRI and bakes a procedural pond. At the end it prints the MP4 path, under `~/shortsmith/videos/e2e-rubber-duck-N/out/final.mp4`. Yesterday's run is at `C:\Users\JZJ\AppData\Local\Temp\claude\s\010409420779\scratchpad\shortsmith-e2e.mp4`.
 
-`npm run e2e:kokoro` does the same with the free Kokoro voice, so the MP4 has real speech. Its result is at `C:\Users\JZJ\AppData\Local\Temp\claude\s\221839357915\scratchpad\shortsmith-e2e-kokoro.mp4`. Demo clips of each feature are in `C:\Users\JZJ\shortsmith\showcase\`; start with its README.
+`npm run e2e:kokoro` does the same with the free Kokoro voice, so the MP4 has real speech. Its result is at `C:\Users\JZJ\AppData\Local\Temp\claude\s\221839357915\scratchpad\shortsmith-e2e-kokoro.mp4`. `npm run e2e:craft` makes one short that uses the craft features, all free: the Kokoro voice, a style, physics with impact sounds, a running character, callouts, motion blur, a focus pull, a draft and the final render. Last night's result is `C:\Users\JZJ\shortsmith\showcase\11-full-craft-short.mp4`, with a copy at `C:\Users\JZJ\AppData\Local\Temp\claude\s\221839357915\scratchpad\shortsmith-e2e-craft.mp4`.
+
+Demo clips of each feature are in `C:\Users\JZJ\shortsmith\showcase\` (01 to 11; 05 shows retargeting rather than an imported model). Start with its README.
 
 ## 1. Install into Codex (10 minutes)
 
@@ -70,6 +83,9 @@ Things to watch for, and report back:
 - [ ] Does the model ever approve, or move on to the next step, without your "approve" in chat?
 - [ ] Do the skills load (`make-short` and the others)? Ask "what shortsmith skills do you have?"
 - [ ] Do the preview frames and the final video look right: scale, framing, captions?
+- [ ] Does Codex offer a style before the scene, and a draft render before the final one?
+- [ ] Ask for a short with a person in it ("someone running to catch a bus"). Does Codex plan a character, give it a path with `matchSpeed`, and say that it is a stylized figure?
+- [ ] Ask for something that falls or crashes. Does Codex use physics, and do you hear the impacts?
 - [ ] Are any tools listed twice? That would mean the plugin's server copy also started; see the troubleshooting table.
 
 ## 3. If something goes wrong
@@ -93,7 +109,9 @@ To undo the install, restore `~/.codex/config.toml.bak-<time>`, or delete the tw
 
 Verified here:
 
-- Full test suite: 240 passed. The paid APIs (ElevenLabs, Meshy) are mocked.
+- Full test suite on `feat/craft`: @@COUNT@@.
+- The craft e2e through the real stdio server, with the Kokoro voice. I checked the frames: the blocks fall and settle, Maya runs in, stops beside them and waves, and the labels and captions sit where they should. The impact sounds line up with the physics contacts (checked on showcase 07).
+- Full test suite on `feat/skills-plugin`: 240 passed. The paid APIs (ElevenLabs, Meshy) are mocked.
 - Free mode: the Kokoro voice runs locally, and the slow tests pass with the real model: local Whisper transcribes Kokoro's speech correctly in the same process. The Kokoro e2e video is 17.1 s; Whisper transcribed its audio back word for word, and the captions match the speech. The install module writes `SHORTSMITH_TTS='kokoro'`, `SHORTSMITH_BUDGET_USD='0'` and `SHORTSMITH_TEXT_TO_3D='off'` by default (unit-tested; the script itself was not run).
 - End-to-end run through the real stdio server, with a real Poly Haven CC0 model and HDRI and a baked procedural asset. Result: an 18.4 s MP4, H.264 1080×1920 with AAC audio. I checked the captions and frames visually.
 - Real Whisper word alignment (slow test).
@@ -115,3 +133,6 @@ Known limits:
 - `custom` objects (code that runs at render time) are phase 2.
 - English narration only.
 - Music must be added by hand (`audio.music` in the scene).
+- The seed sounds are simple synthesized effects. They are fine for timing and feel, but not studio quality. Import better CC0 sounds with `sfx_import`.
+- The procedural characters are stylized figures, not realistic people, and their gait is generated. For realistic people, download a rigged model (Quaternius and Mixamo have free ones) and use `asset_import`. I downloaded nothing without your go-ahead.
+- Retargeting needs Mixamo bone names on both rigs. Models with other skeletons can be imported and play their own clips, but they can't share clips.

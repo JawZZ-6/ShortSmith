@@ -27,7 +27,8 @@ async function rapier(): Promise<typeof RAPIER> {
 }
 
 export async function physicsEngine(): Promise<string> {
-  return `rapier3d-compat ${(await rapier()).version()}`;
+  // "contacts v2": impacts measured by velocity change (older bakes summed resting force); bumping it re-bakes caches.
+  return `rapier3d-compat ${(await rapier()).version()} contacts v2`;
 }
 
 const r6 = (x: number) => {
@@ -133,7 +134,18 @@ export async function bakePhysics(scene: Scene, sizes: Record<string, Size>): Pr
       }
       live.push(entry);
     }
-    const massOf = new Map<string, number>(live.filter((l) => l.body.type === 'dynamic').map((l) => [l.object.id, l.rb.mass()]));
+    const dynamics = live.filter((l) => l.body.type === 'dynamic');
+    const [gx, gy, gz] = physics.gravity;
+    /** Each started dynamic body's velocity before the step, to measure how much a contact changed it. */
+    const before = new Map<string, { x: number; y: number; z: number }>();
+    /** Velocity change in the last step beyond what gravity alone gives: an impact jolts it, resting weight does not. */
+    const jolt = (id: string): number => {
+      const v0 = before.get(id);
+      const l = dynamics.find((d) => d.object.id === id);
+      if (!v0 || !l) return 0;
+      const v1 = l.rb.linvel();
+      return Math.hypot(v1.x - v0.x - gx * dt, v1.y - v0.y - gy * dt, v1.z - v0.z - gz * dt);
+    };
 
     const record = () => {
       for (const l of live) {
@@ -182,19 +194,21 @@ export async function bakePhysics(scene: Scene, sizes: Record<string, Size>): Pr
             l.rb.setNextKinematicRotation({ x: fr.quaternion[0], y: fr.quaternion[1], z: fr.quaternion[2], w: fr.quaternion[3] });
           }
         }
+        before.clear();
+        for (const l of dynamics) if (l.started && !l.fallen) before.set(l.object.id, { ...l.rb.linvel() });
         world.step(events);
         events.drainContactForceEvents((e) => {
           const a = names.get(e.collider1()) ?? '?';
           const b = names.get(e.collider2()) ?? '?';
-          const m = Math.min(massOf.get(a) ?? Infinity, massOf.get(b) ?? Infinity);
-          if (!Number.isFinite(m)) return;
-          const speed = (e.totalForceMagnitude() * dt) / m;
-          if (speed < IMPACT_MIN_SPEED) return;
+          // The force of a resting contact carries the weight it supports every step, so it is not a measure of impact;
+          // the velocity change the contact caused is.
+          const speed = Math.max(jolt(a), jolt(b));
+          if (!Number.isFinite(speed) || speed < IMPACT_MIN_SPEED) return;
           const [x, y] = a < b ? [a, b] : [b, a];
           const key = `${x}\0${y}`;
           const prev = lastByPair.get(key);
           if (prev && te - prev.t < IMPACT_MERGE_SEC) {
-            prev.speed = r6(prev.speed + speed);
+            prev.speed = r6(Math.max(prev.speed, speed));
             return;
           }
           const c: Contact = { t: r6(te), a: x, b: y, speed: r6(speed) };
