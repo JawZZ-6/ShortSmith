@@ -13,7 +13,8 @@ import { writeProjectFile } from '../tools/script.ts';
  */
 export const PlanItemSchema = z.strictObject({
   name: z.string().min(1).describe('What the asset is for, e.g. "the duck"'),
-  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural']),
+  action: z.enum(['reuse', 'polyhaven', 'generate', 'procedural', 'import', 'character']),
+  path: z.string().optional().describe('import: the absolute path of the model file the user has'),
   assetId: z.string().optional().describe('reuse: the library id'),
   polyhavenId: z.string().optional().describe('polyhaven: the Poly Haven asset id'),
   prompt: z.string().max(800).optional().describe('generate: the text-to-3D prompt'),
@@ -115,6 +116,10 @@ export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): str
           return `- ${name}: generate ${JSON.stringify(it.prompt ?? '')} (${it.quality ?? 'standard'}, about $${it.estUsd.toFixed(2)})`;
         case 'procedural':
           return `- ${name}: procedural (free)`;
+        case 'import':
+          return `- ${name}: import ${clip(it.path ?? '?', 100)} (free)`;
+        case 'character':
+          return `- ${name}: procedural rigged character (free)`;
       }
     })
     .join('\n');
@@ -123,5 +128,6 @@ export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): str
 /** One-line summary of a plan for the approval prompt. */
 export function summarizePlan(plan: NonNullable<ProjectAssets['plan']>): string {
   const n = (a: PlanItem['action']) => plan.items.filter((i) => i.action === a).length;
-  return `${n('reuse')} reused, ${n('polyhaven')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural`;
+  const extra = (['import', 'character'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${a === 'import' ? 'imported' : 'characters'}`).join('');
+  return `${n('reuse')} reused, ${n('polyhaven')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural${extra}`;
 }

@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withBakery } from '../assets/bakery.ts';
+import { importFile } from '../assets/import-file.ts';
 import { importProcedural } from '../assets/importer.ts';
 import { runGenerate } from '../assets/generate.ts';
 import { createPolyHaven } from '../assets/polyhaven.ts';
@@ -62,6 +63,42 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+      }),
+  );
+
+  server.registerTool(
+    'asset_import',
+    {
+      title: 'Import a model file',
+      description:
+        'Adds a 3D model the user has on disk to the library: an absolute path to a .glb, .gltf (its buffers and textures must sit ' +
+        'in its own folder) or .fbx (converted to GLB; textures are taken from its folder; centimetre FBX is detected). ' +
+        'Rigged models keep their animation clips (meta.animations): use one in the scene with "animation": { "clip": ... }. ' +
+        'Free. Use it for models the user downloaded, for example from Quaternius (CC0) or Mixamo. Record the licence the ' +
+        'user gives you. Adds the asset to the video. Returns { assetId, ref, stats, animations, thumb }. Needs the storyboard approved.',
+      inputSchema: {
+        id: z.string().describe('Project id'),
+        path: z.string().min(1).describe('Absolute path of the .glb, .gltf or .fbx file'),
+        name: z.string().min(1),
+        tags: z.array(z.string()),
+        license: z.string().min(1).describe('For example CC0-1.0, or "Mixamo: free for projects, see adobe.com"'),
+        sourceUrl: z.string().optional(),
+        heightM: z.number().positive().optional().describe('Scale to this height in metres'),
+        rotateY: z.number().optional().describe('Turn about Y (degrees) so the model faces -Z'),
+      },
+    },
+    ({ id, ...input }) =>
+      toolResult(async () => {
+        await prepareStep(id, 'assets');
+        const meta = await importFile(input);
+        await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
+        return {
+          assetId: meta.id,
+          ref: `lib:${meta.id}`,
+          stats: meta.stats,
+          animations: meta.animations,
+          thumb: path.join(libraryDir(), meta.id, 'thumb.png'),
+        };
       }),
   );
 

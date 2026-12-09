@@ -12,14 +12,15 @@ Realism comes from assets: scanned or generated models with real materials, and 
 1. **Library** (`asset_search`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy").
 2. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
 3. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
-4. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
+4. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
+5. **Procedural** (`asset_create_procedural`): free three.js code baked once into a model. For simple geometric things: a ground plane, water surface, a plinth, a stylized wave, simple buildings, abstract shapes, signs. Not for organic or detailed objects.
 
 Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
 
 ## Step 4a: the plan
 
 1. For each distinct asset in the storyboard, decide its source using the order above. Search the library and Poly Haven before deciding.
-2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polyhaven / generate / procedural) and the matching field: `assetId` for reuse, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate. The server prices each generate item.
+2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polyhaven / generate / procedural / import / character) and the matching field: `assetId` for reuse, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` for import. The server prices each generate item.
 3. Show the user a table: asset, source, id or prompt, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it.
 4. On the user's explicit yes, call `approve_asset_plan`. The server asks the user to confirm. If the user changes the plan, save it again and show it again.
 
@@ -31,6 +32,7 @@ Only after the plan is approved:
 - polyhaven → `asset_fetch_polyhaven` with `polyhavenId` (default resolution 2k; use 1k for small background props)
 - generate → `asset_generate_3d` with exactly the plan's prompt and quality, a `name`, `tags` and `heightM` (real height in metres). The server asks the user to confirm the cost again.
 - procedural → `asset_create_procedural`
+- import → `asset_import` with the plan's `path`, a `name`, `tags`, the `license` the user gave, and `heightM` if the model is not in metres. It returns the model's `animations` (clip names) for the scene.
 
 Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
 

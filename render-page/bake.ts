@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -33,6 +34,35 @@ function toB64(buf: ArrayBuffer): string {
 }
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ktx2: 'image/ktx2', bin: 'application/octet-stream' };
+
+/** Loads a glTF, GLB or FBX (by the main file's extension) with its side files from memory. */
+async function loadModel(main: string, files: Record<string, string>): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[]; fbx: boolean }> {
+  if (/\.fbx$/i.test(main)) {
+    const manager = blobManager(files);
+    const bytes = fromB64(files[main] ?? '');
+    if (!bytes.length) throw new Error(`main file "${main}" is missing`);
+    const group = new FBXLoader(manager).parse(bytes.buffer, '');
+    return { scene: group, animations: group.animations ?? [], fbx: true };
+  }
+  const gltf = await loadGltf(main, files);
+  return { scene: gltf.scene, animations: gltf.animations, fbx: false };
+}
+
+function blobManager(files: Record<string, string>): THREE.LoadingManager {
+  const urls = new Map<string, string>();
+  for (const [name, b64] of Object.entries(files)) {
+    const ext = name.split('.').pop()?.toLowerCase() ?? '';
+    urls.set(name.replace(/\\/g, '/').split('/').pop()!.toLowerCase(), URL.createObjectURL(new Blob([fromB64(b64)], { type: MIME[ext] ?? 'application/octet-stream' })));
+  }
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => {
+    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+    // FBX files name textures by absolute paths of the artist's machine: match by file name.
+    const key = decodeURI(url).replace(/\\/g, '/').split('/').pop()!.toLowerCase();
+    return urls.get(key) ?? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  });
+  return manager;
+}
 
 async function loadGltf(main: string, files: Record<string, string>): Promise<GLTF> {
   const urls = new Map<string, string>();
@@ -112,11 +142,24 @@ async function exportGlb(root: THREE.Object3D, animations: THREE.AnimationClip[]
 }
 
 export async function normalize(args: { main: string; files: Record<string, string>; targetHeight?: number; rotateY?: number }) {
-  const gltf = await loadGltf(args.main, args.files);
-  const root = normalizeObject(gltf.scene, args);
-  const glb = await exportGlb(root, gltf.animations);
+  const model = await loadModel(args.main, args.files);
+  let targetHeight = args.targetHeight;
+  // FBX exports are usually in centimetres: a model taller than 10 "metres" without a height is taken as centimetres.
+  if (model.fbx && !targetHeight) {
+    const h = statsOf(model.scene).height_m;
+    if (h > 10) targetHeight = h / 100;
+  }
+  // FBXLoader names clips "mixamo.com" or "Take 001"; keep them, but make names unique.
+  const seen = new Map<string, number>();
+  for (const clip of model.animations) {
+    const n = seen.get(clip.name) ?? 0;
+    seen.set(clip.name, n + 1);
+    if (n) clip.name = `${clip.name} ${n + 1}`;
+  }
+  const root = normalizeObject(model.scene, { ...args, targetHeight });
+  const glb = await exportGlb(root, model.animations);
   const { min: _min, max: _max, ...stats } = statsOf(root);
-  return { glb: toB64(glb), stats, animations: gltf.animations.map((a) => a.name) };
+  return { glb: toB64(glb), stats, animations: model.animations.map((a) => a.name) };
 }
 
 function mulberry32(seed: number): () => number {

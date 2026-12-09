@@ -49,6 +49,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           if (it.action === 'generate') assertTextTo3dEnabled();
           if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
+          if (it.action === 'import' && !it.path?.trim()) throw new Error(`${where}: an import item needs the model file's path`);
           if (it.action === 'reuse') {
             if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);
             await readAsset(it.assetId);

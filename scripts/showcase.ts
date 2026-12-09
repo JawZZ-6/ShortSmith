@@ -114,7 +114,7 @@ const half = (duration: number) => ({ width: 1080, height: 960, fps: 30, duratio
 
 const full = (duration: number) => ({ width: 1080, height: 1920, fps: 30, duration });
 
-async function clip02(): Promise<string> {
+async function dropScene(): Promise<Record<string, unknown>> {
   const floor = await procedural('showcase floor 2', FLOOR_CODE);
   const ball = await procedural('showcase ball', BALL_CODE);
   const colors = ['#e4572e', '#f3a712', '#29335c', '#1fa39a'];
@@ -134,7 +134,7 @@ async function clip02(): Promise<string> {
   });
   objects.push({ id: 'ball', asset: ball, transform: { position: [-0.05, 3.2, 0.05] } });
   bodies.push({ object: 'ball', type: 'dynamic', collider: 'sphere', restitution: 0.75, start: 2.6, velocity: [0.15, 0, 0] });
-  const out = await renderScene('02 physics', {
+  return {
     version: 1,
     format: full(8),
     environment: { hdri: sky, exposure: 1, rotation: 120 },
@@ -144,7 +144,11 @@ async function clip02(): Promise<string> {
       { shot: 's2', from: 4.5, to: 8, type: 'orbit', target: [0, 0.3, 0], distance: 2.2, height: 0.6, angle: 10, speed: 0.18, fov: 35 },
     ],
     physics: { bodies },
-  });
+  };
+}
+
+async function clip02(): Promise<string> {
+  const out = await renderScene('02 physics', await dropScene());
   const final = path.join(SHOWCASE, '02-physics-drop.mp4');
   await labelled(out, 'Physics: baked with Rapier', final);
   return final;
@@ -316,6 +320,23 @@ async function clip03(): Promise<string> {
   return out;
 }
 
+async function clip07(): Promise<string> {
+  const scene = await dropScene();
+  scene.audio = {
+    ambience: { sound: 'ambience-wind', gain: -22 },
+    sfx: [
+      { sound: 'whoosh-fast', atShot: 's2', offset: -0.2, gain: -4 },
+      { sound: 'pop', at: 5.3, gain: -6 },
+    ],
+    impacts: { minSpeed: 0.4, sound: 'impact-wood' },
+  };
+  scene.overlays = [{ type: 'label', text: 'every hit has a sound', anchor: { object: 'b0' }, start: 5.3, end: 7.6, size: 1.1 }];
+  const out = await renderScene('07 sound', scene);
+  const final = path.join(SHOWCASE, '07-sound-design.mp4');
+  await labelled(out, 'Sound: impacts from physics, whoosh, wind', final);
+  return final;
+}
+
 async function clip10(): Promise<string> {
   const make = await clip08Scene();
   const draft = await renderScene('10 draft', make(true), {}, undefined, true);
@@ -330,7 +351,7 @@ async function clip10(): Promise<string> {
   return out;
 }
 
-export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '10': clip10 };
+export const CLIPS: Record<string, () => Promise<string>> = { '02': clip02, '03': clip03, '04': clip04, '08': clip08, '09': clip09, '07': clip07, '10': clip10 };
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('showcase.ts')) {
   await mkdir(SHOWCASE, { recursive: true });
