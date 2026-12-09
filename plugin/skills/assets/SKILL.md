@@ -34,7 +34,7 @@ Only after the plan is approved:
 
 Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
 
-Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost), and on an explicit yes call `approve_step` with step "assets".
+Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost), and on an explicit yes call `approve_step` with step "assets". To look at one asset on its own (or refresh a stale picture), `asset_thumbnail` renders its `thumb.png`.
 
 If an asset looks wrong, replace it (search again, a different Poly Haven id, a better prompt) and make a new contact sheet. A new paid generation not in the approved plan needs the plan changed and approved first.
 

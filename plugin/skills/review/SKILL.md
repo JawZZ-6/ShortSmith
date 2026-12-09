@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when looking at shortsmith preview frames or a rendered short before showing them to the user, or when the user says a frame or video looks wrong (wrong scale, clipping, floating objects, empty frames, unreadable captions, too dark).
+description: Use when looking at shortsmith preview frames, a draft or a rendered short before showing them to the user, or when the user says a frame or video looks wrong (wrong scale, clipping, floating objects, empty frames, unreadable captions, too dark, robotic or busy motion, overlays in the way).
 ---
 
 # Review frames
@@ -21,7 +21,18 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Matches the storyboard | Shot shows something else than `onScreen` says | Re-read the shot; fix the camera or objects |
 | Look | Default grey materials, no shadows or reflections, plastic look | Better asset; HDRI with contrast; bloom for highlights |
 
-Between frames: does the motion read (the object moved between two frames of one shot)? Does each cut change the view enough to feel intentional?
+| Overlays | A label or arrow pointing at nothing, covering the captions or the subject's face, two callouts fighting | Fix the `anchor` object or offset; move it away from the caption `placement`; stagger `start`/`end` |
+| Physics | Bodies resting inside each other, falling through the floor, flying off screen | Start bodies apart and above the ground; check `fellOut` in the `validate_scene` report; a fixed floor or `ground` |
+| Focus | The sharp plane on the wrong thing | `dof.focus` keys follow the narration's subject |
+
+Between frames and across the previews (the craft check):
+
+- Does the motion read (the object moved between two frames of one shot)? Does each cut change the view enough to feel intentional?
+- **One focal subject** per shot: can you say what the viewer looks at in each frame? If not, simplify.
+- **Constant motion**: if every shot drifts and nothing ever holds still, add a static hold after the key moment.
+- **Robotic motion**: linear moves that start and stop dead. Add anticipation, overshoot, `orient`, a squash on landing (see `scene-author`).
+- **Shot length variety**: all shots the same length feels mechanical.
+- If a draft video exists (`out/draft.mp4`), timing and motion are judged best there; frames only show composition.
 
 ## Reporting to the user
 

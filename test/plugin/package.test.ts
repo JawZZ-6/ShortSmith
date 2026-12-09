@@ -62,6 +62,30 @@ describe('plugin package', () => {
     }
     expect(unknown).toEqual([]);
   });
+
+  it('every registered server tool is mentioned in some skill, so Codex uses it unprompted', async () => {
+    const mcp = await connect();
+    const tools = (await mcp.client.listTools()).tools.map((t) => t.name);
+    await mcp.close();
+    const all = (await Promise.all(SKILLS.map((s) => readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8')))).join(String.fromCharCode(10));
+    expect(tools.filter((t) => !all.includes('`' + t + '`'))).toEqual([]);
+  });
+
+  it('the scene-author skill teaches every craft feature of the scene format', async () => {
+    const md = await readFile(path.join(PLUGIN, 'skills', 'scene-author', 'SKILL.md'), 'utf8');
+    for (const word of ['physics', 'restitution', 'kinematic', 'anticipation', 'overshoot', 'followThrough', 'orient', 'wobble', 'squash', 'spring', 'overlays', 'counter', 'shutter', 'handheld', 'focus', 'pull'])
+      expect(md, word).toContain(word);
+  });
+
+  it('the storyboard and review skills carry the craft rules', async () => {
+    const sb = await readFile(path.join(PLUGIN, 'skills', 'storyboard', 'SKILL.md'), 'utf8');
+    for (const word of ['shot length', 'reason', 'hold', 'focal subject', 'narration beat']) expect(sb.toLowerCase(), word).toContain(word);
+    const rv = await readFile(path.join(PLUGIN, 'skills', 'review', 'SKILL.md'), 'utf8');
+    for (const word of ['previews', 'focal subject', 'constant motion']) expect(rv.toLowerCase(), word).toContain(word);
+    const mk = await readFile(path.join(PLUGIN, 'skills', 'make-short', 'SKILL.md'), 'utf8');
+    expect(mk).toContain('draft: true');
+    expect(mk).toContain('style');
+  });
 });
 
 describe.runIf(process.platform === 'win32')('install-codex.ps1 (parsed and its config module unit-tested; never run here)', () => {

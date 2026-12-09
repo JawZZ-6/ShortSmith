@@ -12,7 +12,7 @@ import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.t
 import { describeForApproval } from '../project/describe.ts';
 
 /** Project files the model may read back with project_file. */
-const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'audio/words.json', 'costs.json', 'state.json'];
+const READABLE = ['script.md', 'storyboard.json', 'assets.json', 'scene.json', 'style.json', 'physics.json', 'audio/words.json', 'costs.json', 'state.json'];
 
 export const NO_APPROVAL_CHANNEL =
   'Cannot ask the user for approval: this MCP client does not support elicitation. ' +

@@ -15,11 +15,21 @@ Call `project_file` with file `audio/words.json`. It holds `words: [{ text, star
 
 - **Cut on word boundaries:** each shot's `from` and `to` are the start of a word or the end of the previous one. Put cuts at sentence or clause ends, never in the middle of a phrase.
 - **Shots tile the video:** the first shot starts at 0, each next shot starts where the previous ended (no gaps, no overlaps), and the last shot ends after the last word ends and within about 1 s of the narration's end.
-- **2-6 seconds per shot.** The hook shot (first 2 s) should be striking: a close-up or a fast move.
+- **2-6 seconds per shot, varied.** Mix shot lengths: a quick 2 s hook, a 5 s hold, a 3 s reaction. Equal-length shots feel mechanical. The hook shot (first 2 s) should be striking: a close-up or a fast move.
 - **Every shot lists its assets** by plain names ("duck", "ocean", "cargo ship", "sky"). Use the same name for the same thing in every shot. These names become the asset plan. Include the sky or environment as an asset (for example "sunset sky").
 - **What is on screen** (`onScreen`): one concrete sentence a 3D artist could build: subject, setting, framing ("close-up of a yellow rubber duck bobbing on dark waves").
-- **Keep it buildable:** few objects per shot (1-4), mostly static props with simple motion (bob, rotate, move along a path, scale in, fade). No people or animals walking, no liquids splashing, no text in 3D. Captions are added automatically.
+- **Keep it buildable:** few objects per shot (1-4). Available motion: bob, rotate, move along a path (turning to face its way), scale in with a springy overshoot, fade, wobble, squash on landing; real physics (things that drop, stack, tumble, roll, knock each other over); and on-screen graphics (labels, arrows, counting numbers, highlight circles, short text). No liquids splashing, no text in 3D. Captions are added automatically.
 - **Reuse a set:** shots that share one 3D set (the same objects, different camera) are far cheaper and look more coherent than a new set per shot.
+
+## Craft rules (what makes it look made by a person, not generated)
+
+- **One focal subject per shot.** Say in `onScreen` what the viewer looks at. Everything else in the shot supports it.
+- **A reason for every camera move.** A push-in is emphasis, a pull-out is a reveal, an orbit shows form, a crane shows scale, a follow tracks action. Write the reason in `note` ("push in: the surprising number"). No reason → `static`.
+- **Hold.** Give big moments a still hold (`static`, 2-4 s) after them. Avoid constant motion: if every shot drifts, nothing stands out.
+- **Cut on a narration beat.** Put cuts where a sentence or idea ends, and land key actions (a drop, an impact, a callout) on the word they illustrate.
+- **Contrast between shots.** Alternate wide and close, moving and still, so each cut changes something.
+- **Callouts carry numbers.** When the narration says a number, a name or a comparison, plan an on-screen label or counter for it in `note` ("counter 0 → 12,000 km").
+- **Physics for physical things.** Drops, collisions and tumbles look real only when simulated: say "physics drop" in `note` so the scene author uses physics.
 
 ## Camera vocabulary (`camera.type`)
 
@@ -49,7 +59,7 @@ Write the intent in `note`; the scene author turns it into exact positions.
 
 ## Steps
 
-1. Read `audio/words.json`. Draft the shots with the rules above.
+1. Read `audio/words.json`. Draft the shots with the rules and craft rules above. If the project has a style (`project_file` with file `style.json`), plan shots in its spirit (its `description` says the mood).
 2. Save with `save_storyboard`. If it returns errors, fix them and save again; mention warnings (shots under 2 s or over 6 s) to the user only if you keep them on purpose.
 3. Show the user a table: shot, time range, narration, on screen, camera, assets. Then list the distinct assets the video needs.
 4. Follow the `make-short` checkpoint protocol: on an explicit yes call `approve_step` with step "storyboard".
