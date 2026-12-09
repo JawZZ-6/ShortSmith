@@ -16,6 +16,7 @@ import {
   type PlanItem,
 } from '../assets/project-assets.ts';
 import { assertTextTo3dEnabled } from '../assets/meshy.ts';
+import { livingWord, scriptWritten, sourceFacts } from '../assets/living.ts';
 import { quoteTextTo3d } from '../assets/text-to-3d.ts';
 import { libraryDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
@@ -35,6 +36,21 @@ export const LIVING_REFUSAL =
   'model instead: action "character" for a person (asset_create_character), or "import" of a rigged model the user downloaded ' +
   '(for example a Mixamo character with Mixamo clips, or a CC0 animated animal pack), or "generate" when text-to-3D is on. ' +
   'If none fits, tell the user and offer those options (see the assets skill); do not fake it.';
+
+/**
+ * Refuses a model Codex would build itself when it is alive: its subject is creature or person, or its name or tags name
+ * an animal or a person (a "monkey" planned as subject "prop" is still a monkey).
+ */
+export function assertNotAlive(where: string, name: string, tags: string[], subject?: string, prefix = ''): void {
+  if (subject === 'creature' || subject === 'person') throw new Error(`${where}: ${prefix}${LIVING_REFUSAL}`);
+  const word = livingWord(name, tags);
+  if (word) {
+    throw new Error(
+      `${where}: ${prefix}"${name}" is a living thing ("${word}"), whatever its subject says: ${LIVING_REFUSAL} ` +
+        'If it really is a rigid object (a toy, a statue, a robot, a logo), say so in its name, for example "robot monkey" or "duck statue".',
+    );
+  }
+}
 
 /** Tools for the assets checkpoint (spec §5 step 4): the plan (4a) and the contact sheet (4b). */
 export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): void {
@@ -66,7 +82,11 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           }
           if (it.action === 'author' || it.action === 'procedural') {
             if (it.action === 'author' && !it.subject) throw new Error(`${where}: an author item needs a subject (prop, machine or scenery)`);
-            if (it.subject === 'creature' || it.subject === 'person') throw new Error(`${where}: ${LIVING_REFUSAL}`);
+            assertNotAlive(where, it.name, [], it.subject);
+          }
+          if (it.action === 'import' && scriptWritten(await sourceFacts(it.path!))) {
+            // A .glb a script just wrote (three.js GLTFExporter, no generator) is Codex's own model, not a download.
+            assertNotAlive(where, it.name, [], undefined, `${path.basename(it.path!)} was written by a script, not downloaded: `);
           }
           if (it.action === 'reuse') {
             if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);

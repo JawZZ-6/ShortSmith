@@ -11,7 +11,8 @@ import { createPolyHaven } from '../assets/polyhaven.ts';
 import { addUsed, removeUsed } from '../assets/project-assets.ts';
 import { glbInfo, modelWarnings } from '../library/glb-info.ts';
 import { scenePath } from '../scene/validate.ts';
-import { LIVING_REFUSAL } from './asset-plan.ts';
+import { assertNotAlive } from './asset-plan.ts';
+import { livingWord, scriptWritten, sourceFacts } from '../assets/living.ts';
 import { libraryDir, projectDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
 import { searchLibrary } from '../library/search.ts';
@@ -86,7 +87,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
     },
     ({ id, code, subject, name, tags, heightM, params, seed }) =>
       toolResult(async () => {
-        if (subject === 'creature' || subject === 'person') throw new Error(`Refused: ${LIVING_REFUSAL}`);
+        assertNotAlive('Refused', name, tags, subject);
         await prepareStep(id, 'assets');
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
@@ -177,21 +178,46 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         sourceUrl: z.string().optional(),
         heightM: z.number().positive().optional().describe('Scale to this height in metres'),
         rotateY: z.number().optional().describe('Turn about Y (degrees) so the model faces -Z'),
-        origin: z.enum(['downloaded', 'authored']).optional().describe('authored: a model Codex built itself (default downloaded)'),
+        origin: z
+          .enum(['downloaded', 'authored'])
+          .optional()
+          .describe('authored: a model Codex built itself. Default: downloaded, except a file a script wrote (three.js GLTFExporter) counts as authored'),
         subject: Subject.optional().describe('Required for authored models: prop, machine or scenery'),
       },
     },
     ({ id, origin, subject, ...input }) =>
       toolResult(async () => {
-        if (origin === 'authored' && (!subject || subject === 'creature' || subject === 'person')) {
-          throw new Error(subject ? `Refused: ${LIVING_REFUSAL}` : 'An authored model needs a subject: prop, machine or scenery.');
+        const facts = await sourceFacts(input.path);
+        const written = scriptWritten(facts);
+        if (origin === 'downloaded' && written && !input.sourceUrl) {
+          throw new Error(
+            `${path.basename(input.path)} was written by a script (${facts?.generator ? `"${facts.generator}"` : 'no generator recorded'}), ` +
+              'not by a modelling tool or a store. If Codex built it, import it with origin "authored" and a subject (prop, machine ' +
+              'or scenery). If the user really downloaded it, pass the page it came from as sourceUrl.',
+          );
+        }
+        // Label honestly: a script-written file is Codex's own work unless the user named where it came from.
+        const effective = origin ?? (written && !input.sourceUrl ? 'authored' : 'downloaded');
+        if (effective === 'authored') {
+          if (origin === 'authored' && !subject) throw new Error('An authored model needs a subject: prop, machine or scenery.');
+          assertNotAlive('Refused', input.name, input.tags, subject, origin ? '' : `${path.basename(input.path)} was written by a script, so it counts as built by Codex: `);
         }
         await prepareStep(id, 'assets');
         const meta = await importFile(input);
-        await addUsed(id, { assetId: meta.id, origin: origin ?? 'downloaded', usd: 0 });
+        await addUsed(id, { assetId: meta.id, origin: effective, usd: 0 });
         const { modelPath } = await readAsset(meta.id);
         const info = await glbInfo(modelPath);
         const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
+        if (effective !== origin && effective === 'authored') {
+          warnings.unshift(`recorded as "authored" (built by Codex), not "downloaded": ${path.basename(input.path)} was written by a script.`);
+        }
+        const alive = livingWord(input.name, input.tags);
+        if (alive && Object.keys(info.clips).length === 0) {
+          warnings.push(
+            `"${input.name}" looks like a living thing ("${alive}") but has no animation clips: it can only stand still. Use it ` +
+              'small in the background, or import a rigged version with clips (see the assets skill).',
+          );
+        }
         return {
           assetId: meta.id,
           ref: `lib:${meta.id}`,

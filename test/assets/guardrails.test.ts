@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { writeFile } from 'node:fs/promises';
+import { copyFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { projectDir } from '../../src/config.ts';
 import { addUsed, readProjectAssets } from '../../src/assets/project-assets.ts';
 import { glbInfoOf, modelWarnings } from '../../src/library/glb-info.ts';
 import { approveStep, markDraft } from '../../src/project/state.ts';
-import { setupWorkspace } from '../helpers/workspace.ts';
+import { FIXTURES, setupWorkspace } from '../helpers/workspace.ts';
+import { livingWord, scriptWritten, sourceFacts } from '../../src/assets/living.ts';
 import { connect } from '../helpers/mcp.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -81,6 +82,79 @@ describe('model-quality guardrails in the asset plan', () => {
     expect(none.text).toMatch(/needs a subject/);
     const proc = await mcp.call('asset_create_procedural', { id, code: 'return new THREE.Group()', subject: 'creature', name: 'Dog', tags: [] });
     expect(proc.text).toMatch(/Refused/);
+  });
+});
+
+describe('living things are found by name, not only by the subject Codex claims', () => {
+  it('livingWord spots animals and people, and lets robots, statues and toys through', () => {
+    expect(livingWord('monkey')).toBe('monkey');
+    expect(livingWord('Banana Thief', ['capuchins', 'jungle'])).toBe('capuchin');
+    expect(livingWord('the hero')).toBe('hero');
+    expect(livingWord('robot monkey')).toBeNull();
+    expect(livingWord('duck statue')).toBeNull();
+    expect(livingWord('rubber duck')).toBeNull();
+    expect(livingWord('banana')).toBeNull();
+    expect(livingWord('baseball bat')).toBeNull();
+    expect(livingWord('computer mouse')).toBeNull();
+  });
+
+  it('save_asset_plan refuses a monkey planned as a procedural or authored prop', async () => {
+    const id = await project();
+    const asProp = await mcp.call('save_asset_plan', { id, items: [{ name: 'monkey', action: 'author', subject: 'prop' }] });
+    expect(asProp.isError).toBe(true);
+    expect(asProp.text).toMatch(/living thing \("monkey"\)/);
+    expect(asProp.text).toMatch(/robot monkey/);
+    const noSubject = await mcp.call('save_asset_plan', { id, items: [{ name: 'Monkey', action: 'procedural' }] });
+    expect(noSubject.isError).toBe(true);
+    const robot = await mcp.call('save_asset_plan', { id, items: [{ name: 'robot monkey', action: 'author', subject: 'machine' }] });
+    expect(robot.isError, robot.text).toBe(false);
+  });
+
+  it('asset_create_procedural refuses a creature by name even without a subject', async () => {
+    const id = await project();
+    const res = await mcp.call('asset_create_procedural', { id, code: 'return new THREE.Group()', name: 'Dog', tags: [] });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/Refused.*living thing/s);
+  });
+
+  it('an import of a monkey a script just wrote is refused at plan time and at import', async () => {
+    const id = await project();
+    const file = path.join(ws.home, 'monkey.glb');
+    await copyFile(path.join(FIXTURES, 'library', 'box-01', 'model.glb'), file); // written by three.js GLTFExporter
+    const plan = await mcp.call('save_asset_plan', { id, items: [{ name: 'monkey', action: 'import', path: file }] });
+    expect(plan.isError).toBe(true);
+    expect(plan.text).toMatch(/written by a script/);
+    const imp = await mcp.call('asset_import', { id, path: file, name: 'Monkey', tags: [], license: 'CC0' });
+    expect(imp.isError).toBe(true);
+    expect(imp.text).toMatch(/written by a script.*living thing/s);
+  });
+
+  it('asset_import will not call a script-written file "downloaded" without the page it came from', async () => {
+    const id = await project();
+    const file = path.join(ws.home, 'crate.glb');
+    await copyFile(path.join(FIXTURES, 'library', 'box-01', 'model.glb'), file);
+    const res = await mcp.call('asset_import', { id, path: file, name: 'Crate', tags: [], license: 'CC0', origin: 'downloaded' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/sourceUrl/);
+  });
+
+  it('a script-written crate imported without an origin is recorded as authored, with a warning saying so (bakery)', async () => {
+    const id = await project();
+    const file = path.join(ws.home, 'crate.glb');
+    await copyFile(path.join(FIXTURES, 'library', 'box-01', 'model.glb'), file);
+    const res = await mcp.call('asset_import', { id, path: file, name: 'Crate', tags: [], license: 'own work' });
+    expect(res.isError, res.text).toBe(false);
+    expect(res.json().warnings[0]).toMatch(/recorded as "authored"/);
+    expect((await readProjectAssets(id)).used.map((u) => u.origin)).toEqual(['authored']);
+  });
+
+  it('sourceFacts reads the generator and rig of a glb; Blender files are not script-written', async () => {
+    const facts = await sourceFacts(path.join(FIXTURES, 'library', 'box-01', 'model.glb'));
+    expect(facts).toMatchObject({ skinned: false, animated: false });
+    expect(scriptWritten(facts)).toBe(true);
+    expect(scriptWritten({ generator: 'Khronos glTF Blender I/O v4.2', skinned: true, animated: true })).toBe(false);
+    expect(scriptWritten({ generator: null, skinned: false, animated: false })).toBe(true);
+    expect(scriptWritten(null)).toBe(false);
   });
 });
 
