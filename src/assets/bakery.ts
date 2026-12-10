@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { chromiumArgs } from '../render/browser.ts';
 import { buildGuard } from '../version.ts';
+import type { MechanismDef } from '../kit/types.ts';
 
 /**
  * The bakery: an offline, isolated Chromium page that runs the three.js side of the asset pipeline
@@ -27,6 +28,16 @@ export interface CharacterInfo {
   bones: string[];
   clips: Record<string, { durationSec: number; strideM?: number }>;
 }
+export interface KitBuild {
+  glb: Buffer;
+  stats: ModelStats;
+  /** Contract node names found in the build. */
+  nodes: string[];
+  /** Per node: bounding-box size and world origin, in metres. */
+  nodeSizes: Record<string, Vec3>;
+  nodeOrigins: Record<string, Vec3>;
+}
+
 export interface ModelStats {
   height_m: number;
   width_m: number;
@@ -62,6 +73,8 @@ export interface Bakery {
     durations: Record<string, number>;
   }>;
   inspect(glb: Buffer): Promise<Inspection>;
+  /** Builds a kit machine from its definition (no normalization: the kit frame is kept). */
+  kit(input: { def: MechanismDef; detail: 'low' | 'high' }): Promise<KitBuild>;
   thumbnail(input: { glb: Buffer } | { hdr: Buffer }, size?: number): Promise<Buffer>;
   contactSheet(cards: Card[], title?: string): Promise<Buffer>;
   /** Turntable + per-clip frame rows of an animated model (the asset checkpoint's motion test). */
@@ -165,6 +178,10 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
           clips: input.clips,
           strides: input.strides,
         });
+        return { ...r, glb: unb64(r.glb) };
+      },
+      async kit(input) {
+        const r = await call<Omit<KitBuild, 'glb'> & { glb: string }>('kit', input);
         return { ...r, glb: unb64(r.glb) };
       },
       async inspect(glb) {

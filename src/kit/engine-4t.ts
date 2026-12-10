@@ -65,16 +65,18 @@ export function engine4tLayout(p: Engine4tParams) {
   const clearance = stroke / (p.compression - 1);
   const deck = crownTdc + clearance;
   const cylinderBase = rod - r - 0.25 * bore; // just under the skirt at BDC
-  const headTop = deck + 0.9 * bore;
-  const camY = deck + 0.62 * bore;
   const valveX = 0.24 * bore;
   const stemLen = 0.085 * (bore / 0.0573);
   const lean = rad(VALVE_ANGLE_DEG);
+  /** The camshaft sits between the rockers, whose pivots are level with the valve tips. */
+  const camY = deck + 0.92 * stemLen * Math.cos(lean);
+  const camBaseR = 0.24 * bore;
+  const headTop = camY + camBaseR + 0.012;
   const up = { intake: [-Math.sin(lean), Math.cos(lean), 0] as V3, exhaust: [Math.sin(lean), Math.cos(lean), 0] as V3 };
   const chainZ = -(bore / 2 + 0.015);
   const crankSprocketR = pitchRadius(p.crankSprocketTeeth, CHAIN_PITCH_M);
   const camSprocketR = pitchRadius(p.camSprocketTeeth, CHAIN_PITCH_M);
-  return { bore, stroke, r, rod, pinTdc, compressionHeight, crownTdc, clearance, deck, cylinderBase, headTop, camY, valveX, stemLen, up, chainZ, crankSprocketR, camSprocketR };
+  return { bore, stroke, r, rod, pinTdc, compressionHeight, crownTdc, clearance, deck, cylinderBase, headTop, camY, camBaseR, valveX, stemLen, up, chainZ, crankSprocketR, camSprocketR };
 }
 export type Engine4tLayout = ReturnType<typeof engine4tLayout>;
 
@@ -159,7 +161,7 @@ export function engine4tMechanism(input: Engine4tParamsInput): MechanismDef {
     joints.push({ kind: 'spring', node: `${side}-spring`, axis: [0, 1, 0], lengthM: springLen, valve });
     // Rocker: pivots beside the camshaft; its outer end presses the valve tip.
     const tip: V3 = [face[0] + up[0] * L.stemLen, face[1] + up[1] * L.stemLen, 0];
-    const pivot: V3 = [sign * 0.42 * L.bore, L.camY + 0.12 * L.bore, 0];
+    const pivot: V3 = [sign * 0.42 * L.bore, L.camY + 0.1 * L.bore, 0];
     rest[`${side}-rocker`] = at(pivot);
     const armM = Math.hypot(tip[0] - pivot[0], tip[1] - pivot[1]);
     joints.push({ kind: 'rocker', node: `${side}-rocker`, axis: [0, 0, side === 'intake' ? 1 : -1], valve, armM });

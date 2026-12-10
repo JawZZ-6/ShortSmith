@@ -12,6 +12,8 @@ import { buildCharacter, RIG_PREFIX, type CharacterParams, type CharacterInfo } 
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildEngine4t, type Detail } from '../src/kit/build/engine-4t.ts';
+import type { MechanismDef } from '../src/kit/types.ts';
 
 export const MAX_TEXTURE = 2048;
 
@@ -536,3 +538,34 @@ export async function retarget(args: { source: string; target: string; clips: st
 
 export type { CharacterInfo };
 export const ready = true;
+
+/** A machine from the part kit (design 2026-12-10 §1): built from its definition, exported in its own frame (no normalization). */
+export async function kit(args: { def: MechanismDef; detail: Detail }) {
+  let root: THREE.Object3D;
+  switch (args.def.type) {
+    case 'engine-4t-single':
+      root = buildEngine4t(args.def, args.detail);
+      break;
+    default:
+      throw new Error(`unknown kit type "${args.def.type}"`);
+  }
+  root.updateMatrixWorld(true);
+  const nodes: string[] = [];
+  const nodeSizes: Record<string, [number, number, number]> = {};
+  const nodeOrigins: Record<string, [number, number, number]> = {};
+  const r = (x: number) => Math.round(x * 1e6) / 1e6;
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const pos = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!(o.name in args.def.rest)) return;
+    nodes.push(o.name);
+    box.setFromObject(o, true).getSize(size);
+    nodeSizes[o.name] = [r(size.x), r(size.y), r(size.z)];
+    o.getWorldPosition(pos);
+    nodeOrigins[o.name] = [r(pos.x), r(pos.y), r(pos.z)];
+  });
+  const glb = await exportGlb(root, []);
+  const { min: _min, max: _max, ...stats } = statsOf(root);
+  return { glb: toB64(glb), stats, nodes, nodeSizes, nodeOrigins };
+}
