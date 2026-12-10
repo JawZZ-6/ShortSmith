@@ -5,6 +5,7 @@ import { projectDir, workspaceRoot } from '../../src/config.ts';
 import { stepInputs } from '../../src/project/inputs.ts';
 import { applyStyle } from '../../src/style/apply.ts';
 import { StyleSchema } from '../../src/style/schema.ts';
+import { planItemProblem } from '../../src/style/art.ts';
 import { ensureBuiltinStyles, listStyles, readStyle, saveStyle, setProjectStyle } from '../../src/style/store.ts';
 import { loadScene, validateScene } from '../../src/scene/validate.ts';
 import { basicScene, makeProject, setupWorkspace, withWorld } from '../helpers/workspace.ts';
@@ -23,6 +24,21 @@ describe('style presets', () => {
     const names = (await listStyles()).map((s) => s.name);
     expect(names).toEqual(expect.arrayContaining(['natural', 'warm-film', 'neon-night', 'clean-studio', 'storybook']));
     await readFile(path.join(workspaceRoot(), 'styles', 'warm-film.json'), 'utf8');
+  });
+
+  it('ships the workshop look for machine explainers: photoreal, the colour code, lights, and kit parts allowed', async () => {
+    expect((await listStyles()).map((s) => s.name)).toContain('workshop');
+    const raw = JSON.parse(await readFile(path.join(workspaceRoot(), 'styles', 'workshop.json'), 'utf8'));
+    const w = StyleSchema.parse(raw);
+    expect(w.art.fidelity).toBe('photoreal');
+    expect(w.toneMapping).toBe('AgX');
+    expect(w.palette).toMatchObject({ air: '#4DA3FF', mix: '#F2A33A', exhaust: '#7A6A5C', oil: '#D4A017', coolant: '#2BB3A3', heat: '#E2412B', cut: '#c9452e' });
+    expect(w.graphics.accent).toBe('#F2A33A');
+    expect(w.lights?.key).toMatchObject({ direction: [-0.3, -1, -0.4], color: '#fff1e0', intensity: 2.2, softness: 0.35 });
+    expect(w.lights?.rim).toMatchObject({ direction: [0.6, -0.2, 0.8], color: '#9cc8ff', intensity: 1.2 });
+    expect(w.scenery.world.sweep).toBeDefined();
+    expect(planItemProblem(w, { action: 'kit', subject: 'engine' } as never)).toBeNull();
+    expect(w.rules.join(' ')).toMatch(/kit/);
   });
 
   it('never overwrites a user-edited style file', async () => {

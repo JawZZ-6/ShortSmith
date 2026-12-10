@@ -1,0 +1,93 @@
+{
+  "name": "workshop",
+  "description": "Machine explainers: real engineered parts on a dark graphite studio sweep, soft overhead key with a cool rim, cutaways and a fixed colour code for what flows inside (air, mix, exhaust, oil, coolant, heat).",
+  "palette": {
+    "air": "#4DA3FF",
+    "mix": "#F2A33A",
+    "exhaust": "#7A6A5C",
+    "oil": "#D4A017",
+    "coolant": "#2BB3A3",
+    "heat": "#E2412B",
+    "cut": "#c9452e",
+    "graphite": "#23262B",
+    "steel": "#A9B0B7"
+  },
+  "environment": {
+    "exposure": 0.8,
+    "hdriMood": "studio, softbox, neutral indoor",
+    "background": "#1b1d21"
+  },
+  "toneMapping": "AgX",
+  "fov": {
+    "min": 18,
+    "max": 45,
+    "default": 28
+  },
+  "post": {
+    "bloom": 0,
+    "grain": 0.04,
+    "vignette": 0.18,
+    "warmth": 0,
+    "saturation": 1,
+    "contrast": 1.05,
+    "shutter": 180,
+    "motionBlurSamples": 8
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#F2A33A",
+    "stroke": "#000000",
+    "placement": "lower",
+    "size": 1
+  },
+  "graphics": {
+    "color": "#FFFFFF",
+    "accent": "#F2A33A",
+    "background": "#16181C"
+  },
+  "motion": {
+    "defaultEase": "inOut",
+    "handheld": 0
+  },
+  "lights": {
+    "key": { "direction": [-0.3, -1, -0.4], "color": "#fff1e0", "intensity": 2.2, "softness": 0.35 },
+    "rim": { "direction": [0.6, -0.2, 0.8], "color": "#9cc8ff", "intensity": 1.2 },
+    "ground": { "y": 0, "shadow": 0.55 }
+  },
+  "sfx": {
+    "impact": "impact-heavy",
+    "whoosh": "whoosh-soft"
+  },
+  "art": {
+    "fidelity": "photoreal",
+    "models": "Every machine part comes from the part kit (kit_list, asset_build_kit): real measurements, linked mechanics, generic and unbranded. Supporting props (tools, stands, a whole bike in a wide) are realistic photoreal models at true scale. Never fit kit parts onto a downloaded bike.",
+    "materials": "Real engineering finishes: cast aluminium, machined and polished steel, black oxide, rubber, glass. Kit parts carry their own materials and wear; nothing flat, plastic or toy-like.",
+    "characters": "No people by default: tools act by themselves and arrows, rulers and numbers show the result. Gloved hands or a rider only when the user asks for one.",
+    "promptMust": ["photorealistic", "photoreal", "realistic"],
+    "promptAvoid": ["cartoon", "toon", "low-poly", "low poly", "stylized", "stylised", "toy-like", "chibi", "cute", "clay", "voxel", "anime"],
+    "heroNeedsTextures": false
+  },
+  "scenery": {
+    "lighting": "The style's lights: a soft warm key from above and slightly in front, a cool rim from behind to separate the metal from the dark sweep, and a soft contact shadow under the machine. Keep the same lights for every shot.",
+    "sky": "A dark graphite studio sweep (the style's sweep world), never an HDRI sky or a flat colour behind the machine.",
+    "ground": "The sweep's floor, with the machine resting on it or on a stand at a believable bench height; its shadow grounds it.",
+    "set": "The machine alone, or with one or two workshop props (a stand, a torque wrench, a feeler gauge) at true scale. Nothing else competes with the part being explained.",
+    "atmosphere": "Shallow depth of field on close-ups, focused on the part being explained. No fog.",
+    "framing": "Slow, deliberate moves with ease in and out: slow orbits, gentle push-ins, crane down onto a detail. Lens 18-45 degrees. Hold still while a cutaway sweeps in or a label is up. No handheld shake, no whip pans.",
+    "requireHdri": false,
+    "avoid": ["cartoon", "toon", "low-poly", "low poly", "stylized", "toy-like", "chibi", "cute", "neon", "pastel", "brand", "logo"],
+    "world": {
+      "sweep": { "color": "#2a2d33", "roughness": 0.6 },
+      "ground": { "pattern": "plain", "color": "#2a2d33", "color2": "#23262B", "roughness": 0.6, "fade": 0.5 }
+    }
+  },
+  "rules": [
+    "Every machine part comes from the part kit: no hand-built or downloaded stand-ins for engine internals, and kit parts never go onto a downloaded bike.",
+    "One reveal per idea: one cutaway, ghost, isolate or highlight explains one thing, then the next.",
+    "Label at most three parts at a time, and only while they move slowly enough to read (120 rpm on screen or less).",
+    "The camera never moves while a cutaway sweeps in: hold, cut, then move.",
+    "Use the colour code for what flows: air blue, fuel-air mix amber, exhaust brown-grey, oil gold, coolant teal, heat red. Cut faces are cut-red.",
+    "Say when time is slowed down: a slowed engine shows its real speed on screen (e.g. \"1/100 speed\").",
+    "Never a black void: the graphite sweep is always behind the machine."
+  ]
+}

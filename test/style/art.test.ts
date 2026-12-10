@@ -30,13 +30,13 @@ async function setMeta(id: string, patch: Record<string, unknown>) {
 }
 
 describe('built-in styles', () => {
-  it('ship six looks; realism is photoreal and storybook is stylized; every one has scenery and rules', async () => {
+  it('ship seven looks; realism is photoreal and storybook is stylized; every one has scenery and rules', async () => {
     const list = await listStyles();
     const by = Object.fromEntries(list.map((s) => [s.name, s]));
-    expect(Object.keys(by)).toEqual(expect.arrayContaining(['realism', 'natural', 'warm-film', 'neon-night', 'clean-studio', 'storybook']));
+    expect(Object.keys(by)).toEqual(expect.arrayContaining(['realism', 'natural', 'warm-film', 'neon-night', 'clean-studio', 'storybook', 'workshop']));
     expect(by.realism.fidelity).toBe('photoreal');
     expect(by.storybook.fidelity).toBe('stylized');
-    for (const name of ['realism', 'natural', 'warm-film', 'neon-night', 'clean-studio', 'storybook']) {
+    for (const name of ['realism', 'natural', 'warm-film', 'neon-night', 'clean-studio', 'storybook', 'workshop']) {
       const s = await readStyle(name);
       expect(s.art.models, name).not.toBe('');
       expect(s.scenery.lighting, name).not.toBe('');
