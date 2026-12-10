@@ -1,3 +1,6 @@
+import { ensureKitAsset } from '../kit/library.ts';
+import { kitMechanism } from '../kit/registry.ts';
+import type { MechanismDef } from '../kit/types.ts';
 import type { ScreenBox } from './framing.ts';
 import { createReadStream } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
@@ -162,6 +165,17 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
   const assetUrls: Record<string, string> = {};
   const strides: Record<string, Record<string, number>> = {};
   const refs = [...scene.objects.map((o) => o.asset), scene.environment.hdri].filter((r): r is string => !!r);
+  // Kit machines: this computer's build of each (built on demand), and its mechanism definition for the page.
+  const kits: Record<string, MechanismDef> = {};
+  for (const o of scene.objects) {
+    if (!o.kit) continue;
+    const meta = await ensureKitAsset(o.kit.type, o.kit.params ?? {});
+    const { modelPath } = await readAsset(meta.id);
+    const url = `/assets/${meta.id}/${path.basename(modelPath)}`;
+    files.set(url, modelPath);
+    assetUrls[`kit:${o.id}`] = url;
+    kits[o.id] = kitMechanism(o.kit.type, o.kit.params ?? {});
+  }
   for (const ref of new Set(refs)) {
     const id = assetIdOf(ref);
     const { meta, modelPath } = await readAsset(id);
@@ -202,8 +216,8 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb, st]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st }),
-          [scene, assetUrls, words, physics, !!opts.draft, strides] as const,
+          ([s, u, w, ph, nb, st, k]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides, kits] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

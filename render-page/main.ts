@@ -4,6 +4,9 @@
  * The 3D view renders to #gl (WebGL); #out (2D) gets the 3D frame plus captions and is what gets captured.
  */
 import * as THREE from 'three';
+import type { MechanismDef } from '../src/kit/types.ts';
+import { applyKitWear } from '../src/kit/build/materials.ts';
+import { applyKit, registerKit, resetKits } from './kit.ts';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -61,6 +64,8 @@ export interface LoadOptions {
   noBlur?: boolean;
   /** Per asset ref, per clip: the distance one cycle covers (characters' meta.character), for matchSpeed. */
   strides?: Record<string, Record<string, number>>;
+  /** Per kit object id: its mechanism definition (design 2026-12-10 §2). */
+  kits?: Record<string, MechanismDef>;
 }
 
 let rt: Runtime | null = null;
@@ -132,6 +137,7 @@ async function load(
   physics?: PhysicsBake,
   opts: LoadOptions = {},
 ): Promise<{ webglRenderer: string }> {
+  resetKits();
   const { width, height } = scene.format;
   const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
   const outCanvas = document.getElementById('out') as HTMLCanvasElement;
@@ -186,8 +192,8 @@ async function load(
       objects.set(o.id, { root: effect.root, materials: [], baseOpacity: new Map(), effect });
       continue;
     }
-    if (!o.asset) continue;
-    const url = requireUrl(assetUrls, o.asset);
+    if (!o.asset && !o.kit) continue;
+    const url = requireUrl(assetUrls, o.kit ? `kit:${o.id}` : o.asset!);
     let p = gltfCache.get(url);
     if (!p) {
       p = loader.loadAsync(url);
@@ -197,7 +203,7 @@ async function load(
     try {
       gltf = await p;
     } catch (err) {
-      throw new Error(`Failed to load asset ${o.asset} for object "${o.id}": ${(err as Error).message ?? err}`);
+      throw new Error(`Failed to load ${o.kit ? `the kit ${o.kit.type}` : `asset ${o.asset}`} for object "${o.id}": ${(err as Error).message ?? err}`);
     }
     const root = cloneSkinned(gltf.scene);
     root.name = o.id;
@@ -209,6 +215,7 @@ async function load(
       const own = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.clone());
       mesh.material = Array.isArray(mesh.material) ? own : own[0];
       for (const m of own) {
+        if (o.kit) applyKitWear(m);
         materials.push(m);
         baseOpacity.set(m, m.opacity);
       }
@@ -241,6 +248,11 @@ async function load(
     }
     three.add(root);
     objects.set(o.id, { root, materials, baseOpacity, mixer, actions });
+    if (o.kit) {
+      const def = opts.kits?.[o.id];
+      if (!def) throw new Error(`no mechanism definition for the kit object "${o.id}"`);
+      registerKit(o.id, root, def, scene.mechanisms?.find((m) => m.object === o.id));
+    }
   }
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 2000);
@@ -336,6 +348,7 @@ function applyState(t: number): FrameState {
       o.mixer.update(0);
     }
   }
+  applyKit(t);
   applyHolds(t, state);
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;
