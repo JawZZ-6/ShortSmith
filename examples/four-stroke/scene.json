@@ -11,7 +11,7 @@
       "reveal": [
         { "type": "cutaway", "start": 3.7, "end": 4.9, "out": { "start": 12.4, "end": 13.0 } },
         { "type": "highlight", "start": 8.7, "end": 8.95, "parts": ["spark-plug"], "out": { "start": 9.4, "end": 9.9 } },
-        { "type": "ghost", "start": 12.6, "end": 13.4, "out": { "start": 18.6, "end": 19.2 } },
+        { "type": "ghost", "start": 13.0, "end": 13.6, "out": { "start": 18.6, "end": 19.2 } },
         { "type": "highlight", "start": 13.8, "end": 14.3, "parts": ["camshaft", "cam-sprocket"], "pulse": true, "out": { "start": 17.6, "end": 18.2 } }
       ]
     }

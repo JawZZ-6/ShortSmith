@@ -28,8 +28,18 @@ function sorted(v: unknown): unknown {
   return v;
 }
 
-/** 12 hex characters identifying a type and its parameters (defaults applied), for the library cache. */
-export function kitHash(type: KitType, params: unknown): string {
+/**
+ * The builder's version per kit type. Bump it whenever a builder's meshes change, so every PC's cached build of that
+ * type stops matching and is rebuilt on next use (layout changes are caught by hashing the rest poses too).
+ */
+export const KIT_BUILD_VERSION: Record<KitType, string> = { 'engine-4t-single': '1' };
+
+/**
+ * 12 hex characters identifying a type, its parameters (defaults applied), the builder version and the layout (rest
+ * poses), for the library cache: a build made by an older builder or layout never matches.
+ */
+export function kitHash(type: KitType, params: unknown, build: string = KIT_BUILD_VERSION[type]): string {
   const full = kitParamsSchema(type).parse(params ?? {});
-  return createHash('sha256').update(JSON.stringify(sorted({ type, params: full }))).digest('hex').slice(0, 12);
+  const rest = kitMechanism(type, full).rest;
+  return createHash('sha256').update(JSON.stringify(sorted({ type, params: full, build, rest }))).digest('hex').slice(0, 12);
 }

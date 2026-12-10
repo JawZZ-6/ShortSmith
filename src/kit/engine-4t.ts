@@ -218,6 +218,10 @@ export function engine4tMechanism(input: Engine4tParamsInput): MechanismDef {
       { a: 'intake-valve', b: 'piston', minGapM: 0.001, check: 'valve-piston' },
       { a: 'exhaust-valve', b: 'piston', minGapM: 0.001, check: 'valve-piston' },
     ],
-    deck: { valveAngleDeg: { 'intake-valve': VALVE_ANGLE_DEG, 'exhaust-valve': VALVE_ANGLE_DEG }, clearanceAtTdcM: L.clearance },
+    deck: {
+      valveAngleDeg: { 'intake-valve': VALVE_ANGLE_DEG, 'exhaust-valve': VALVE_ANGLE_DEG },
+      valveHeadRadiusM: { 'intake-valve': mm(p.intakeValveMm) / 2, 'exhaust-valve': mm(p.exhaustValveMm) / 2 },
+      clearanceAtTdcM: L.clearance,
+    },
   };
 }

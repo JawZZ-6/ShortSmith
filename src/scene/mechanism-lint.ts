@@ -1,6 +1,6 @@
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
-import { crankAngleAt, maxRpmBetween, pistonTravel, valveLift } from '../runtime/mechanism.ts';
+import { crankAngleAt, maxRpmBetween, pistonTravel, rpmAt, valveLift } from '../runtime/mechanism.ts';
 import type { Anchor, MechanismCue, Scene, SceneObject } from './schema.ts';
 import type { ValidationError } from './validate.ts';
 
@@ -44,8 +44,10 @@ function interference(def: MechanismDef, o: SceneObject, cue: MechanismCue | und
     if (pair.check !== 'valve-piston') continue;
     const valve = def.joints.find((j) => j.kind === 'valve' && j.node === pair.a);
     if (!valve || valve.kind !== 'valve') continue;
-    const cos = Math.cos(((def.deck.valveAngleDeg[pair.a] ?? 0) * Math.PI) / 180);
-    const gap = (deg: number) => def.deck.clearanceAtTdcM + pistonTravel(deg, piston.strokeM, piston.rodM) - valveLift(deg, valve.openDeg, valve.closeDeg, valve.liftM) * cos;
+    const angle = ((def.deck.valveAngleDeg[pair.a] ?? 0) * Math.PI) / 180;
+    // The head leans with the valve: its outer edge sits radius × sin(angle) closer to the crown than its centre.
+    const edge = (def.deck.valveHeadRadiusM?.[pair.a] ?? 0) * Math.sin(angle);
+    const gap = (deg: number) => def.deck.clearanceAtTdcM + pistonTravel(deg, piston.strokeM, piston.rodM) - valveLift(deg, valve.openDeg, valve.closeDeg, valve.liftM) * Math.cos(angle) - edge;
     let worst = Infinity;
     let worstDeg = 0;
     for (let d = 0; d < 720; d++) {
@@ -152,20 +154,33 @@ export function mechanismWarnings(scene: Scene): ValidationError[] {
     }
   });
 
-  // Slow motion nobody is told about.
-  const texts = (scene.overlays ?? []).map((o) => ('text' in o ? o.text : '')).join(' ');
+  // Slow motion nobody is told about: every stretch where the engine turns more than SLOW_FACTOR× slower than real
+  // needs an overlay that mentions speed on screen during it.
+  const speedTexts = (scene.overlays ?? []).filter((o) => 'text' in o && SPEED_WORDS.test(o.text));
+  const { duration } = scene.format;
   scene.mechanisms?.forEach((m, i) => {
     const real = m.crank.realRpm;
     if (!real) return;
-    const shown = Math.max(...m.crank.rpm.map((k) => k.rpm));
-    if (shown > 0 && real / shown <= SLOW_FACTOR) return;
-    if (SPEED_WORDS.test(texts)) return;
-    const factor = shown > 0 ? Math.round(real / shown) : 0;
+    const slow = (t: number) => {
+      const r = rpmAt(m.crank.rpm, t);
+      return r > 0 && real / r > SLOW_FACTOR;
+    };
+    const step = Math.min(0.05, duration / 200);
+    const spans: [number, number][] = [];
+    for (let t = 0; t <= duration + 1e-9; t += step) {
+      if (!slow(t)) continue;
+      const last = spans[spans.length - 1];
+      if (last && t - last[1] <= step * 1.5) last[1] = t;
+      else spans.push([t, t]);
+    }
+    const unsaid = spans.find(([a, b]) => !speedTexts.some((o) => o.start <= b && o.end >= a));
+    if (!unsaid) return;
+    const factor = Math.round(real / rpmAt(m.crank.rpm, (unsaid[0] + unsaid[1]) / 2));
     out.push({
       path: `mechanisms[${i}].crank.realRpm`,
       message:
-        `"${m.object}" really turns at ${real} rpm but at ${shown} rpm on screen${factor ? ` (${factor}× slower)` : ''}, and nothing on screen says so. ` +
-        `Add a text overlay such as "${factor ? `1/${factor} speed` : 'slowed down'}" while it runs.`,
+        `"${m.object}" really turns at ${real} rpm but about ${factor}× slower on screen from ${unsaid[0].toFixed(1)} s to ${unsaid[1].toFixed(1)} s, and nothing on screen says so then. ` +
+        `Add a text overlay such as "1/${factor} speed" while it runs slowed.`,
     });
   });
   return out;

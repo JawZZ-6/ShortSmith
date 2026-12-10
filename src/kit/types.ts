@@ -70,5 +70,6 @@ export interface MechanismDef {
   solids: string[];
   interference: Interference[];
   /** For the valve-piston check: each valve's angle from the cylinder axis and the crown-to-valve gap at TDC. */
-  deck: { valveAngleDeg: Record<string, number>; clearanceAtTdcM: number };
+  /** valveHeadRadiusM: a tilted head's outer edge sits radius × sin(angle) below its centre (the interference check uses it). */
+  deck: { valveAngleDeg: Record<string, number>; valveHeadRadiusM: Record<string, number>; clearanceAtTdcM: number };
 }

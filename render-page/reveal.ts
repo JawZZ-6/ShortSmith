@@ -27,7 +27,7 @@ interface Active {
   /** Materials of the object outside the parts (isolate). */
   others: THREE.Material[];
   root: THREE.Object3D;
-  cut?: { local: THREE.Plane; world: THREE.Plane; far: number; helpers: THREE.Object3D[]; cap: THREE.Mesh; size: number };
+  cut?: { local: THREE.Plane; world: THREE.Plane; far: number; helpers: THREE.Object3D[]; cap: THREE.Mesh; size: number; centre: THREE.Vector3 };
   edges?: { meshes: THREE.Mesh[]; material: THREE.ShaderMaterial };
   amount: number;
 }
@@ -146,10 +146,12 @@ export function setupReveals(
         }
         let far = reveal.depth;
         let size = 1;
+        const centre = new THREE.Vector3();
         if (!box.isEmpty()) {
           const c = [box.min, box.max];
           for (const x of c) for (const y of c) for (const z of c) far = Math.max(far, n.x * x.x + n.y * y.y + n.z * z.z);
           size = box.getSize(new THREE.Vector3()).length() * 2;
+          box.getCenter(centre);
         }
         far += 0.002;
         const local = new THREE.Plane(n.clone().negate(), far);
@@ -186,7 +188,7 @@ export function setupReveals(
         cap.visible = false;
         cap.onAfterRender = (r) => r.clearStencil();
         three.add(cap);
-        a.cut = { local, world, far, helpers, cap, size };
+        a.cut = { local, world, far, helpers, cap, size, centre };
         order += 1;
       }
       if (reveal.type === 'ghost') {
@@ -217,6 +219,7 @@ export function revealOpacity(m: THREE.Material): number {
 }
 
 const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
 const grey = new THREE.Color();
 
 /** Applies colours, glows, planes and helpers (call after every object is posed). */
@@ -239,7 +242,8 @@ export function applyReveals(): void {
       for (const h of c.helpers) h.visible = on;
       c.cap.visible = on;
       if (on) {
-        c.world.coplanarPoint(c.cap.position);
+        // The cap sits on the plane beside the parts (their centre projected onto it), wherever the machine is.
+        c.world.projectPoint(tmp2.copy(c.centre).applyMatrix4(a.root.matrixWorld), c.cap.position);
         c.cap.lookAt(tmp.copy(c.cap.position).add(c.world.normal));
         const s = c.size * a.root.getWorldScale(tmp).x;
         c.cap.scale.set(s, s, 1);

@@ -18,10 +18,16 @@ describe('mechanism checks', () => {
   it('fails a valve that hits the piston, with the crank angle, the time and the parts', () => {
     // High lift, high compression and an early intake opening: the intake valve is well open at TDC.
     const errs = mechanismErrors(parse({}, { liftMm: 12, compression: 13, intakeOpenBtdc: 60 }));
-    expect(errs).toHaveLength(1);
-    expect(errs[0].path).toBe('objects[1].kit.params');
-    expect(errs[0].message).toMatch(/The intake valve hits the piston at \d+° (after|before) TDC \(first at \d+\.\d\d s\)/);
-    expect(errs[0].message).toMatch(/lower the lift or the compression/);
+    const intake = errs.find((e) => e.message.startsWith('The intake valve'));
+    expect(intake?.path).toBe('objects[1].kit.params');
+    expect(intake?.message).toMatch(/The intake valve hits the piston at \d+° (after|before) TDC \(first at \d+\.\d\d s\)/);
+    expect(intake?.message).toMatch(/lower the lift or the compression/);
+  });
+
+  it('counts the tilted valve head: its low edge hits the crown of a high-compression piston even at TDC', () => {
+    // The valves lean 20°, so a 28 mm head's outer edge sits 4.8 mm below its centre.
+    const errs = mechanismErrors(parse({}, { compression: 13 }));
+    expect(errs.map((e) => e.message).join(' ')).toMatch(/valve hits the piston/);
   });
 
   it('refuses an intake that closes before BDC, an exhaust that opens after it, and a long overlap', () => {
@@ -50,6 +56,22 @@ describe('mechanism checks', () => {
       overlays: [{ type: 'label', text: 'Piston', anchor: { object: 'engine', node: 'piston' }, start: 1.2, end: 1.8 }],
     });
     expect(mechanismWarnings(slow)).toEqual([]);
+  });
+
+  it('warns about a slowed stretch even when the engine speeds up to real speed later (the recipe)', () => {
+    const rpm = [{ at: 0, rpm: 15 }, { at: 1.2, rpm: 15 }, { at: 1.8, rpm: 1500 }];
+    const quiet = parse({ mechanisms: [{ id: 'engine', object: 'engine', crank: { rpm, realRpm: 1500 } }] });
+    expect(mechanismWarnings(quiet).find((x) => x.path === 'mechanisms[0].crank.realRpm')?.message).toMatch(/1\/100 speed/);
+    const said = parse({
+      mechanisms: [{ id: 'engine', object: 'engine', crank: { rpm, realRpm: 1500 } }],
+      overlays: [{ type: 'text', text: '1/100 speed', anchor: { screen: [0.5, 0.1] }, start: 0, end: 1.2 }],
+    });
+    expect(mechanismWarnings(said)).toEqual([]);
+    const late = parse({
+      mechanisms: [{ id: 'engine', object: 'engine', crank: { rpm, realRpm: 1500 } }],
+      overlays: [{ type: 'text', text: 'real speed', anchor: { screen: [0.5, 0.1] }, start: 1.85, end: 2 }],
+    });
+    expect(mechanismWarnings(late).some((x) => x.path === 'mechanisms[0].crank.realRpm')).toBe(true);
   });
 
   it('warns when the engine runs far slower than real with nothing on screen saying so', () => {

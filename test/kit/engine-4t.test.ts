@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kitHash, kitMechanism } from '../../src/kit/registry.ts';
+import { KIT_BUILD_VERSION, kitHash, kitMechanism } from '../../src/kit/registry.ts';
 
 describe('engine4tMechanism', () => {
   it('defaults to a 150 cc single', () => {
@@ -32,5 +32,10 @@ describe('engine4tMechanism', () => {
     expect(kitHash('engine-4t-single', {})).toBe(kitHash('engine-4t-single', { boreMm: 57.3 }));
     expect(kitHash('engine-4t-single', { boreMm: 60 })).not.toBe(kitHash('engine-4t-single', {}));
     expect(kitHash('engine-4t-single', {})).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('changes the hash when the builder or the layout changes, so every PC rebuilds a stale engine', () => {
+    expect(kitHash('engine-4t-single', {}, 'older-build')).not.toBe(kitHash('engine-4t-single', {}));
+    expect(KIT_BUILD_VERSION['engine-4t-single']).toMatch(/\S/);
   });
 });

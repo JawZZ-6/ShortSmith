@@ -8,9 +8,13 @@ import { pngPixels } from '../helpers/png.ts';
 /** The piston glows pure green, so "can we see the piston" is a pixel count. */
 const GLOW = { type: 'highlight', start: 0, end: 0, parts: ['piston'], color: '#00ff00' };
 
-async function frameOf(reveal: unknown[], t = 1): Promise<Buffer> {
+async function frameOf(reveal: unknown[], t = 1, shift: [number, number, number] = [0, 0, 0]): Promise<Buffer> {
   const scene = engineScene();
   scene.objects[1].reveal = reveal;
+  const add = (v: number[]) => v.map((x, i) => x + shift[i]);
+  scene.objects[1].transform.position = add(scene.objects[1].transform.position);
+  scene.camera[0].position = add(scene.camera[0].position);
+  scene.camera[0].lookAt = add(scene.camera[0].lookAt);
   const r = await openRenderer(await makeProject(scene, 'reveal'));
   try {
     return await r.frame(Math.round(t * 30));
@@ -47,6 +51,11 @@ describe('reveals', () => {
     const cut = await frameOf([{ type: 'cutaway', start: 0, end: 0.5, capColor: '#c9452e' }, GLOW]);
     expect(count(cut, capRed)).toBeGreaterThan(1000);
     expect(count(cut, green)).toBeGreaterThan(150);
+  });
+
+  it('caps the cut walls of a machine away from the world origin (on a bench, to one side)', async () => {
+    const cut = await frameOf([{ type: 'cutaway', start: 0, end: 0.5, capColor: '#c9452e' }, GLOW], 1, [1.5, 0.8, -0.6]);
+    expect(count(cut, capRed)).toBeGreaterThan(1000);
   });
 
   it('sweeps the cut in: nothing is cut before the reveal starts', async () => {
