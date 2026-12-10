@@ -4,6 +4,7 @@ import { groundRule } from './lights.ts';
 import { EFFECTS, isEffect } from './effects.ts';
 import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
+import { mechanismErrors, mechanismWarnings } from './mechanism-lint.ts';
 import { assetWarnings } from './asset-lint.ts';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -206,6 +207,7 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
   for (const e of await checkAttachments(scene)) add(e.path, e.message);
   for (const e of await checkReveals(scene)) add(e.path, e.message);
   for (const e of await checkAnchorNodes(scene)) add(e.path, e.message);
+  for (const e of mechanismErrors(scene)) add(e.path, e.message);
 
   const driven = new Set<string>();
   const mechIds = new Set<string>();
@@ -407,7 +409,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
     }
   }
   if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...mechanismWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const rule = errors.length ? null : await groundRule(parsed.scene);
   const warn = { ...(allWarnings.length ? { warnings: allWarnings } : {}), ...(rule ? { lights: { ground: rule } } : {}) };
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };

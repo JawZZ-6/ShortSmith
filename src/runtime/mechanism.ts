@@ -21,21 +21,34 @@ const rad = (d: number) => (d * Math.PI) / 180;
 export function crankAngleAt(keys: RpmKey[], t: number, phaseDeg = 0): number {
   if (!keys.length || t <= 0) return phaseDeg;
   const ks = [...keys].sort((a, b) => a.at - b.at);
-  const rpmAt = (x: number): number => {
-    if (x <= ks[0].at) return ks[0].rpm;
-    for (let i = 1; i < ks.length; i++) {
-      if (x <= ks[i].at) {
-        const a = ks[i - 1];
-        const b = ks[i];
-        return b.at === a.at ? b.rpm : a.rpm + ((b.rpm - a.rpm) * (x - a.at)) / (b.at - a.at);
-      }
-    }
-    return ks[ks.length - 1].rpm;
-  };
+  const rpmAt = (x: number) => rpmAtSorted(ks, x);
   const marks = [0, ...ks.map((k) => k.at).filter((a) => a > 0 && a < t), t];
   let revs = 0;
   for (let i = 1; i < marks.length; i++) revs += ((rpmAt(marks[i - 1]) + rpmAt(marks[i])) / 2) * (marks[i] - marks[i - 1]);
   return phaseDeg + (revs / 60) * 360;
+}
+
+function rpmAtSorted(ks: RpmKey[], x: number): number {
+  if (x <= ks[0].at) return ks[0].rpm;
+  for (let i = 1; i < ks.length; i++) {
+    if (x <= ks[i].at) {
+      const a = ks[i - 1];
+      const b = ks[i];
+      return b.at === a.at ? b.rpm : a.rpm + ((b.rpm - a.rpm) * (x - a.at)) / (b.at - a.at);
+    }
+  }
+  return ks[ks.length - 1].rpm;
+}
+
+/** The on-screen rpm at time t (linear between keys, constant outside them; 0 with no keys). */
+export function rpmAt(keys: RpmKey[], t: number): number {
+  return keys.length ? rpmAtSorted([...keys].sort((a, b) => a.at - b.at), t) : 0;
+}
+
+/** The highest on-screen rpm between t0 and t1 (rpm is piecewise linear, so it peaks at an end or a key). */
+export function maxRpmBetween(keys: RpmKey[], t0: number, t1: number): number {
+  const times = [t0, t1, ...keys.map((k) => k.at).filter((a) => a > t0 && a < t1)];
+  return Math.max(0, ...times.map((x) => rpmAt(keys, x)));
 }
 
 /** How far the piston has dropped from TDC at crank angle theta (exact crank-slider). */
