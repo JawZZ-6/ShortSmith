@@ -3,13 +3,9 @@ import type { z } from 'zod';
 import { Engine4tParams, engine4tMechanism } from './engine-4t.ts';
 import type { MechanismDef } from './types.ts';
 
-/** Every assembly the kit can build. */
-export const KIT_TYPES = ['engine-4t-single'] as const;
-export type KitType = (typeof KIT_TYPES)[number];
+import type { KitType } from './kinds.ts';
 
-export function isKitType(t: string): t is KitType {
-  return (KIT_TYPES as readonly string[]).includes(t);
-}
+export { KIT_TYPES, isKitType, type KitType } from './kinds.ts';
 
 export function kitParamsSchema(type: KitType): z.ZodType<Record<string, unknown>> {
   switch (type) {

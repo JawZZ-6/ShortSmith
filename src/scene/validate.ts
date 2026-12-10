@@ -1,3 +1,4 @@
+import { kitParamsSchema } from '../kit/registry.ts';
 import { EFFECTS, isEffect } from './effects.ts';
 import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
@@ -130,8 +131,13 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
 
   for (const [i, o] of scene.objects.entries()) {
     const base = `objects[${i}]`;
-    if (o.custom !== undefined) {
-      if (o.asset !== undefined) add(`${base}`, `object "${o.id}" has both "asset" and "custom": use one`);
+    if ([o.asset, o.custom, o.kit].filter((x) => x !== undefined).length > 1) {
+      add(base, `object "${o.id}" has more than one of "asset", "custom" and "kit": use one`);
+    } else if (o.kit !== undefined) {
+      if (o.animation) add(`${base}.animation`, `a kit machine has no animation clips: its parts move by "mechanisms"`);
+      const r = kitParamsSchema(o.kit.type).safeParse(o.kit.params ?? {});
+      if (!r.success) for (const i of r.error.issues) add(`${base}.kit.params${i.path.length ? '.' + i.path.join('.') : ''}`, i.message);
+    } else if (o.custom !== undefined) {
       if (o.animation) add(`${base}.animation`, `"${o.custom}" is a built-in effect and has no animation clips`);
       if (!isEffect(o.custom)) {
         add(`${base}.custom`, `unknown built-in effect "${o.custom}" (built in: ${Object.keys(EFFECTS).join(', ')})`);
@@ -193,6 +199,21 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
   }
 
   for (const e of await checkAttachments(scene)) add(e.path, e.message);
+
+  const driven = new Set<string>();
+  const mechIds = new Set<string>();
+  scene.mechanisms?.forEach((m, i) => {
+    const o = scene.objects.find((x) => x.id === m.object);
+    if (mechIds.has(m.id)) add(`mechanisms[${i}].id`, `duplicate mechanism id "${m.id}"`);
+    mechIds.add(m.id);
+    if (!o) add(`mechanisms[${i}].object`, `unknown object "${m.object}" (known: ${[...ids].join(', ') || 'none'})`);
+    else if (!o.kit) add(`mechanisms[${i}].object`, `"${m.object}" is not a kit machine: a mechanism drives an object with "kit"`);
+    else if (driven.has(m.object)) add(`mechanisms[${i}].object`, `"${m.object}" already has a mechanism: put all its rpm keys in one`);
+    driven.add(m.object);
+    m.crank.rpm.forEach((k, j) => {
+      if (k.at > duration) add(`mechanisms[${i}].crank.rpm[${j}].at`, `key at ${k.at}s is after the video ends (${duration}s)`);
+    });
+  });
 
   if (scene.physics) {
     const sizes = await bodySizes(scene);

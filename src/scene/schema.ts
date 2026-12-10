@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KIT_TYPES } from '../kit/kinds.ts';
 import { PhysicsSchema } from '../physics/schema.ts';
 
 /** Scene file schema (spec §6.5). Units: metres, Y-up, -Z forward; times in seconds; angles in degrees. */
@@ -162,6 +163,11 @@ export const ObjectSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'use letters, digits, "-" and "_"'),
   asset: AssetRef.optional(),
   custom: z.string().optional(),
+  /**
+   * A machine from the part kit, by type and parameters (design 2026-12-10 §1). Resolved at render time to the build on
+   * this computer (built on demand). Its origin is the crank's main axis, crank axis +Z, cylinder +Y.
+   */
+  kit: z.strictObject({ type: z.enum(KIT_TYPES), params: z.record(z.string(), z.unknown()).optional() }).optional(),
   transform: z.strictObject({
     position: Vec3,
     /** Euler XYZ, degrees. */
@@ -279,6 +285,27 @@ export const SfxCueSchema = z
   .refine((c) => (c.at === undefined) !== (c.atShot === undefined), { message: 'give exactly one of "at" (seconds) or "atShot" (a shot id)' });
 export type SfxCue = z.infer<typeof SfxCueSchema>;
 
+const RpmKeySchema = z.strictObject({ at: nonNegTime, rpm: z.number().finite().min(0, 'rpm cannot be negative (the crank never runs backwards)') });
+
+/**
+ * A drive train (design 2026-12-10 §2): the crank of a kit object turns by these rpm keys (linear between keys, held
+ * before the first and after the last) and every linked part follows. realRpm: what the real engine would be doing, for
+ * the slow-motion badge and the sound. phaseDeg: the crank angle at t = 0 (0 = TDC at the start of the intake stroke).
+ */
+export const MechanismCueSchema = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'use letters, digits, "-" and "_"'),
+  object: z.string().min(1),
+  crank: z.strictObject({
+    rpm: z
+      .array(RpmKeySchema)
+      .min(1)
+      .refine((ks) => ks.every((k, i) => i === 0 || k.at > ks[i - 1].at), { message: 'rpm keys must be in time order (each "at" later than the one before)' }),
+    realRpm: z.number().positive().optional(),
+  }),
+  phaseDeg: z.number().finite().default(0),
+});
+export type MechanismCue = z.infer<typeof MechanismCueSchema>;
+
 export const SceneSchema = z.strictObject({
   version: z.literal(1),
   format: z.strictObject({
@@ -299,6 +326,7 @@ export const SceneSchema = z.strictObject({
     })
     .default({ exposure: 1, rotation: 0 }),
   objects: z.array(ObjectSchema),
+  mechanisms: z.array(MechanismCueSchema).optional(),
   camera: z.array(CameraShotSchema).min(1, 'the scene needs at least one camera shot'),
   post: z
     .strictObject({
