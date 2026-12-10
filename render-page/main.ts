@@ -8,6 +8,7 @@ import type { MechanismDef } from '../src/kit/types.ts';
 import { applyKitWear } from '../src/kit/build/materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
 import { setupLights, updateLights } from './lights.ts';
+import { applyReveals, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -261,10 +262,11 @@ async function load(
   const casters = [...objects.values()].filter((x) => !x.effect).map((x) => x.root);
   const receivers = [...objects.values()].filter((x) => !!x.effect).map((x) => x.root);
   setupLights(three, renderer, scene, casters, receivers, !!opts.shadowCatcher);
+  setupReveals(three, renderer, scene, objects, opts.kits);
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 2000);
 
-  const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true });
   const composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(1);
   composer.setSize(width, height);
@@ -324,6 +326,7 @@ async function load(
 function applyState(t: number): FrameState {
   const { scene, camera, objects, ctx } = rt!;
   const state = evaluateScene(scene, t, ctx);
+  updateReveals(t);
   for (const [id, o] of objects) {
     const f = state.objects[id];
     o.root.position.fromArray(f.position);
@@ -336,8 +339,9 @@ function applyState(t: number): FrameState {
     }
     for (const m of o.materials) {
       const base = o.baseOpacity.get(m) ?? 1;
-      m.opacity = base * f.opacity;
-      const fading = f.opacity < 0.999;
+      const ghost = revealOpacity(m);
+      m.opacity = base * f.opacity * ghost;
+      const fading = f.opacity * ghost < 0.999;
       if (m.transparent !== (fading || base < 1)) {
         m.transparent = fading || base < 1;
         m.needsUpdate = true;
@@ -357,6 +361,7 @@ function applyState(t: number): FrameState {
   }
   applyKit(t);
   applyHolds(t, state);
+  applyReveals();
   updateLights();
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;

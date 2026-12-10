@@ -159,6 +159,59 @@ export const CameraShotSchema = z.discriminatedUnion('type', [
 ]);
 export type CameraShot = z.infer<typeof CameraShotSchema>;
 
+const revealColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
+const revealBase = {
+  /** The reveal eases in from start to end (equal times snap it on). */
+  start: nonNegTime,
+  end: nonNegTime,
+  /** Optional: eases back out over this span. */
+  out: z.strictObject({ start: nonNegTime, end: nonNegTime }).optional(),
+  ease: Ease.default('inOut'),
+};
+const partList = z.array(z.string().min(1)).min(1);
+/**
+ * A look inside a machine (design 2026-12-10 §3). parts: node names of the object (kit part names such as "piston", or
+ * a model's node names). cutaway removes the half of the parts facing `normal` (object space) beyond `depth` metres from
+ * the origin and paints the cut faces capColor; ghost makes parts see-through with a soft edge; isolate dims everything
+ * else; highlight makes parts glow.
+ */
+export const RevealSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({
+      type: z.literal('cutaway'),
+      ...revealBase,
+      /** Default: the machine's outer shells (crankcase, cylinder, head, cover). */
+      parts: partList.optional(),
+      normal: Vec3.default([0, 0, 1]),
+      depth: z.number().default(0),
+      /** Default: the style's palette "cut" colour, else #c9452e. */
+      capColor: revealColor.optional(),
+    }),
+    z.strictObject({
+      type: z.literal('ghost'),
+      ...revealBase,
+      parts: partList.optional(),
+      opacity: z.number().min(0).max(1).default(0.12),
+      edgeColor: revealColor.optional(),
+    }),
+    z.strictObject({ type: z.literal('isolate'), ...revealBase, parts: partList, dim: z.number().min(0).max(1).default(0.75) }),
+    z.strictObject({
+      type: z.literal('highlight'),
+      ...revealBase,
+      parts: partList,
+      /** Default: the style's accent colour. */
+      color: revealColor.optional(),
+      /** Breathes at 1.5 Hz. */
+      pulse: z.boolean().default(false),
+    }),
+  ])
+  .refine((r) => r.end >= r.start, { message: 'must end at or after its start', path: ['end'] })
+  .refine((r) => !r.out || (r.out.start >= r.end && r.out.end >= r.out.start), {
+    message: 'out must start at or after the reveal ends, and end at or after it starts',
+    path: ['out'],
+  });
+export type Reveal = z.infer<typeof RevealSchema>;
+
 export const ObjectSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'use letters, digits, "-" and "_"'),
   asset: AssetRef.optional(),
@@ -205,6 +258,8 @@ export const ObjectSchema = z.strictObject({
       }),
     )
     .optional(),
+  /** Cutaways, ghosting, isolation and highlights of this object's parts, in order (later ones apply on top). */
+  reveal: z.array(RevealSchema).optional(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
 export type SceneObject = z.infer<typeof ObjectSchema>;

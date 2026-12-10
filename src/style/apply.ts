@@ -80,6 +80,18 @@ export function applyStyle(raw: unknown, style: Style): { scene: unknown; warnin
     }
   }
 
+  // Reveals: cut faces in the palette's "cut" colour, highlights in the accent.
+  if (Array.isArray(scene.objects)) {
+    for (const o of scene.objects) {
+      if (!isObj(o) || !Array.isArray(o.reveal)) continue;
+      for (const r of o.reveal) {
+        if (!isObj(r)) continue;
+        if (r.type === 'cutaway') fill(r, 'capColor', style.palette.cut);
+        if (r.type === 'highlight') fill(r, 'color', style.graphics.accent);
+      }
+    }
+  }
+
   // Captions
   if (isObj(scene.captions)) {
     const c = scene.captions;
