@@ -364,7 +364,8 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene))])];
+  const style = errors.length ? null : await projectStyle(projectId).catch(() => null);
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {

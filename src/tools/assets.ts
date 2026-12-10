@@ -24,6 +24,10 @@ import { updateMeta } from '../library/write.ts';
 import { draftFromFiles, prepareStep } from '../project/inputs.ts';
 import type { ServerOptions } from '../server.ts';
 import { toolResult } from './util.ts';
+import { LOOK_LABEL, lookOf, lookProblem, promptProblems, samePath, type Look } from '../style/art.ts';
+import { guardLook } from '../style/guard.ts';
+import { projectStyle } from '../style/store.ts';
+import type { PlanItem } from '../assets/project-assets.ts';
 
 const Kind = z.enum(['object', 'environment', 'hdri', 'material', 'procedural']);
 
@@ -42,6 +46,14 @@ async function narrationSec(id: string): Promise<number | undefined> {
   }
 }
 
+const LookParam = z.enum(['photoreal', 'stylized', 'code-built']);
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** A plan item for a model built from code with this name (procedural or author). */
+const codeBuiltItem = (name: string) => (it: PlanItem) =>
+  (it.action === 'procedural' || it.action === 'author') && (norm(it.name) === norm(name) || norm(name).includes(norm(it.name)));
+
 /** Triangle and clip-length warnings for a model just added to the library. */
 async function warningsFor(id: string, assetId: string, triangles: number | undefined): Promise<string[]> {
   const { modelPath, meta } = await readAsset(assetId);
@@ -58,15 +70,35 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
       title: 'Search the asset library',
       description:
         'Searches the shared asset library by name and tags (always do this first: reuse beats downloading or generating). ' +
-        'Returns { hits: [{ id, ref, name, kind, source, license, tags, score, thumb?, stats? }] }; use ref ("lib:<id>") in scene.json.',
+        'Returns { hits: [{ id, ref, name, kind, source, license, tags, score, thumb?, stats?, look?, fitsStyle? }] }; use ref ("lib:<id>") in scene.json. ' +
+        "With the project id, each hit says its look and whether it fits the video's style (fitting hits first).",
       inputSchema: {
         query: z.string().describe('Words to look for, e.g. "duck" or "pond water"'),
         tags: z.array(z.string()).optional().describe('Only assets with all of these tags'),
         kind: Kind.optional(),
+        id: z.string().optional().describe("Project id: rank and mark hits by the video's style"),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    ({ query, tags, kind }) => toolResult(async () => ({ hits: await searchLibrary({ query, tags, kind }) })),
+    ({ query, tags, kind, id }) =>
+      toolResult(async () => {
+        const hits = await searchLibrary({ query, tags, kind });
+        const style = id ? await projectStyle(id) : null;
+        if (!style) return { hits };
+        const marked = [];
+        for (const h of hits) {
+          let look: Look | null = null;
+          try {
+            look = lookOf((await readAsset(h.id)).meta);
+          } catch {
+            // listed by search, so readable; a race with a removal is harmless
+          }
+          const problem = lookProblem(style, look);
+          marked.push({ ...h, ...(look ? { look } : {}), fitsStyle: !problem, ...(problem ? { offStyle: problem } : {}) });
+        }
+        marked.sort((a, b) => Number(b.fitsStyle) - Number(a.fitsStyle));
+        return { hits: marked, style: { name: style.name, fidelity: style.art.fidelity } };
+      }),
   );
 
   server.registerTool(
@@ -97,6 +129,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
       toolResult(async () => {
         assertNotAlive('Refused', name, tags, subject);
         await prepareStep(id, 'assets');
+        await guardLook(id, `"${name}"`, 'code-built', codeBuiltItem(name), { subject: subject ?? 'prop' });
         const meta = await importProcedural({ name, tags, code, params, seed, heightM });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         const warnings = await warningsFor(id, meta.id, meta.stats?.triangles);
@@ -133,6 +166,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
       toolResult(async () => {
         assertNotAlive('Refused', name, tags, subject);
         await prepareStep(id, 'assets');
+        await guardLook(id, `"${name}"`, 'code-built', codeBuiltItem(name), { subject: subject ?? 'prop' });
         const meta = await importBlender({ name, tags, code, heightM, seed });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         const warnings = await warningsFor(id, meta.id, meta.stats?.triangles);
@@ -176,6 +210,7 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
     ({ id, name, tags, ...params }) =>
       toolResult(async () => {
         await prepareStep(id, 'assets');
+        await guardLook(id, `the character builder's "${name}"`, 'stylized', (it) => it.action === 'character');
         const meta = await importCharacter({ name, tags, ...params });
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         return { assetId: meta.id, ref: `lib:${meta.id}`, stats: meta.stats, animations: meta.animations, character: meta.character, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
@@ -237,10 +272,13 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           .optional()
           .describe('authored: a model Codex built itself. Default: downloaded, except a file a script wrote (three.js GLTFExporter) counts as authored'),
         subject: Subject.optional().describe('Required for authored models: prop, machine or scenery'),
+        look: LookParam.optional().describe(
+          "What the model honestly looks like: photoreal (scanned or realistic with textures), stylized (low-poly, cartoon, toy-like) or code-built. Required when the video's style is photoreal or stylized; photoreal needs textures.",
+        ),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ id, origin, subject, ...input }) =>
+    ({ id, origin, subject, look: declared, ...input }) =>
       toolResult(async () => {
         const facts = await sourceFacts(input.path);
         const written = scriptWritten(facts);
@@ -258,10 +296,32 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           assertNotAlive('Refused', input.name, input.tags, subject, origin ? '' : `${path.basename(input.path)} was written by a script, so it counts as built by Codex: `);
         }
         await prepareStep(id, 'assets');
-        const meta = await importFile(input);
-        await addUsed(id, { assetId: meta.id, origin: effective, usd: 0 });
+        const look: Look | undefined = effective === 'authored' ? 'code-built' : declared;
+        const style = await projectStyle(id);
+        if (style && style.art.fidelity !== 'any' && !look) {
+          throw new Error(
+            `The "${style.name}" look is ${style.art.fidelity}: pass look (photoreal, stylized or code-built), honestly what this model looks like.`,
+          );
+        }
+        let meta = await importFile(input);
         const { modelPath } = await readAsset(meta.id);
         const info = await glbInfo(modelPath);
+        if (look === 'photoreal' && info.materials.textured === 0) {
+          throw new Error(
+            `"${input.name}" has no textures (${info.materials.count} flat-colour material${info.materials.count === 1 ? '' : 's'}), so it is not ` +
+              `${LOOK_LABEL.photoreal}: flat colours read as a toy. Find a version with PBR textures (colour, normal, roughness maps), or ` +
+              'import it honestly as look "stylized". It stays in the library but is not added to this video.',
+          );
+        }
+        if (look) meta = await updateMeta(meta.id, { look });
+        await guardLook(
+          id,
+          `"${input.name}"`,
+          look ?? null,
+          (it) => (it.action === 'import' && !!it.path && samePath(it.path, input.path)) || (effective === 'authored' && codeBuiltItem(input.name)(it)),
+          { subject: effective === 'authored' ? (subject ?? 'prop') : subject, keptInLibrary: true },
+        );
+        await addUsed(id, { assetId: meta.id, origin: effective, usd: 0 });
         const warnings = modelWarnings(info, meta.stats?.triangles, await narrationSec(id));
         const size = sizeWarning(meta.name, meta.tags, meta.stats);
         if (size) warnings.push(size);
@@ -316,6 +376,9 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
           return { candidates: await ph.search(query, type ?? 'models') };
         }
         const { meta, reused } = await ph.fetchAsset(polyhavenId, resolution ?? '2k');
+        await guardLook(id, `Poly Haven "${polyhavenId}"`, lookOf(meta), (it) => it.action === 'polyhaven' && it.polyhavenId === polyhavenId, {
+          keptInLibrary: true,
+        });
         await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
         return {
           assetId: meta.id,
@@ -358,8 +421,12 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
         const pp = createPolyPizza();
         if (!polypizzaId) {
           if (!query) throw new Error('Give a polypizzaId or query');
-          return { candidates: await pp.search(query, { animated, maxTriangles: maxTriangles ?? triangleBudget() }) };
+          const candidates = await pp.search(query, { animated, maxTriangles: maxTriangles ?? triangleBudget() });
+          const style = await projectStyle(id);
+          const problem = style ? lookProblem(style, 'stylized') : null;
+          return { candidates, ...(problem ? { styleNote: `Poly Pizza models do not fit this video: ${problem}. Downloads are refused unless the approved plan lists one with offStyle.` } : {}) };
         }
+        await guardLook(id, `Poly Pizza "${polypizzaId}"`, 'stylized', (it) => it.action === 'polypizza' && it.polypizzaId === polypizzaId);
         const { meta, hit, reused } = await pp.fetchModel(polypizzaId, { heightM, rotateY });
         await addUsed(id, { assetId: meta.id, origin: 'downloaded', usd: 0 });
         const { modelPath } = await readAsset(meta.id);
@@ -405,6 +472,9 @@ export function registerAssetTools(server: McpServer, _opts: ServerOptions): voi
     },
     ({ id, prompt, quality, name, tags, heightM, dryRun }, extra) =>
       toolResult(async () => {
+        const style = await projectStyle(id).catch(() => null);
+        const bad = style ? promptProblems(style, prompt) : [];
+        if (bad.length) throw new Error(`Refused by this video's style: ${bad.join('; ')}.`);
         const token = extra._meta?.progressToken;
         return runGenerate(server, id, { prompt, quality, name, tags, heightM, dryRun }, {
           onProgress: (pct) => {

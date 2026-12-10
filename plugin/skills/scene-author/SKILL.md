@@ -221,6 +221,18 @@ Sound is half of what makes a video feel made by a person. Every video gets an a
 
 The project's style (chosen at the start, see `make-short`) is applied to the scene before it renders: it fills in tone mapping, exposure, bloom, grain, vignette, colour grade (`warmth`, `saturation`, `contrast`), motion blur, handheld, the default ease, caption colours and placement, and overlay colours, wherever the scene leaves them unset. Read it (`project_file` with file `style.json`) before writing the scene, and leave those fields out unless a shot needs something different. `validate_scene` warns when a value fights the style (a fov outside its range, a different tone mapping, exposure far off): fix it, or tell the user why you kept it.
 
+The style's `scenery`, `art` and `rules` sections are the brief for building the world. They are rules, not mood words:
+
+- **`scenery.lighting` and `scenery.sky`** pick the HDRI (time of day, weather) and its `rotation` (which side the key light comes from). Keep one HDRI and rotation per set. With `requireHdri` every scene must have `environment.hdri` and no `environment.background` hiding it (`validate_scene` warns).
+- **`scenery.ground`** is what every object stands on, visible in the wides; objects rest on it with contact.
+- **`scenery.set`** says how full a set is and what dresses it: place the supporting models it calls for around the subject at true scale.
+- **`scenery.atmosphere`** sets `environment.fog` (colour and distance) and `post.dof` on close-ups.
+- **`scenery.framing`** sets camera heights, lenses (inside the style's `fov` range) and which moves fit (no handheld whips in a precise studio look, no springy overshoot on solid objects in a realistic one).
+- **`art.materials`** applies to anything you colour in the scene (procedural ground, plinths, emissive parts).
+- **`rules`**: check every shot against them before `save_scene`, and again in the preview frames (review skill).
+
+`validate_scene` also warns when a model breaks the look (a stylized model in a photoreal look, a code-built or untextured hero where the style needs textured heroes). Fix these by going back to the assets step for a model in the look; never ship a scene with a style warning unless the approved asset plan lists that model with `offStyle`.
+
 Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", "color", "highlight", "stroke", "size" }`.
 
 ## Camera vocabulary

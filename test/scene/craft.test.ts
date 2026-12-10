@@ -250,7 +250,7 @@ describe('model checks', () => {
         ],
       });
       const w = await assetWarnings(s);
-      expect(w.find((x) => x.path === 'objects')?.message).toMatch(/mixes photoreal scans.*low-poly/);
+      expect(w.find((x) => x.path === 'objects')?.message).toMatch(/mixes photoreal models.*low-poly/);
     });
   });
 });

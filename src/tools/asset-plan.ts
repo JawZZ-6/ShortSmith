@@ -28,6 +28,10 @@ import { assetPlanNeedsForm } from '../project/checkpoints.ts';
 import { NO_APPROVAL_CHANNEL } from './project.ts';
 import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
+import { lookFix, lookOf, lookProblem, planItemProblem, promptProblems, styleBrief, type Look } from '../style/art.ts';
+import { guardLook } from '../style/guard.ts';
+import type { Style } from '../style/schema.ts';
+import { projectStyle } from '../style/store.ts';
 
 const money = (n: number) => (n > 0 ? '$' + n.toFixed(2) : 'free');
 
@@ -54,6 +58,27 @@ export function assertNotAlive(where: string, name: string, tags: string[], subj
 }
 
 /** Tools for the assets checkpoint (spec §5 step 4): the plan (4a) and the contact sheet (4b). */
+export const NO_STYLE_NOTE =
+  'This video has no style yet, so nothing checks that the models share one look. Choose the style with the user ' +
+  '(style_list, project_set_style) before the plan: the style decides which models fit.';
+
+/** Refuses a plan item that breaks the style's art rules, unless it carries an offStyle reason. Prompts have no way past. */
+export function checkPlanItemStyle(style: Style, it: Omit<PlanItem, 'estUsd'>, where: string, reusedLook?: Look | null): void {
+  if (it.action === 'generate' && it.prompt) {
+    const bad = promptProblems(style, it.prompt);
+    if (bad.length) throw new Error(`${where}: ${bad.join('; ')}. Rewrite the prompt in the look (${style.art.models || style.description}).`);
+  }
+  if (style.art.fidelity !== 'any' && it.action === 'import' && !it.look) {
+    throw new Error(`${where}: the "${style.name}" look is ${style.art.fidelity}: an import item needs look (photoreal, stylized or code-built), honestly what the file looks like.`);
+  }
+  const problem = planItemProblem(style, it, reusedLook);
+  if (problem && !it.offStyle) {
+    throw new Error(
+      `${where}: ${problem}. ${lookFix(style)} Only if no model in the look can work: keep it with offStyle "<why>", which the user sees when approving.`,
+    );
+  }
+}
+
 export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): void {
   server.registerTool(
     'save_asset_plan',
@@ -62,13 +87,17 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
       description:
         "Saves the plan for this video's assets: for each element of the storyboard, reuse a library asset, download from Poly Pizza " +
         '(free artist-made models, many rigged) or Poly Haven (free, CC0), generate with text-to-3D (paid) or bake procedurally. The server prices each generate item. Show the plan and its ' +
-        'total to the user, then call approve_asset_plan. Nothing is fetched or generated here. Returns { plan, status, summary }.',
+        'total to the user, then call approve_asset_plan. Nothing is fetched or generated here. The project style\'s art rules ' +
+        'decide which sources fit: in a photoreal look Poly Pizza, the character builder and code-built non-scenery are refused; ' +
+        'in a stylized look photo scans are; text-to-3D prompts must match the look. An item that must break the look needs ' +
+        'offStyle (why), which the user sees when approving. Import items need look. Returns { plan, status, summary, style, offStyle? }.',
       inputSchema: { id: z.string(), items: z.array(PlanItemSchema.omit({ estUsd: true })).min(1) },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, items }) =>
       toolResult(async () => {
         await prepareStep(id, 'assets');
+        const style = await projectStyle(id);
         const priced: PlanItem[] = [];
         for (const [i, it] of items.entries()) {
           const where = `items[${i}] ("${it.name}")`;
@@ -91,16 +120,25 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
             // A .glb a script just wrote (three.js GLTFExporter, no generator) is Codex's own model, not a download.
             assertNotAlive(where, it.name, [], undefined, `${path.basename(it.path!)} was written by a script, not downloaded: `);
           }
+          let reusedLook: Look | null | undefined;
           if (it.action === 'reuse') {
             if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);
-            await readAsset(it.assetId);
+            reusedLook = lookOf((await readAsset(it.assetId)).meta);
           }
+          if (style) checkPlanItemStyle(style, it, where, reusedLook);
           const estUsd = it.action === 'generate' ? quoteTextTo3d(it.quality ?? 'standard').usd : 0;
           priced.push({ ...it, estUsd });
         }
         const data = await savePlan(id, priced);
         const state = await loadProject(id);
-        return { plan: data.plan, status: state.assetPlan?.status, summary: summarizePlan(data.plan!) };
+        const offStyle = priced.filter((it) => it.offStyle).map((it) => ({ name: it.name, why: it.offStyle }));
+        return {
+          plan: data.plan,
+          status: state.assetPlan?.status,
+          summary: summarizePlan(data.plan!),
+          ...(style ? { style: styleBrief(style, 'assets') } : { styleNote: NO_STYLE_NOTE }),
+          ...(offStyle.length ? { offStyle, offStyleNote: 'Tell the user plainly which items break the look and why, before they approve.' } : {}),
+        };
       }),
   );
 
@@ -158,7 +196,8 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
     ({ id, assetId }) =>
       toolResult(async () => {
         await prepareStep(id, 'assets');
-        await readAsset(assetId);
+        const { meta } = await readAsset(assetId);
+        await guardLook(id, `"${meta.name}" (${assetId})`, lookOf(meta), (it) => it.action === 'reuse' && it.assetId === assetId);
         const data = await readProjectAssets(id);
         if (!data.used.some((u) => u.assetId === assetId)) await addUsed(id, { assetId, origin: 'reused', usd: 0 });
         return { assetId, ref: 'lib:' + assetId };
@@ -193,6 +232,8 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         if (data.used.length === 0) {
           throw new Error('This video uses no assets yet. Add them with use_asset, asset_fetch_polypizza, asset_fetch_polyhaven, asset_generate_3d or asset_create_procedural.');
         }
+        const style = await projectStyle(id);
+        const styleIssues: { assetId: string; name: string; problem: string }[] = [];
         const rows: { assetId: string; ref: string; name: string; kind: string; origin: string; usd: number }[] = [];
         const licences: string[] = [];
         const motion: { assetId: string; file: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[] }[] = [];
@@ -200,6 +241,8 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           const cards: Card[] = [];
           for (const u of data.used) {
             const { meta, modelPath } = await readAsset(u.assetId);
+            const problem = style ? lookProblem(style, lookOf(meta)) : null;
+            if (problem) styleIssues.push({ assetId: u.assetId, name: meta.name, problem });
             const thumbPath = path.join(libraryDir(), u.assetId, 'thumb.png');
             let png: Buffer;
             try {
@@ -235,6 +278,15 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           assets: rows,
           totalUsd: Math.round(data.used.reduce((s, u) => s + u.usd, 0) * 100) / 100,
           ...(credits.length ? { credits, creditsNote: 'CC-BY models: put these credit lines in the video description.' } : {}),
+          ...(style ? { style: styleBrief(style, 'assets') } : {}),
+          ...(styleIssues.length
+            ? {
+                styleIssues,
+                styleIssuesNote:
+                  "These models break the style's art rules. Replace each one, unless the approved plan lists it with offStyle; " +
+                  'either way, name them to the user before asking to approve the assets.',
+              }
+            : {}),
         };
       }),
   );

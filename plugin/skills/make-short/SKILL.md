@@ -34,7 +34,15 @@ The state on disk is the truth. A step the user approved yesterday is approved; 
 
 ## Choosing a style (before the storyboard)
 
-Every video has a look: colour grade, grain, motion blur, camera sway, caption colours, sound set. Once the narration is approved, call `style_list` and show the user the presets (name and one line each): natural, warm-film, neon-night, clean-studio, storybook, plus any they saved. Suggest one that fits the script. When they pick, call `project_set_style` with that name. If they describe a look none of the presets has ("like an old VHS tape"), read the closest with `style_get`, change what differs and save it with `style_save` under a new name, then set it. The scene inherits the style; changing it later makes an approved scene stale.
+Every video has a look, and the look is the brief for everything after it. A style sets the colour grade, grain, motion blur, camera sway, caption colours and sound set, and also three sets of rules the later steps must follow:
+
+- **`art`**: which models fit. `fidelity` is enforced by the server: **photoreal** (scans, realistic textured imports, realistic text-to-3D; Poly Pizza, the character builder and code-built heroes are refused), **stylized** (one artist's low-poly set, the cartoon character builder, crafted shapes; photo scans are refused) or **any** (one look per video, your choice). Plus `models`, `materials` and `characters`: what every model must look like.
+- **`scenery`**: how the world is built: `lighting` (which HDRI, from which side), `sky`, `ground`, `set` dressing, `atmosphere` (fog, depth of field) and `framing` (lenses, camera height, moves), and words that do not belong in the look (`avoid`).
+- **`rules`**: the look's hard rules, short enough to check every shot against.
+
+Once the narration is approved, call `style_list` and show the user the presets (name, fidelity and one line each): realism, natural, warm-film, neon-night, clean-studio, storybook, plus any they saved. Suggest one that fits the script, and say in one line what it means for the models ("realism: every model must be a real scan or a textured realistic model; no toy-like stand-ins"). When they pick, call `project_set_style` with that name **before the storyboard**: the storyboard, the asset plan and the scene are all checked against it. If they describe a look none of the presets has ("like an old VHS tape"), read the closest with `style_get`, change what differs (keep its art and scenery sections and adapt them), save it with `style_save` under a new name, then set it. Changing the style later makes an approved storyboard's assets and an approved scene questionable: redo them against the new rules.
+
+The style's rules are binding, not inspiration. When a later tool refuses something "by this video's style", follow the fix it names. Breaking the look is allowed only for a single asset that truly has no in-look version, with an `offStyle` reason in the asset plan that the user approves.
 
 ## Previews, then a draft, then the final
 
@@ -87,6 +95,8 @@ If a render or preview tool says shortsmith was updated or rebuilt while Codex w
 | "I wrote this .glb myself, but 'downloaded' sounds better" | Label what you built as authored. Never call your own model downloaded, found or generated. |
 | "One 48 s clip timed to the narration is simpler" | Short clips (0.5-4 s) chained with `animation.then`. A long baked clip freezes, can't be re-timed and the server warns about it. |
 | "Meshy is better, the plan said Poly Haven but I'll generate" | Paid generation is only for items in the approved plan. Change the plan and get it approved first. |
+| "The style is realism, but this low-poly rocket is close enough" | It is not: it reads as a toy. Find a photoreal model; only if none exists, plan it with `offStyle` and tell the user. |
+| "I'll pick the style after the storyboard" | The style decides the scenery and the models. Set it first. |
 
 ## When a tool refuses
 

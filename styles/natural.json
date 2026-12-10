@@ -45,5 +45,29 @@
     "impact": "impact-soft",
     "whoosh": "whoosh-soft",
     "ambience": "ambience-room"
-  }
+  },
+  "art": {
+    "fidelity": "any",
+    "models": "Plain, honest objects at real size. Pick one model look for the whole video at the plan (real scans throughout, or one artist's low-poly set) and keep every model in it.",
+    "materials": "Natural matte to semi-gloss surfaces in true colours. No glowing or neon materials.",
+    "characters": "Realistic rigged imports for a real look, or the character builder with Poly Pizza animals for a stylized one; never both in one video."
+  },
+  "scenery": {
+    "lighting": "A plain daylight HDRI (clear or partly cloudy midday), rotated so the sun lights the subject from the side. The same sky for the whole video.",
+    "sky": "The daylight HDRI as the backdrop.",
+    "ground": "A simple real ground under every subject: grass, pavement, sand or a table top.",
+    "set": "Uncluttered: the subject plus one or two supporting objects that say where we are.",
+    "atmosphere": "Clear air. Depth of field only on close-ups.",
+    "framing": "Neutral eye-level framing, lens 20-60 degrees, calm moves, no handheld.",
+    "requireHdri": true,
+    "avoid": [
+      "neon",
+      "glowing"
+    ]
+  },
+  "rules": [
+    "One model look for the whole video.",
+    "Daylight only: no night, neon or dramatic colour grade.",
+    "Calm, readable shots: the subject large and clear in frame."
+  ]
 }

@@ -26,24 +26,39 @@ async function writeAtomic(file: string, text: string): Promise<void> {
   await rename(tmp, file);
 }
 
-/** Copies each built-in style into the styles folder unless a file of that name is already there (user edits win). */
+/**
+ * Copies each built-in style into the styles folder unless a file of that name is already there (user edits win). A copy
+ * from an older version gets the sections it lacks (new top-level fields such as art, scenery and rules) from the
+ * built-in; fields it has are never touched.
+ */
 export async function ensureBuiltinStyles(): Promise<void> {
   await mkdir(stylesDir(), { recursive: true });
   for (const f of await readdir(BUILTIN_DIR)) {
     if (!f.endsWith('.json')) continue;
     const target = path.join(stylesDir(), f);
-    if (!(await exists(target))) await copyFile(path.join(BUILTIN_DIR, f), target);
+    if (!(await exists(target))) {
+      await copyFile(path.join(BUILTIN_DIR, f), target);
+      continue;
+    }
+    try {
+      const mine = JSON.parse(await readFile(target, 'utf8')) as Record<string, unknown>;
+      const builtin = JSON.parse(await readFile(path.join(BUILTIN_DIR, f), 'utf8')) as Record<string, unknown>;
+      const missing = Object.keys(builtin).filter((k) => !(k in mine));
+      if (missing.length) await writeAtomic(target, JSON.stringify({ ...mine, ...Object.fromEntries(missing.map((k) => [k, builtin[k]])) }, null, 2) + '\n');
+    } catch {
+      // a broken user file is left alone; readStyle reports why
+    }
   }
 }
 
-export async function listStyles(): Promise<{ name: string; description: string; palette: Record<string, string> }[]> {
+export async function listStyles(): Promise<{ name: string; description: string; fidelity: string; palette: Record<string, string> }[]> {
   await ensureBuiltinStyles();
   const out = [];
   for (const f of (await readdir(stylesDir())).sort()) {
     if (!f.endsWith('.json')) continue;
     try {
       const s = StyleSchema.parse(JSON.parse(await readFile(path.join(stylesDir(), f), 'utf8')));
-      out.push({ name: f.slice(0, -5), description: s.description, palette: s.palette });
+      out.push({ name: f.slice(0, -5), description: s.description, fidelity: s.art.fidelity, palette: s.palette });
     } catch {
       // a broken user file is skipped in the list; readStyle reports why
     }

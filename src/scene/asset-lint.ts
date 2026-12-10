@@ -3,6 +3,8 @@ import { glbInfo } from '../library/glb-info.ts';
 import { readAsset } from '../library/read.ts';
 import { evaluateScene } from '../runtime/evaluate.ts';
 import { assetIdOf, type CameraShot, type Scene } from './schema.ts';
+import { lookFix, lookOf, lookProblem } from '../style/art.ts';
+import type { Style } from '../style/schema.ts';
 
 /**
  * Model checks on a whole scene (warnings): the focal subject of a shot should be a detailed model, and one video should
@@ -21,8 +23,9 @@ function aimOf(c: CameraShot): string | [number, number, number] {
   return c.target;
 }
 
-export async function assetWarnings(scene: Scene): Promise<AssetWarning[]> {
+export async function assetWarnings(scene: Scene, style: Style | null = null): Promise<AssetWarning[]> {
   const out: AssetWarning[] = [];
+  const heroMin = style?.art.heroMinTriangles ?? HERO_MIN_TRIANGLES;
   const objects = scene.objects.filter((o) => o.asset);
   if (objects.length === 0) return out;
 
@@ -61,17 +64,32 @@ export async function assetWarnings(scene: Scene): Promise<AssetWarning[]> {
     checked.add(assetId);
     try {
       const { meta, modelPath } = await readAsset(assetId);
-      if (meta.kind === 'hdri' || meta.character) continue;
+      if (meta.kind === 'hdri') continue;
+      const at = `objects[${scene.objects.indexOf(o)}].asset`;
+      const shotList = `shot${shots.length > 1 ? 's' : ''} ${shots.join(', ')}`;
+      const problem = style ? lookProblem(style, lookOf(meta), { hero: true }) : null;
+      if (problem) out.push({ path: at, message: `"${objectId}" is the main subject of ${shotList}, but ${problem}. ${lookFix(style!)}` });
+      if (meta.character) continue;
       const info = await glbInfo(modelPath);
+      if (style && !problem) {
+        if (style.art.heroNeedsTextures && info.materials.textured === 0) {
+          out.push({
+            path: at,
+            message:
+              `"${objectId}" is the main subject of ${shotList} but has no textures, and the "${style.name}" look needs textured heroes: ` +
+              'flat colours read as plastic or a toy. Use a textured model (a scan, a realistic import, text-to-3D).',
+          });
+        }
+      }
       if (!meta.stats) continue;
       const tris = meta.stats.triangles;
       const plain = info.materials.textured === 0 && info.materials.count <= 2;
       const lowPolyStyle = meta.source === 'polypizza';
-      if ((lowPolyStyle && tris < 500) || (!lowPolyStyle && (tris < HERO_MIN_TRIANGLES || (plain && tris < 5000)))) {
+      if ((lowPolyStyle && tris < 500) || (!lowPolyStyle && (tris < heroMin || (plain && tris < 5000)))) {
         out.push({
-          path: `objects[${scene.objects.indexOf(o)}].asset`,
+          path: at,
           message:
-            `"${objectId}" is the main subject of shot${shots.length > 1 ? 's' : ''} ${shots.join(', ')} but it is a very plain model ` +
+            `"${objectId}" is the main subject of ${shotList} but it is a very plain model ` +
             `(${tris.toLocaleString('en-US')} triangles, ${info.materials.count} material${info.materials.count === 1 ? '' : 's'}, ` +
             `${info.materials.textured ? 'some textures' : 'no textures'}). Close up it reads as cheap: give the hero a detailed ` +
             'model (Blender with bevels and real materials, a Poly Haven scan, a NASA or Smithsonian model), or keep this one small or in the background.',
@@ -82,20 +100,29 @@ export async function assetWarnings(scene: Scene): Promise<AssetWarning[]> {
     }
   }
 
-  // One art style: photoreal scans and low-poly cartoon models clash in one video.
+  // The style's art rules: every model in the look (heroes are checked above, more strictly).
+  const flagged = new Set<string>();
   const sources = new Map<string, string[]>();
   for (const o of objects) {
     try {
-      const { meta } = await readAsset(assetIdOf(o.asset!));
+      const assetId = assetIdOf(o.asset!);
+      const { meta } = await readAsset(assetId);
       if (meta.kind === 'hdri') continue;
-      const style = meta.source === 'polyhaven' ? 'photoreal scans (Poly Haven)' : meta.source === 'polypizza' ? 'low-poly cartoon models (Poly Pizza)' : null;
-      if (style) sources.set(style, [...new Set([...(sources.get(style) ?? []), o.id])]);
+      const problem = style && !heroes.has(o.id) ? lookProblem(style, lookOf(meta)) : null;
+      if (problem && !flagged.has(assetId)) {
+        flagged.add(assetId);
+        out.push({ path: `objects[${scene.objects.indexOf(o)}].asset`, message: `"${o.id}" (${assetId}) breaks the video's look: ${problem}. ${lookFix(style!)}` });
+      }
+      // One art style: photoreal scans and low-poly cartoon models clash in one video.
+      const look = lookOf(meta);
+      const group = look === 'photoreal' ? 'photoreal models' : look === 'stylized' ? 'low-poly or cartoon models' : null;
+      if (group) sources.set(group, [...new Set([...(sources.get(group) ?? []), o.id])]);
     } catch {
       // reported elsewhere
     }
   }
   if (sources.size > 1) {
-    const parts = [...sources].map(([style, ids]) => `${style}: ${ids.slice(0, 4).join(', ')}`);
+    const parts = [...sources].map(([group, ids]) => `${group}: ${ids.slice(0, 4).join(', ')}`);
     out.push({
       path: 'objects',
       message:

@@ -7,9 +7,30 @@ description: Use when choosing, finding, downloading, generating or building the
 
 Realism comes from assets: scanned or generated models with real materials, and an HDRI sky that lights the scene. This step has two checkpoints: the **plan** (with its cost, before anything is spent) and the **result** (a contact sheet).
 
+## The style decides the models (read this first)
+
+Read the project's style (`project_file` with file `style.json`) before you search for anything. Its `art` section is the brief for every model, and the server enforces its `fidelity`:
+
+| fidelity | Fits | Refused (unless the user approves an `offStyle` item) |
+|---|---|---|
+| **photoreal** (realism) | Poly Haven scans, NASA and Smithsonian scans, imports with PBR textures declared `look: "photoreal"`, text-to-3D whose prompt says photorealistic/realistic; code-built models **only as scenery** (ground, water, walls, plinths) | Poly Pizza, the character builder, code-built props/machines (`procedural`, `author`, Blender) as anything but scenery, imports without textures claimed as photoreal, a code-built hero, prompts with cartoon / low-poly / stylized / toy-like |
+| **stylized** (storybook) | One Poly Pizza artist's set, the character builder, Blender and code-built models, stylized imports | Poly Haven and other photo-scanned models (HDRI skies are fine), prompts with photorealistic / realistic / scan |
+| **any** | Anything, but still **one look per video** (`validate_scene` warns on a mix) | Nothing by look; the art text still guides the choice |
+
+What this means in practice:
+
+- **Search in the look.** `asset_search` with the project `id` marks each hit with its `look` and `fitsStyle`, fitting hits first. A hit that does not fit is not a candidate.
+- **The source order below depends on fidelity.** In a photoreal look the order is: library (photoreal hits) → Poly Haven → NASA / Smithsonian → a realistic import the user downloads (Sketchfab with PBR textures, CC0 or CC-BY) → paid text-to-3D with a photorealistic prompt. Skip Poly Pizza, the character builder and code-built models except for scenery. In a stylized look the order is: library (stylized hits) → Poly Pizza (one artist) → the character builder → Blender → procedural; skip Poly Haven models.
+- **Follow `art.models`, `art.materials` and `art.characters`** when choosing between candidates: a realism rocket is a real launcher with soot, panels and textures, not a chunky toy; a storybook rocket is round and bright.
+- **Text-to-3D prompts** must contain one of `art.promptMust` and none of `art.promptAvoid`; the plan and the generate tool refuse others.
+- **Imports declare their look** (`look` on the plan item and on `asset_import`): photoreal, stylized or code-built, honestly. A model claimed as photoreal with no textures is refused: flat colours read as a toy.
+- **`offStyle`** on a plan item is the only way past the rules: one sentence on why no in-look model can work ("no realistic rigged macaque exists in any free library; Poly Pizza's is used small in the background"). The user sees it when approving. Use it rarely, never to save effort, and say it to the user plainly.
+- **Heroes are held highest.** In a photoreal look the focal model of each shot must be photoreal, textured (`art.heroNeedsTextures`) and detailed (`art.heroMinTriangles`); `validate_scene` warns otherwise. Spend the effort and the budget on the heroes.
+- **No style set?** `save_asset_plan` says so. Stop and choose the style with the user first.
+
 ## Anything that moves like a living thing: decide in this order
 
-Animals, people, monsters and anything else that walks, breathes or fights are the hardest assets to fake and the first thing viewers judge. A creature built from code (spheres and boxes stacked into a body, one part per limb, key-framed by hand) looks like a jointed toy: stiff, with dead stops between poses. The server refuses it (`author` or `procedural` with `subject` "creature" or "person"). Go down this list and stop at the first that fits:
+Animals, people, monsters and anything else that walks, breathes or fights are the hardest assets to fake and the first thing viewers judge. A creature built from code (spheres and boxes stacked into a body, one part per limb, key-framed by hand) looks like a jointed toy: stiff, with dead stops between poses. The server refuses it (`author` or `procedural` with `subject` "creature" or "person"). Go down this list and stop at the first that fits **and fits the style** (in a photoreal look, steps 2 and 3 are refused: go to step 4 with realistic models, Mixamo's realistic characters and Sketchfab animals with PBR textures):
 
 1. **A rigged model already in the library** → reuse it.
 2. **Poly Pizza, animated** (`asset_fetch_polypizza` with `query` and `animated: true`): free artist-made animals, people, monsters and robots with clips, downloaded by the server itself, no work for the user. Search the species and synonyms ("monkey", "ape", "chimp"). Prefer one artist's set for all the characters of a video (Quaternius models share a style). Check the clips it returns cover the storyboard's verbs.
@@ -36,10 +57,10 @@ The server checks the **name and tags** too, not only the subject: an `author` o
 
 Never make one long clip that performs the whole video (a 48 s "BananaPerformance"). It cannot be re-timed when the narration changes, it holds poses for seconds and the server warns about it. Make or import **short reusable clips**, each one action of 0.5-4 s (Idle, Walk, Punch, Dodge, Hit, Fall, Celebrate), and let the scene chain them with `animation.then`. Idles loop; actions play once.
 
-## Where assets come from, in this order
+## Where assets come from, in this order (within the style's look, above)
 
-1. **Library** (`asset_search`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy").
-2. **Poly Pizza** (`asset_fetch_polypizza` with `query`, then with `polypizzaId`): free, artist-made low-poly models (Quaternius, Kenney and many others): animals, characters, vehicles, food, buildings, nature, props, often in matching sets. **The first choice for anything the library lacks**, because a real artist's model always beats one built from code. Search returns candidates with triangle counts, licence and whether it is animated; pick light ones (under about 50,000 triangles) and keep one art style per video. CC0 needs no credit; CC-BY needs the credit line in the video description (the contact sheet returns `credits`; show them to the user). Needs the free `POLYPIZZA_API_KEY`: if the tool says it is not set, pass on its steps to the user and carry on with the other sources.
+1. **Library** (`asset_search` with the project `id`): free, instant, already normalized. Always search first, for every asset name in the storyboard. Search with a few words and synonyms ("duck", "rubber duck", "toy"). Use only hits with `fitsStyle: true`.
+2. **Poly Pizza** (`asset_fetch_polypizza` with `query`, then with `polypizzaId`): free, artist-made low-poly models (Quaternius, Kenney and many others): animals, characters, vehicles, food, buildings, nature, props, often in matching sets. **In a stylized or "any" look, the first choice for anything the library lacks**, because a real artist's model always beats one built from code. **Refused in a photoreal look.** Search returns candidates with triangle counts, licence and whether it is animated; pick light ones (under about 50,000 triangles) and keep one art style per video. CC0 needs no credit; CC-BY needs the credit line in the video description (the contact sheet returns `credits`; show them to the user). Needs the free `POLYPIZZA_API_KEY`: if the tool says it is not set, pass on its steps to the user and carry on with the other sources.
 3. **Poly Haven** (`asset_fetch_polyhaven` with `query`, then with `polyhavenId`): free, CC0, photoreal scans. Best for HDRI skies (type "hdris"), furniture, rocks, plants, food, tools, everyday props. Search returns candidates; nothing downloads until you pass `polyhavenId`.
 4. **Text-to-3D** (`asset_generate_3d`, Meshy): **paid**, about $0.30-0.70 per model, 1-5 minutes. Only for a specific object neither source has (a cargo ship, a robot, a branded-looking gadget). Get the quote first with `dryRun: true`. **Off in free mode** (the default): the server refuses generate items, so plan a library, Poly Haven or procedural stand-in instead and tell the user what paid mode would add.
 5. **The user's own files** (`asset_import`): free. If the user has a model on disk (a .glb, .gltf or .fbx they downloaded, for example a CC0 character from Quaternius or an animated character from Mixamo), import it. Ask for its path and licence. Rigged models keep their animation clips.
@@ -58,7 +79,7 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 ## Model rules (what makes the models look right together)
 
 - **Hero vs background.** The subject a shot is about (the one the camera aims at or that fills the frame) must be the best model in the video: real detail, real materials (textures or several materials), clips if it moves. Simple low-poly models are fine in the background, small in frame. `validate_scene` warns when a shot's hero is a very plain model; replace it with a richer one (another Poly Pizza artist, a Poly Haven scan, a museum model, Blender) or move it to the background.
-- **One art style per video.** Photo-real scans (Poly Haven, museum scans) and flat-shaded low-poly models (Poly Pizza, Kenney) look wrong side by side. Pick the style at the plan and keep every model in it: one Poly Pizza artist's set, or scans throughout. `validate_scene` warns on a mix; a scan HDRI sky with low-poly models is fine.
+- **One art style per video.** Photo-real scans (Poly Haven, museum scans) and flat-shaded low-poly models (Poly Pizza, Kenney) look wrong side by side. The project style fixes the look (`art.fidelity`); in an "any" style pick it at the plan and keep every model in it: one Poly Pizza artist's set, or scans throughout. `validate_scene` warns on a mix; a scan HDRI sky with low-poly models is fine.
 - **Materials.** A hero with no textures and one grey or single-colour material reads as plastic. Check the contact sheet: if the hero looks untextured, find a better one before the scene.
 - **Real sizes.** Models must be in real metres: a duck about 0.3 m, a cat 0.25 m tall, a person 1.75 m, a car 1.5 m tall and 4.5 m long, a bus 3 m tall. `asset_import` and the Poly Pizza download warn when a known thing is far off its usual size; pass `heightM` to fix it rather than scaling in the scene.
 - **No flat cards.** A picture on a plane (a photo of a galaxy, a tree, a planet) is not a 3D model: `asset_import` warns about these. Use a real model or a built-in effect.
@@ -67,9 +88,9 @@ Every scene needs an environment: pick an HDRI that matches the mood (sunset, ov
 
 ## Step 4a: the plan
 
-1. For each distinct asset in the storyboard, decide its source using the order above. Search the library and Poly Haven before deciding.
-2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polypizza / polyhaven / generate / procedural / import / character / author) and the matching field: `assetId` for reuse, `polypizzaId` for polypizza, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` for import (the file must already be on disk: the server refuses a path that does not exist), `subject` (prop / machine / scenery) for author. Give procedural items a `subject` too. The server prices each generate item.
-3. Show the user a table: asset, source, id or prompt, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it.
+1. Read the style's `art` and `scenery` sections. For each distinct asset in the storyboard, decide its source using the style's look and the order above. Search the library (with the project `id`) and the look's sources before deciding. Plan the sets' ground and sky from `scenery.ground` and `scenery.sky` too.
+2. Save the plan with `save_asset_plan`: one item per asset with `name` (the storyboard name), `action` (reuse / polypizza / polyhaven / generate / procedural / import / character / author) and the matching field: `assetId` for reuse, `polypizzaId` for polypizza, `polyhavenId` for polyhaven, `prompt` (+ optional `quality`) for generate, `path` and `look` for import (the file must already be on disk: the server refuses a path that does not exist), `subject` (prop / machine / scenery) for author. Give procedural items a `subject` too. The server prices each generate item and refuses items that break the style (read its message: it names what fits instead). The result carries the style's brief (`style`).
+3. Show the user a table: asset, source, id or prompt, look, estimated cost, and the total from `summary`. Say what each paid item is for and why the free sources don't have it. If any item has `offStyle`, say first, in plain words, which items break the look and why.
 4. A free plan is a chat step: ask "Good to go, or anything to change?" and on the user's explicit yes call `approve_asset_plan` (no form). A plan that costs money is a form step: call `approve_asset_plan` right after showing it; the form shows the user each price. If the user changes the plan, save it again and show it again.
 
 ## Step 4b: get them
@@ -91,7 +112,9 @@ To take an asset off the video (a replaced version, a model you no longer need),
 
 Each returns a `ref` ("lib:<id>") for the scene and a `stats` object (height, width, depth in metres). Check the sizes: a duck is about 0.1-0.3 m tall, a chair about 0.9 m, a person about 1.75 m. If a model is far off, pass `heightM` (generate, procedural) or plan to scale it in the scene.
 
-Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost) with your motion-test critique (below), ask "Good to go, or anything to change?", and on an explicit yes call `approve_step` with step "assets" (a chat step: no form).
+The fetch and build tools enforce the style too: a model that breaks the look is refused (or, when the download already happened, kept in the library but not added to the video), unless the approved plan lists it with `offStyle`. Follow the fix the refusal names; do not retry through another tool.
+
+Then call `asset_contact_sheet`, show the user the PNG path and the list (asset, origin, cost) with your motion-test critique (below) and your style check: look at every thumbnail against `art.models` and `art.materials` and say honestly whether each model fits the look (a "realistic" model that still reads as a toy fails). If the sheet returns `styleIssues`, replace those models unless the approved plan lists them with `offStyle`, and name them to the user either way. Ask "Good to go, or anything to change?", and on an explicit yes call `approve_step` with step "assets" (a chat step: no form).
 
 For every animated model the sheet also writes a **motion test** (`motion[]`: `assets/motion-<assetId>.png`): a turntable, then one row per clip with six frames across it, each row titled with the clip length and, when the model holds still for 0.5 s or more, the longest freeze. Look at every motion test before showing it, and critique it honestly to the user, using the review skill's motion checks: frozen holds over about 1.5 s, the same pose in every frame, a creature that moves like a jointed doll (rigid parts, no squash or follow-through), the wrong posture for the species (a monkey standing like a person), an uncanny face. If it fails, say so and go back to the character decision order; do not hope the scene hides it. To look at one asset on its own (or refresh a stale picture), `asset_thumbnail` renders its `thumb.png`.
 
@@ -101,7 +124,8 @@ If an asset looks wrong, replace it (search again, a different Poly Haven id, a 
 
 - One object, nothing else: no scene, no ground, no background, no "on a table".
 - Say what it is, its shape, material, colour and condition: "a small wooden fishing boat, weathered blue paint, rope coiled on the deck, realistic".
-- Add "realistic" or "photorealistic" for this pipeline's look; avoid "cartoon" unless the user wants it.
+- Use the style's words: one of `art.promptMust` ("photorealistic" in realism, "stylized" or "cartoon" in storybook) and none of `art.promptAvoid`. With no rule, "realistic" suits this pipeline's look.
+- In a photoreal look, describe the real object's materials and wear: "photorealistic two-stage orbital rocket, white painted aluminium with soot streaks near the engines, black interstage, PBR textures".
 - No text, logos or brand names. No people's likenesses.
 - `quality`: draft (15 credits) for background props, standard (30, default) for most, high (35) for the hero object in close-ups.
 

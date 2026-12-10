@@ -1,0 +1,113 @@
+{
+  "name": "realism",
+  "description": "As real as possible: photographed daylight, real materials at true scale, photoreal scanned or realistic models only, real camera lenses and weighted motion.",
+  "palette": {
+    "concrete": "#8d8a84",
+    "earth": "#6b5844",
+    "foliage": "#4e6b3a",
+    "sky": "#a9c1d9",
+    "steel": "#9fa6ad",
+    "ink": "#16191d"
+  },
+  "environment": {
+    "exposure": 1,
+    "hdriMood": "real outdoor daylight, overcast or clear sky, photographic, natural"
+  },
+  "toneMapping": "AgX",
+  "fov": {
+    "min": 18,
+    "max": 50,
+    "default": 30
+  },
+  "post": {
+    "bloom": 0,
+    "grain": 0.06,
+    "vignette": 0.12,
+    "warmth": 0,
+    "saturation": 0.97,
+    "contrast": 1.03,
+    "shutter": 180,
+    "motionBlurSamples": 8
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#F2C14E",
+    "stroke": "#000000",
+    "placement": "lower",
+    "size": 1
+  },
+  "graphics": {
+    "color": "#FFFFFF",
+    "accent": "#F2C14E",
+    "background": "#16191D"
+  },
+  "motion": {
+    "defaultEase": "inOut",
+    "handheld": 0.12
+  },
+  "sfx": {
+    "impact": "impact-heavy",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-wind"
+  },
+  "art": {
+    "fidelity": "photoreal",
+    "models": "Every model is a real-world object as it really looks: photo scans (Poly Haven, NASA, Smithsonian), realistic imports with PBR textures, or text-to-3D with a photorealistic prompt. Real proportions at real size in metres. Nothing toy-like, chunky, cartoonish or low-poly, and no hand-built stand-in for a subject.",
+    "materials": "Physically based textures on every visible surface (colour, normal and roughness maps) with real wear: scuffs, dust, weathering, fingerprints. Metal is metal, glass is glass. No flat single-colour plastic.",
+    "characters": "People and animals are realistic rigged models with motion capture (Mixamo realistic characters, Sketchfab realistic animals with PBR textures). The character builder and Poly Pizza creatures are refused. With no realistic rigged model, keep the living thing out of frame or tiny in a wide, and tell the user.",
+    "promptMust": [
+      "photorealistic",
+      "photoreal",
+      "realistic"
+    ],
+    "promptAvoid": [
+      "cartoon",
+      "cartoony",
+      "toon",
+      "low-poly",
+      "low poly",
+      "lowpoly",
+      "stylized",
+      "stylised",
+      "chibi",
+      "toy-like",
+      "clay",
+      "claymation",
+      "voxel",
+      "anime",
+      "cel-shaded",
+      "cute"
+    ],
+    "heroMinTriangles": 8000,
+    "heroNeedsTextures": true
+  },
+  "scenery": {
+    "lighting": "The HDRI is the only light, so choose it like a cinematographer: a real place and time of day that fits the story (overcast for soft detail, low sun for shape and long shadows). Rotate it (environment.rotation) so the key light comes from the side or behind the subject, never flat from the camera. One HDRI and rotation for every shot of a set.",
+    "sky": "A real photographed HDRI from Poly Haven, shown as the backdrop. Never a flat background colour or a gradient.",
+    "ground": "A real surface under everything: a scanned ground, floor, table or terrain model, or a code-built plane in the real material's colour with roughness 0.8-1. Objects rest on it with contact; nothing floats unless it flies.",
+    "set": "Dress each set like a real location: the subject plus 1-3 real supporting objects at true scale that say where we are. Slightly imperfect placement, nothing perfectly centred or symmetric.",
+    "atmosphere": "Subtle fog in the sky's colour for outdoor wides, far behind the subject, for depth. Depth of field on close-ups, focused on the subject's nearest detail.",
+    "framing": "Shoot it like a real camera crew: eye level or a plausible camera height, lens 18-50 degrees, slow weighted moves with ease in and out, a little handheld life. No impossible spins, no camera through objects, no instant speed changes.",
+    "requireHdri": true,
+    "avoid": [
+      "cartoon",
+      "toon",
+      "low-poly",
+      "low poly",
+      "stylized",
+      "toy-like",
+      "chibi",
+      "cute",
+      "neon",
+      "glowing outline",
+      "pastel"
+    ]
+  },
+  "rules": [
+    "Every model must pass as real in a close-up: photoreal look, PBR textures, true scale. Low-poly, cartoon and character-builder models are refused.",
+    "Real physics only: things fall, roll and collide with the physics simulation; solid objects never pop in or bounce like a cartoon (no backOut overshoot on them).",
+    "One real place per set: one HDRI and rotation across the set, the ground visible under the subject in wides.",
+    "Light from the side or behind for shape and shadow, never flat front light.",
+    "Captions and callouts are the only graphics: no 3D text and no glow effects on objects."
+  ]
+}
