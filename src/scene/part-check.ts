@@ -1,4 +1,4 @@
-import type { Scene } from './schema.ts';
+import type { Anchor, Scene } from './schema.ts';
 import { kitShells, objectNodeNames, unknownPartHint } from './kit-nodes.ts';
 
 interface Issue {
@@ -28,6 +28,29 @@ export async function checkReveals(scene: Scene): Promise<Issue[]> {
       r.parts?.forEach((part, j) => {
         if (!names.includes(part)) out.push({ path: `${p}.parts[${j}]`, message: `"${o.id}" has no part "${part}"${unknownPartHint(part, names)}` });
       });
+    }
+  }
+  return out;
+}
+
+/** Errors in overlay anchors that name a part (node) the object does not have. */
+export async function checkAnchorNodes(scene: Scene): Promise<Issue[]> {
+  const out: Issue[] = [];
+  const cache = new Map<string, Promise<string[] | null>>();
+  for (const [i, ov] of (scene.overlays ?? []).entries()) {
+    const anchors: [string, Anchor][] = ov.type === 'arrow' ? [[`overlays[${i}].from`, ov.from], [`overlays[${i}].to`, ov.to]] : [[`overlays[${i}].anchor`, ov.anchor]];
+    for (const [p, a] of anchors) {
+      if (!('object' in a) || !a.node) continue;
+      const o = scene.objects.find((x) => x.id === a.object);
+      if (!o) continue;
+      if (o.custom) {
+        out.push({ path: `${p}.node`, message: `"${o.id}" is a built-in effect and has no parts` });
+        continue;
+      }
+      let names = cache.get(o.id);
+      if (!names) cache.set(o.id, (names = objectNodeNames(o)));
+      const list = await names;
+      if (list && !list.includes(a.node)) out.push({ path: `${p}.node`, message: `"${o.id}" has no part "${a.node}"${unknownPartHint(a.node, list)}` });
     }
   }
   return out;

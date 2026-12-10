@@ -503,8 +503,17 @@ async function renderFrame(i: number): Promise<void> {
     out.fillRect(0, 0, out.canvas.width, out.canvas.height);
     out.globalAlpha = 1;
   }
-  drawOverlays(out, scene, state, rt.camera, t, rt.ctx.focusOffsets as Record<string, [number, number, number]>);
+  drawOverlays(out, scene, state, rt.camera, t, rt.ctx.focusOffsets as Record<string, [number, number, number]>, partPosition);
   drawCaptions(out, rt.captions, t, scene.captions);
+}
+
+const partWorld = new THREE.Vector3();
+/** World position of a named part (node) of an object, as posed for the current frame. */
+function partPosition(object: string, node: string): [number, number, number] | null {
+  const n = rt?.objects.get(object)?.root.getObjectByName(sanitizeNodeName(node));
+  if (!n) return null;
+  n.updateWorldMatrix(true, false);
+  return n.getWorldPosition(partWorld).toArray() as [number, number, number];
 }
 
 function setCamera(c: { position: [number, number, number]; target: [number, number, number]; fov: number }): void {

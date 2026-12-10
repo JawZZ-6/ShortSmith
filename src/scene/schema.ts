@@ -270,7 +270,8 @@ const projectFile = z.string().min(1);
 
 /** Where an overlay sits: on an object (projected through the camera; offset in metres) or a screen point (0-1 fractions). */
 export const AnchorSchema = z.union([
-  z.strictObject({ object: z.string().min(1), offset: Vec3.optional() }),
+  /** node: a part inside the object (a kit part such as "piston", or a model's node), followed as it moves; offset is then in metres from that part. */
+  z.strictObject({ object: z.string().min(1), node: z.string().min(1).optional(), offset: Vec3.optional() }),
   z.strictObject({ screen: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]) }),
 ]);
 export type Anchor = z.infer<typeof AnchorSchema>;

@@ -11,15 +11,26 @@ const DEFAULT = { color: '#FFFFFF', accent: '#FFD400', background: '#111111' };
 /** Screen position in pixels, or null when an object anchor is behind the camera. */
 type Offsets = Record<string, [number, number, number]> | undefined;
 let centres: Offsets;
+/** World position of a part inside an object at this frame, or null. */
+export type NodeLookup = (object: string, node: string) => [number, number, number] | null;
+let nodeAt: NodeLookup | undefined;
 
 /** Object anchors aim at the object's centre unless they give their own offset from its base. */
 function project(a: Anchor, state: FrameState, camera: THREE.PerspectiveCamera, w: number, h: number): [number, number] | null {
   if ('screen' in a) return [a.screen[0] * w, a.screen[1] * h];
   const o = state.objects[a.object];
   if (!o) return null;
-  const p = new THREE.Vector3(...o.position);
-  const off = a.offset ?? centres?.[a.object];
-  if (off) p.add(new THREE.Vector3(...off));
+  let p: THREE.Vector3;
+  if (a.node) {
+    const n = nodeAt?.(a.object, a.node);
+    if (!n) return null;
+    p = new THREE.Vector3(...n);
+    if (a.offset) p.add(new THREE.Vector3(...a.offset));
+  } else {
+    p = new THREE.Vector3(...o.position);
+    const off = a.offset ?? centres?.[a.object];
+    if (off) p.add(new THREE.Vector3(...off));
+  }
   const v = p.project(camera);
   if (v.z > 1 || v.z < -1) return null;
   return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
@@ -157,7 +168,9 @@ export function drawOverlays(
   camera: THREE.PerspectiveCamera,
   t: number,
   focusOffsets?: Offsets,
+  nodes?: NodeLookup,
 ): void {
   centres = focusOffsets;
+  nodeAt = nodes;
   for (const o of scene.overlays ?? []) drawOne(ctx, o, state, camera, t);
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OverlaySchema } from '../../src/scene/schema.ts';
 import { overlayState } from '../../src/runtime/overlays.ts';
 import { validateScene } from '../../src/scene/validate.ts';
-import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
+import { basicScene, makeProject, setupWorkspace, withWorld } from '../helpers/workspace.ts';
 
 const ov = (o: Record<string, unknown>) => OverlaySchema.parse(o);
 
@@ -68,6 +68,21 @@ describe('overlay validation', () => {
     ];
     const r = await validateScene(await makeProject(s));
     expect(r.errors).toEqual([]);
+  });
+  it('anchors on a part inside a model: { object, node } parses and validates', async () => {
+    expect(ov({ type: 'label', text: 'Piston', anchor: { object: 'engine', node: 'piston' }, start: 0, end: 1 })).toMatchObject({ anchor: { object: 'engine', node: 'piston' } });
+    const s = withWorld(basicScene());
+    s.objects.push({ id: 'engine', kit: { type: 'engine-4t-single' }, transform: { position: [0, 0.5, 0] } });
+    s.overlays = [{ type: 'label', text: 'Piston', anchor: { object: 'engine', node: 'piston', offset: [0, 0.01, 0] }, start: 0, end: 1 }];
+    expect((await validateScene(await makeProject(s))).errors).toEqual([]);
+  });
+  it('refuses a misspelt part in an anchor and lists the part names', async () => {
+    const s = withWorld(basicScene());
+    s.objects.push({ id: 'engine', kit: { type: 'engine-4t-single' }, transform: { position: [0, 0.5, 0] } });
+    s.overlays = [{ type: 'arrow', from: { screen: [0.1, 0.1] }, to: { object: 'engine', node: 'pistn' }, start: 0, end: 1 }];
+    const e = (await validateScene(await makeProject(s))).errors.find((x) => x.path === 'overlays[0].to.node');
+    expect(e?.message).toMatch(/no part "pistn".*piston/);
+    expect(e?.message).toMatch(/crankshaft/);
   });
   it('rejects unknown objects, labels on screen points and bad windows', async () => {
     const s = basicScene();
