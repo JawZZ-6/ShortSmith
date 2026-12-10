@@ -293,6 +293,21 @@ export const SfxCueSchema = z
   });
 export type SfxCue = z.infer<typeof SfxCueSchema>;
 
+/**
+ * Lights that cast shadows (Blender quality design §1, folded into design 2026-12-10 §7). key: a sun-style light from
+ * `direction` (pointing from the light into the scene) that casts soft shadows; softness 0-1 blurs them. rim: a
+ * shadowless back light that outlines shapes. ground: where an invisible shadow catcher sits when the scene has no
+ * ground of its own (shadow 0-1 is how dark the shadows are); null turns it off.
+ */
+export const LightsSchema = z.strictObject({
+  key: z
+    .strictObject({ direction: Vec3, color: color.default('#ffffff'), intensity: z.number().min(0).max(20).default(2.5), softness: z.number().min(0).max(1).default(0.3) })
+    .optional(),
+  rim: z.strictObject({ direction: Vec3, color: color.default('#ffffff'), intensity: z.number().min(0).max(20).default(1) }).optional(),
+  ground: z.strictObject({ y: z.number().finite().default(0), shadow: z.number().min(0).max(1).default(0.5) }).nullable().optional(),
+});
+export type Lights = z.infer<typeof LightsSchema>;
+
 const RpmKeySchema = z.strictObject({ at: nonNegTime, rpm: z.number().finite().min(0, 'rpm cannot be negative (the crank never runs backwards)') });
 
 /**
@@ -333,6 +348,7 @@ export const SceneSchema = z.strictObject({
       fog: z.strictObject({ color, near: z.number().min(0), far: z.number().positive() }).nullable().optional(),
     })
     .default({ exposure: 1, rotation: 0 }),
+  lights: LightsSchema.optional(),
   objects: z.array(ObjectSchema),
   mechanisms: z.array(MechanismCueSchema).optional(),
   camera: z.array(CameraShotSchema).min(1, 'the scene needs at least one camera shot'),

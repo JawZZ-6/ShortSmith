@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Ease } from '../scene/schema.ts';
+import { Ease, LightsSchema } from '../scene/schema.ts';
 import { BackdropParams, GroundParams, SweepParams } from '../scene/effects.ts';
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
@@ -73,6 +73,8 @@ export const StyleSchema = z.strictObject({
       handheld: z.number().min(0).max(1).default(0),
     })
     .prefault({}),
+  /** Default lights (key, rim, ground shadow) for scenes that set none. */
+  lights: LightsSchema.optional(),
   /** Default sound-effect ids for the roles scene cues can name. */
   sfx: z
     .strictObject({ impact: z.string().optional(), whoosh: z.string().optional(), ambience: z.string().optional() })

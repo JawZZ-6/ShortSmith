@@ -1,4 +1,5 @@
 import { ensureKitAsset } from '../kit/library.ts';
+import { groundRule, needsCatcher } from '../scene/lights.ts';
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
 import type { ScreenBox } from './framing.ts';
@@ -216,8 +217,8 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb, st, k]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k }),
-          [scene, assetUrls, words, physics, !!opts.draft, strides, kits] as const,
+          ([s, u, w, ph, nb, st, k, c]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene))] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

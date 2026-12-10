@@ -1,5 +1,6 @@
 import { kitParamsSchema } from '../kit/registry.ts';
 import { eventRefErrors, resolveEventTimes } from './events.ts';
+import { groundRule } from './lights.ts';
 import { EFFECTS, isEffect } from './effects.ts';
 import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
@@ -37,6 +38,8 @@ export interface ValidationResult {
   warnings?: ValidationError[];
   /** Present when the scene has physics and validated: the bake's summary. */
   physics?: PhysicsSummary;
+  /** Present when the scene has a key light: which ground takes its shadows. */
+  lights?: { ground: string };
 }
 
 export class SceneInvalidError extends Error {
@@ -402,7 +405,8 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   }
   if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
   const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
-  const warn = allWarnings.length ? { warnings: allWarnings } : {};
+  const rule = errors.length ? null : await groundRule(parsed.scene);
+  const warn = { ...(allWarnings.length ? { warnings: allWarnings } : {}), ...(rule ? { lights: { ground: rule } } : {}) };
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
   try {
     const bake = (await ensurePhysics(projectId, parsed.scene))!;

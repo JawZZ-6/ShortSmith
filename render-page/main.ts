@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { MechanismDef } from '../src/kit/types.ts';
 import { applyKitWear } from '../src/kit/build/materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
+import { setupLights, updateLights } from './lights.ts';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -64,6 +65,8 @@ export interface LoadOptions {
   noBlur?: boolean;
   /** Per asset ref, per clip: the distance one cycle covers (characters' meta.character), for matchSpeed. */
   strides?: Record<string, Record<string, number>>;
+  /** Add the invisible shadow catcher (the scene has a key light and no ground of its own). */
+  shadowCatcher?: boolean;
   /** Per kit object id: its mechanism definition (design 2026-12-10 §2). */
   kits?: Record<string, MechanismDef>;
 }
@@ -255,6 +258,10 @@ async function load(
     }
   }
 
+  const casters = [...objects.values()].filter((x) => !x.effect).map((x) => x.root);
+  const receivers = [...objects.values()].filter((x) => !!x.effect).map((x) => x.root);
+  setupLights(three, renderer, scene, casters, receivers, !!opts.shadowCatcher);
+
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 2000);
 
   const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
@@ -350,6 +357,7 @@ function applyState(t: number): FrameState {
   }
   applyKit(t);
   applyHolds(t, state);
+  updateLights();
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;
   camera.updateProjectionMatrix();

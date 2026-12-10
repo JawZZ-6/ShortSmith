@@ -21,6 +21,9 @@ export function applyStyle(raw: unknown, style: Style): { scene: unknown; warnin
     return o[key] as Json;
   };
 
+  // Lights
+  if (style.lights) fill(scene, 'lights', structuredClone(style.lights));
+
   // Environment
   const env = sub(scene, 'environment');
   if (typeof env.exposure === 'number') {
