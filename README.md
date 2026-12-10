@@ -1,0 +1,125 @@
+# ShortSmith
+
+ShortSmith turns a topic into a narrated vertical short (YouTube Shorts, TikTok, Reels) rendered from real 3D scenes in three.js. It runs as an MCP server with a Codex plugin: you chat with the agent, and the agent drives the pipeline one step at a time, stopping at each checkpoint for your approval.
+
+- **Server** (`bin/shortsmith-mcp.js`, stdio): projects, narration, assets, scenes, physics, rendering, approvals and costs.
+- **Plugin** (`plugin/`): six skills that teach the agent the pipeline: `make-short`, `short-script`, `storyboard`, `assets`, `scene-author` and `review`.
+
+Output is a 9:16 MP4 with narration, word-timed captions, sound effects and music ducking.
+
+## The pipeline
+
+Every step ends in a checkpoint that **you** approve. The server stores each video in its own folder and refuses out-of-order work, so nothing moves on without you.
+
+| # | Step | What you see | How you approve |
+|---|------|--------------|-----------------|
+| 1 | Script | The narration text, word count, estimated length | Form |
+| 2 | Narration | `audio/narration.wav`, its length and cost | Yes in chat |
+| 2b | Style | The six looks (below); you pick one | Your pick |
+| 3 | Storyboard | Shots cut on the narration's words: what is on screen, camera, assets | Form |
+| 4a | Asset plan | Each model and sky, where it comes from, and the total cost before anything is spent | Yes in chat (a form if it costs money) |
+| 4b | Assets | A contact sheet and motion tests for animated models | Yes in chat |
+| 5 | Scene | Validation, preview frames and a fast draft video | Yes in chat |
+| 6 | Render | A resolution and frame-rate form, then `out/final.mp4` | Form |
+
+Approval forms are MCP elicitations that you answer, never the model. If the client cannot show a form, nothing is approved.
+
+## Styles
+
+A style is the brief for everything after it. Besides the colour grade, grain, motion blur, camera sway, caption colours and sounds, each style carries:
+
+- **art**: which models fit. `fidelity` is enforced by the server: `photoreal`, `stylized` or `any` (one look per video). Plus rules for models, materials, characters and text-to-3D prompt words.
+- **scenery**: lighting (which sky, from which side), sky, ground, set dressing, atmosphere (fog, depth of field), framing, and words that don't belong in the look.
+- **rules**: the look's hard rules, checked at every step.
+
+| Style | Fidelity | In short |
+|-------|----------|----------|
+| `realism` | photoreal | Real HDRI daylight, real materials at true scale, scanned or realistic textured models only |
+| `natural` | any | Plain daylight, neutral colours, calm framing |
+| `warm-film` | any | Golden hour, warm grade, grain, gentle handheld, tactile objects |
+| `clean-studio` | any | Softbox studio, isolated subjects on a seamless backdrop, precise moves |
+| `storybook` | stylized | Bright, rounded, toy-like models, springy motion, big captions |
+| `neon-night` | any | Dark night city, emissive magenta and cyan, glossy surfaces, strong bloom |
+
+The rules are enforced, not just suggested. In a photoreal look the asset plan and the download, build and import tools refuse Poly Pizza models, the stylized character builder, code-built props, untextured "photoreal" imports and cartoon prompts. In a stylized look they refuse photo scans. The only way past a rule is an `offStyle` reason on one plan item, which you see when you approve the plan. `validate_scene` warns about off-look or untextured heroes and missing HDRI skies.
+
+Save your own look with `style_save`, starting from the closest preset so its art and scenery rules carry over. Styles live in `~/shortsmith/styles`.
+
+## Where assets come from
+
+The shared library first, then, as the style allows: Poly Haven (CC0 scans and HDRI skies), Poly Pizza (free artist-made low-poly models, needs a free `POLYPIZZA_API_KEY`), NASA 3D Resources and Smithsonian Open Access scans, your own `.glb`, `.gltf` or `.fbx` files (with their animation clips), the built-in rigged character builder, Blender (if installed) and procedural three.js models. Paid text-to-3D (Meshy) is available in paid mode. Galaxies, star fields, flames and planets are built into the renderer.
+
+Living things are never built from code: the server refuses creatures and people made of stacked shapes, and the assets skill walks through rigged options instead.
+
+## Requirements
+
+- Windows with a GPU driver that supports WebGL in Chromium
+- Node.js 22.18 or newer
+- Codex (CLI, IDE extension or desktop app)
+- Optional: Blender (`winget install BlenderFoundation.Blender`) for crafted models
+
+Onboard graphics work. The installer detects the GPU and sets model-size limits to match (50,000 triangles a model and 500,000 a scene on onboard graphics, four times that on a dedicated card).
+
+## Quick start
+
+```powershell
+npm install
+npx playwright install chromium
+npm run build:page
+powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
+```
+
+Then restart Codex, open the plugin browser, pick the `shortsmith-local` marketplace and install **Shortsmith**. Ask Codex "make a 30-second short about rubber ducks".
+
+The install script registers the server in `~/.codex/config.toml` (backing it up first), adds the local plugin marketplace, and writes `plugin/mcp.json` with this folder's absolute path. That file then shows as changed in git; it is specific to the machine, so don't commit it. `docs/codex-setup.md` covers the manual setup, approval settings, timeouts and troubleshooting.
+
+## Free and paid mode
+
+ShortSmith installs in **free mode**, where nothing can cost money:
+
+- **Voice:** Kokoro runs locally on the CPU. The first narration downloads the voice model (about 90 MB) and the Whisper word aligner for captions (about 280 MB).
+- **Text-to-3D:** off.
+- **Budget:** $0, so the server refuses any paid call.
+
+`install-codex.ps1 -Mode paid` switches the voice to ElevenLabs, turns on Meshy text-to-3D and sets a $5 per-video budget. Set `ELEVENLABS_API_KEY` and `MESHY_API_KEY` as user environment variables; they are forwarded to the server and never written to the config. Every paid call shows its cost on a form first.
+
+## Updating
+
+After pulling new changes:
+
+```powershell
+npm install
+npm run build:page
+powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
+```
+
+Then restart Codex and click **Install** on Shortsmith in the plugin browser again. Codex keeps its own copy of the skills, and only reinstalling refreshes it. `project_status` reports `upToDate`; if the render page was rebuilt while Codex was running, previews and renders ask you to restart instead of rendering with a mismatched page.
+
+## Development
+
+| Command | What it does |
+|---------|--------------|
+| `npm test` | The test suite (Vitest). Live API tests and slow model tests are skipped unless enabled |
+| `npm run typecheck` | TypeScript check |
+| `npm run build:page` | Builds the render page and physics bake into `dist/` |
+| `npm run smoke` | Renders the example duck-pond scene on this machine (`--narrate` adds a narration) |
+| `npm run e2e` | Drives the real server through a whole video with a placeholder voice |
+| `npm run e2e:kokoro` | The same with the Kokoro voice |
+| `npm run e2e:craft` | A whole video exercising the craft features: Kokoro voice, a style, physics with impact sounds, a rigged character, callouts, motion blur and a draft render |
+
+### Layout
+
+| Path | Contents |
+|------|----------|
+| `src/` | The server: `tools/` (MCP tools), `scene/` (schema and validation), `style/` (styles and art rules), `assets/`, `narration/`, `render/`, `physics/`, `sfx/`, `project/` |
+| `render-page/` | The three.js page that renders frames in headless Chromium |
+| `plugin/` | The Codex plugin and its skills |
+| `styles/` | Built-in style presets |
+| `scripts/` | Build, install and test scripts |
+| `test/` | Tests and fixtures |
+| `docs/` | Setup guide, performance notes, specs and plans |
+| `examples/` | Example projects |
+
+## Licences
+
+Downloaded assets keep their own licences: Poly Haven is CC0, Poly Pizza models are CC0 or CC-BY (the contact sheet lists credit lines for the video description), and only Smithsonian items marked CC0 are used. Kokoro is Apache-2.0; its English phonemizer, eSpeak NG, is GPL-3.0 and bundled by `kokoro-js`. That is fine for making videos, but keep it in mind if you redistribute ShortSmith.
