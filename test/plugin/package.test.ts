@@ -98,6 +98,29 @@ describe('plugin package', () => {
   });
 });
 
+describe('machine explainer skills', () => {
+  const read = (s: string) => readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8');
+
+  it('scene-author teaches machines from the kit: mechanisms, events, reveals, part labels, lights, the four-stroke recipe', async () => {
+    const md = await read('scene-author');
+    expect(md).toContain('## Machines from the kit');
+    for (const word of ['"kit"', 'mechanisms', 'realRpm', 'phaseDeg', '`mechanism_events`', 'atEvent', '"cutaway"', '"ghost"', '"isolate"', '"highlight"', '"node"', '"lights"', '1/100 speed', 'Four-stroke recipe'])
+      expect(md, word).toContain(word);
+  });
+
+  it('assets, storyboard, review and make-short carry their machine sections', async () => {
+    const as = await read('assets');
+    for (const word of ['`kit_list`', '`asset_build_kit`', 'unbranded', 'never fit']) expect(as, word).toContain(word);
+    const sb = await read('storyboard');
+    for (const word of ['## Machines: time the beats on the mechanism', '`mechanism_events`', 'realRpm']) expect(sb, word).toContain(word);
+    const rv = await read('review');
+    expect(rv).toContain('## Machines');
+    for (const word of ['right stroke', 'passes through', 'right part', 'readable speed', 'slow motion']) expect(rv.toLowerCase(), word).toContain(word);
+    const mk = await read('make-short');
+    expect(mk).toContain('workshop');
+  });
+});
+
 describe('build outputs', () => {
   it('install-codex.ps1 checks exactly the files the renderer and the bakery load', async () => {
     const { BUILD_OUTPUTS } = await import('../../scripts/build-page.ts');

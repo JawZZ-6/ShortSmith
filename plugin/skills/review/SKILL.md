@@ -61,6 +61,17 @@ Creatures and people are judged hardest. Check each and say what you see:
 
 A failing motion test is a reason to change the asset, not to hope the camera hides it. Tell the user plainly what fails and what you propose.
 
+## Machines (kit engines in previews and drafts)
+
+Check these on the frames around each mechanism event (`mechanism_events` gives the times) and fix the scene before showing the user:
+
+- **Valves open in the right stroke**: the intake valve is open while the piston goes down on the intake stroke, both are shut through compression and power, the exhaust opens near the bottom of the power stroke. If a label or caption names a stroke, the valves on screen must match it.
+- **Nothing passes through anything**: the valve never meets the piston, the rod never pokes out of a closed crankcase, a cutaway's cut faces are capped (solid red), not hollow. `validate_scene` refuses valve-piston hits; anything else you see is a scene error.
+- **Labels sit on the right part**: a label anchored with `"node"` follows that part; check it points at the part the words name, in every frame it is up.
+- **Readable speed**: a label or arrow on a moving part only while the crank turns at 120 rpm or less on screen (30-60 reads well). Above that the eye cannot follow it.
+- **Slow motion is said**: when the engine runs slower than real, a line on screen says so ("1/100 speed") while it runs.
+- **One reveal per idea**: one cutaway, ghost, isolate or highlight at a time, and the camera holds still while a cutaway sweeps in.
+
 ## Reporting to the user
 
 For each frame: its time, one line on what it shows, and anything you fixed or could not fix. Then the paths of the final PNGs. Be honest about remaining flaws ("the boat's hull clips the water slightly at 7 s") so the user can decide; never call a frame good that you did not look at.

@@ -243,6 +243,80 @@ Sound is half of what makes a video feel made by a person. Every video gets an a
 - **Focus pulls**: `"dof": { "focus": [{ "at": 0, "target": "duck" }, { "at": 3.2, "target": "rock", "pull": 0.8 }], "aperture": 0.01, "maxblur": 0.012 }` moves focus between subjects over `pull` seconds. Pull focus to whatever the narration names next. `"focus": "duck"` keeps one subject sharp.
 - The project's style may already set the shutter, handheld, grade, grain and caption colours (see below); you only override them on purpose.
 
+## Machines from the kit
+
+How-it-works videos show machines built by the part kit (see the assets skill: `kit_list`, `asset_build_kit`). A kit machine is an object with `"kit"` instead of `"asset"`; the scene renders the build on this computer (building it on first use).
+
+```json
+{ "id": "engine", "kit": { "type": "engine-4t-single", "params": { "boreMm": 57.3 } }, "transform": { "position": [0, 0.12, 0] } }
+```
+
+- **Its frame**: the origin is the crank's main axis. The crank axis is +Z (it faces the camera when the camera is on +Z), the cylinder points up +Y, the intake is on −X, the exhaust on +X, the cam chain on −Z. The default four-stroke is about 0.4 m tall: frame it from 0.6-1 m away with a 25-35° lens.
+- **Parts**: `kit_list` names every part ("piston", "conrod", "crankshaft", "intake-valve", "spark-plug", ...). Reveals and labels use these names.
+
+### Making it run (`mechanisms`)
+
+```json
+"mechanisms": [
+  { "id": "engine", "object": "engine", "crank": { "rpm": [{ "at": 0, "rpm": 0 }, { "at": 1.5, "rpm": 30 }, { "at": 9, "rpm": 30 }, { "at": 11, "rpm": 3000 }], "realRpm": 3000 }, "phaseDeg": 0 }
+]
+```
+
+- `rpm` keys are the crank speed ON SCREEN, linear between keys and held before the first and after the last. Every linked part follows: piston, rod, valves, rockers, springs, cam (half speed), chain.
+- `phaseDeg`: the crank angle at t = 0. 0 is TDC at the start of the intake stroke; 360 is TDC at the end of compression (the spark).
+- `realRpm`: what the real engine would be doing. When it is far above the on-screen rpm, put the slow-down on screen ("1/100 speed"); `validate_scene` warns when nothing says it.
+- One mechanism per machine. A machine without one sits still at rest.
+
+### Timing to the engine (`mechanism_events`, `atEvent`)
+
+`mechanism_events` with the object's type, params and rpm keys lists when every event happens: tdc, bdc, the four strokes, intake-open/close, exhaust-open/close, spark. Instead of a time, an sfx cue or an overlay can name an event: `"atEvent": "engine.spark#2"` (the second spark of the mechanism with id "engine"). An overlay keeps its length and moves to start there.
+
+```json
+"audio": { "sfx": [{ "sound": "click", "atEvent": "engine.spark#1", "gain": -10 }] },
+"overlays": [{ "type": "text", "text": "Power stroke", "anchor": { "screen": [0.5, 0.18] }, "start": 0, "end": 1.6, "atEvent": "engine.power-stroke#1" }]
+```
+
+### Seeing inside (`reveal`)
+
+A list on the object, applied in order. Each eases in from `start` to `end` and out over `out` (optional).
+
+```json
+"reveal": [
+  { "type": "cutaway", "start": 2, "end": 3.2, "normal": [0, 0, 1], "depth": 0 },
+  { "type": "ghost", "start": 12, "end": 13, "parts": ["valve-cover", "head"], "opacity": 0.12 },
+  { "type": "isolate", "start": 5, "end": 5.6, "parts": ["piston", "conrod"], "dim": 0.75, "out": { "start": 8, "end": 8.5 } },
+  { "type": "highlight", "start": 6, "end": 6.3, "parts": ["spark-plug"], "pulse": true, "out": { "start": 7.5, "end": 8 } }
+]
+```
+
+- `"cutaway"`: cuts away the half of the outer shells facing `normal` (object space) beyond `depth` metres, sweeping in from outside; the cut faces are painted the style's cut colour. Moving parts stay whole inside. The classic view: `normal` [0, 0, 1] toward the camera.
+- `"ghost"`: makes parts see-through with a soft edge (default the shells), to show what is inside without cutting.
+- `"isolate"`: darkens and greys everything but `parts`, for "look at this one".
+- `"highlight"`: makes `parts` glow in the style's accent; `pulse` breathes.
+- One reveal per idea, and hold the camera still while a cutaway sweeps in.
+
+### Labels on moving parts (`"node"`)
+
+An anchor can name a part inside the object: `{ "object": "engine", "node": "piston" }` follows the piston up and down (`offset` is then in metres from that part). Label at most three parts at once, and only while the crank turns at 120 rpm or less on screen; `validate_scene` warns above that.
+
+### Lights
+
+Machines need shape and shadow. `"lights"` adds a key light with soft shadows, a rim, and a shadow on the ground (the workshop style sets them; leave them out to use the style's):
+
+```json
+"lights": { "key": { "direction": [-0.3, -1, -0.4], "color": "#fff1e0", "intensity": 2.2, "softness": 0.35 }, "rim": { "direction": [0.6, -0.2, 0.8], "color": "#9cc8ff", "intensity": 1.2 }, "ground": { "y": 0, "shadow": 0.55 } }
+```
+
+`direction` is where the light travels (down is negative Y). `validate_scene` says what the shadow falls on.
+
+### Four-stroke recipe
+
+1. **Outside view** (2-3 s): the engine whole, at rest or idling slowly, a slow orbit or push-in. Name it.
+2. **Cutaway sweeps in** (1-1.5 s, camera still): `cutaway` toward the camera.
+3. **Slow cycle** (the explanation): 20-40 rpm on screen; for each stroke, a text overlay with the stroke's name at its event (`atEvent` on intake-stroke, compression-stroke, power-stroke, exhaust-stroke) and at most two labels on the parts that matter (intake valve, piston). Isolate or highlight the part the narration names.
+4. **Spark**: highlight the spark plug and a short sfx cue at `engine.spark#n`, a beat before the power stroke words.
+5. **Up to real speed**: show a "1/100 speed" text (or the true ratio) while slow, then ramp the rpm keys up to `realRpm` with no labels on screen, and end on the engine running.
+
 ## Style
 
 The project's style (chosen at the start, see `make-short`) is applied to the scene before it renders: it fills in tone mapping, exposure, bloom, grain, vignette, colour grade (`warmth`, `saturation`, `contrast`), motion blur, handheld, the default ease, caption colours and placement, and overlay colours, wherever the scene leaves them unset. Read it (`project_file` with file `style.json`) before writing the scene, and leave those fields out unless a shot needs something different. `validate_scene` warns when a value fights the style (a fov outside its range, a different tone mapping, exposure far off): fix it, or tell the user why you kept it.

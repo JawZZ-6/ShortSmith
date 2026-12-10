@@ -78,7 +78,7 @@ Write the intent in `note`; the scene author turns it into exact positions.
 
 ## Machines: time the beats on the mechanism
 
-When a shot shows a kit machine running (an engine's four strokes, the spark), the narration's words should land on the machine's moments. Pick rpm keys for the shot (slow enough to follow: about 20-40 rpm on screen while explaining), call `mechanism_events` with them, and move the keys until the events you talk about ("the spark fires", "the intake valve opens") fall on those words in `audio/words.json`. Note the rpm keys in the shot's description so the scene uses the same ones.
+When a shot shows a kit machine running (an engine's four strokes, the spark), the narration's words should land on the machine's moments. Pick rpm keys for the shot (slow enough to follow: about 20-40 rpm on screen while explaining), call `mechanism_events` with them, and move the keys until the events you talk about ("the spark fires", "the intake valve opens") fall on those words in `audio/words.json`. Note the rpm keys in the shot's description so the scene uses the same ones. When the engine runs slower than real life, note the real speed too (`realRpm`, e.g. 3000 at idle-to-cruise) and plan a line on screen that says so ("1/100 speed"); speed it up to real speed only in a shot with no labels.
 
 ## Steps
 
