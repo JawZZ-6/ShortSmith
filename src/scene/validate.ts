@@ -1,4 +1,5 @@
 import { kitParamsSchema } from '../kit/registry.ts';
+import { eventRefErrors, resolveEventTimes } from './events.ts';
 import { EFFECTS, isEffect } from './effects.ts';
 import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
@@ -399,6 +400,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
       else parsed.warnings.push(item);
     }
   }
+  if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
   const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
@@ -420,6 +422,7 @@ export async function loadScene(projectId: string): Promise<Scene> {
   const parsed = await parseSceneFile(projectId);
   if (!parsed.scene) throw new SceneInvalidError(projectId, parsed.errors);
   const errors = await crossCheck(projectId, parsed.scene);
+  if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
   if (errors.length) throw new SceneInvalidError(projectId, errors);
-  return parsed.scene;
+  return resolveEventTimes(parsed.scene);
 }

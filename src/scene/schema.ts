@@ -220,9 +220,13 @@ export const AnchorSchema = z.union([
 ]);
 export type Anchor = z.infer<typeof AnchorSchema>;
 
+const EventRef = z.string().regex(/^[A-Za-z0-9_-]+\.[a-z0-9-]+#[1-9][0-9]*$/, 'use "<mechanism id>.<event>#<n>", e.g. "engine.spark#2"');
+
 const overlayBase = {
   start: nonNegTime,
   end: nonNegTime,
+  /** Moves the overlay to start at a mechanism event (keeping its length end − start), e.g. "engine.spark#2". */
+  atEvent: EventRef.optional(),
   exit: z.enum(['fade', 'pop', 'none']).default('fade'),
   /** Colours default to the style's graphics colours. */
   color: color.optional(),
@@ -278,11 +282,15 @@ export const SfxCueSchema = z
     sound: z.string().min(1),
     at: nonNegTime.optional(),
     atShot: z.string().min(1).optional(),
+    /** At a mechanism event, e.g. "engine.spark#2" (the second spark). */
+    atEvent: EventRef.optional(),
     gain: z.number().max(12).default(-6),
     /** Seconds added to the cue time (negative to lead a cut slightly). */
     offset: z.number().finite().default(0),
   })
-  .refine((c) => (c.at === undefined) !== (c.atShot === undefined), { message: 'give exactly one of "at" (seconds) or "atShot" (a shot id)' });
+  .refine((c) => [c.at, c.atShot, c.atEvent].filter((x) => x !== undefined).length === 1, {
+    message: 'give exactly one of "at" (seconds), "atShot" (a shot id) or "atEvent" (a mechanism event)',
+  });
 export type SfxCue = z.infer<typeof SfxCueSchema>;
 
 const RpmKeySchema = z.strictObject({ at: nonNegTime, rpm: z.number().finite().min(0, 'rpm cannot be negative (the crank never runs backwards)') });
