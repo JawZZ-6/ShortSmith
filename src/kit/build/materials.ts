@@ -66,17 +66,35 @@ function wearMap(slot: MaterialSlot, seed: number): THREE.Texture | null {
   return tex;
 }
 
-/** One shared material per slot per build, named "kit:<slot>". */
+/**
+ * One shared material per slot per build, named "kit:<slot>". The GLB carries no textures (the exporter writes images
+ * in whatever order their PNGs finish encoding, which would make builds differ byte for byte): the render page adds
+ * the wear maps on load with applyKitWear.
+ */
 export function materialSet(): (slot: MaterialSlot) => THREE.MeshStandardMaterial {
   const cache = new Map<MaterialSlot, THREE.MeshStandardMaterial>();
   return (slot) => {
     let mat = cache.get(slot);
     if (!mat) {
       const m = MATERIALS[slot];
-      const map = wearMap(slot, Object.keys(MATERIALS).indexOf(slot) + 11);
-      mat = new THREE.MeshStandardMaterial({ name: `kit:${slot}`, color: m.color, metalness: m.metalness, roughness: map ? 1 : m.roughness, roughnessMap: map });
+      mat = new THREE.MeshStandardMaterial({ name: `kit:${slot}`, color: m.color, metalness: m.metalness, roughness: m.roughness });
       cache.set(slot, mat);
     }
     return mat;
   };
+}
+
+const wearCache = new Map<MaterialSlot, THREE.Texture | null>();
+
+/** Gives a loaded kit material ("kit:<slot>" with no roughness map) its slot's wear map. Other materials are left alone. */
+export function applyKitWear(material: THREE.Material): void {
+  const std = material as THREE.MeshStandardMaterial;
+  const slot = material.name.startsWith('kit:') ? (material.name.slice(4) as MaterialSlot) : null;
+  if (!slot || !(slot in MATERIALS) || !std.isMeshStandardMaterial || std.roughnessMap) return;
+  if (!wearCache.has(slot)) wearCache.set(slot, wearMap(slot, Object.keys(MATERIALS).indexOf(slot) + 11));
+  const map = wearCache.get(slot);
+  if (!map) return;
+  std.roughnessMap = map;
+  std.roughness = 1;
+  std.needsUpdate = true;
 }
