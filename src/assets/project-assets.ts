@@ -1,3 +1,4 @@
+import { KIT_TYPES } from '../kit/kinds.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,7 +14,9 @@ import { writeProjectFile } from '../tools/script.ts';
  */
 export const PlanItemSchema = z.strictObject({
   name: z.string().min(1).describe('What the asset is for, e.g. "the duck"'),
-  action: z.enum(['reuse', 'polyhaven', 'polypizza', 'generate', 'procedural', 'import', 'character', 'author']),
+  action: z.enum(['reuse', 'polyhaven', 'polypizza', 'generate', 'procedural', 'import', 'character', 'author', 'kit']),
+  kitType: z.enum(KIT_TYPES).optional().describe('kit: the machine type from kit_list'),
+  kitParams: z.record(z.string(), z.unknown()).optional().describe('kit: its parameters (defaults for any left out)'),
   path: z.string().optional().describe('import: the absolute path of the model file the user has'),
   subject: z
     .enum(['prop', 'machine', 'scenery', 'creature', 'person'])
@@ -155,13 +158,15 @@ function describeItem(it: PlanItem): string {
       return `- ${name}: procedural rigged character (free)`;
     case 'author':
       return `- ${name}: Codex builds this ${it.subject ?? 'model'} itself from code (free; simple shapes, looks hand-made)`;
+    case 'kit':
+      return `- ${name}: ${it.kitType ?? 'machine'} from the part kit (free, built from real measurements)`;
   }
 }
 
 /** One-line summary of a plan for the approval prompt. */
 export function summarizePlan(plan: NonNullable<ProjectAssets['plan']>): string {
   const n = (a: PlanItem['action']) => plan.items.filter((i) => i.action === a).length;
-  const label = { import: 'imported', character: 'characters', author: 'built by Codex' } as const;
-  const extra = (['import', 'character', 'author'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${label[a]}`).join('');
+  const label = { import: 'imported', character: 'characters', author: 'built by Codex', kit: 'from the part kit' } as const;
+  const extra = (['import', 'character', 'author', 'kit'] as const).filter((a) => n(a)).map((a) => `, ${n(a)} ${label[a]}`).join('');
   return `${n('reuse')} reused, ${n('polyhaven') + n('polypizza')} downloaded (free), ${n('generate')} generated (about $${plan.totalUsd.toFixed(2)}), ${n('procedural')} procedural${extra}`;
 }

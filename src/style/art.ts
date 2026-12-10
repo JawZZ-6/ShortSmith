@@ -9,21 +9,23 @@ import type { Style } from './schema.ts';
  * and the short brief each step reads. The tools call these to refuse or warn; nothing here touches files.
  */
 
-export type Look = 'photoreal' | 'stylized' | 'code-built';
+export type Look = 'photoreal' | 'stylized' | 'code-built' | 'engineered';
 
 export const LOOK_LABEL: Record<Look, string> = {
   photoreal: 'photoreal (scanned or realistic textured)',
   stylized: 'stylized (low-poly, cartoon or toy-like)',
   'code-built': 'code-built (shapes made from code)',
+  engineered: 'engineered (real machine parts from the kit, built from real measurements)',
 };
 
 /**
  * What a library asset looks like: its recorded look, else inferred from where it came from. Null for skies (HDRIs fit
  * every look) and for imports whose look was never recorded.
  */
-export function lookOf(meta: Pick<AssetMeta, 'kind' | 'source' | 'look' | 'character'>): Look | null {
+export function lookOf(meta: Pick<AssetMeta, 'kind' | 'source' | 'look' | 'character'> & Partial<Pick<AssetMeta, 'kit'>>): Look | null {
   if (meta.kind === 'hdri') return null;
   if (meta.look) return meta.look;
+  if (meta.kit) return 'engineered';
   switch (meta.source) {
     case 'polyhaven':
       return 'photoreal';
@@ -55,6 +57,7 @@ export function lookProblem(style: Style, look: Look | null, opts: { hero?: bool
     return null;
   }
   // stylized
+  if (look === 'engineered') return `it is ${LOOK_LABEL.engineered}: real metal parts from the kit clash with the "${style.name}" look's cartoon models`;
   if (look === 'photoreal') return `it is ${LOOK_LABEL.photoreal}, and the "${style.name}" look is stylized: a photo scan clashes with cartoon models`;
   return null;
 }
@@ -104,6 +107,8 @@ function planItemLook(item: Pick<PlanItem, 'action' | 'look' | 'subject'>, reuse
       return 'code-built';
     case 'generate':
       return 'photoreal';
+    case 'kit':
+      return 'engineered';
     case 'reuse':
       return reusedLook;
     case 'import':

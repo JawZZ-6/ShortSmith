@@ -76,6 +76,10 @@ Write the intent in `note`; the scene author turns it into exact positions.
 }
 ```
 
+## Machines: time the beats on the mechanism
+
+When a shot shows a kit machine running (an engine's four strokes, the spark), the narration's words should land on the machine's moments. Pick rpm keys for the shot (slow enough to follow: about 20-40 rpm on screen while explaining), call `mechanism_events` with them, and move the keys until the events you talk about ("the spark fires", "the intake valve opens") fall on those words in `audio/words.json`. Note the rpm keys in the shot's description so the scene uses the same ones.
+
 ## Steps
 
 1. Read `style.json` and `audio/words.json`. Decide the sets from the style's scenery, then draft the shots with the rules, the style and the craft rules above.

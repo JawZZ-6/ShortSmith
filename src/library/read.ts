@@ -22,7 +22,9 @@ export const AssetMetaSchema = z.object({
    * What the model looks like, for the style's art rules: photoreal (scans, realistic textured models), stylized (low-poly,
    * cartoon, toy-like) or code-built (shapes made from code). Absent: inferred from the source (see style/art.ts).
    */
-  look: z.enum(['photoreal', 'stylized', 'code-built']).optional(),
+  look: z.enum(['photoreal', 'stylized', 'code-built', 'engineered']).optional(),
+  /** A machine from the part kit: its type, parameter hash, parameters and build quality (design 2026-12-10 §1). */
+  kit: z.object({ type: z.string(), hash: z.string(), params: z.record(z.string(), z.unknown()), quality: z.enum(['draft', 'detailed']) }).optional(),
   /** Where the asset came from (e.g. a Poly Haven page), for licensing. */
   sourceUrl: z.string().optional(),
   /** Thumbnail file in the asset folder. */

@@ -1,3 +1,4 @@
+import { kitParamsSchema } from '../kit/registry.ts';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -106,6 +107,11 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
           if (it.action === 'polypizza' && !it.polypizzaId) throw new Error(`${where}: a polypizza item needs a polypizzaId`);
           if (it.action === 'import' && !it.path?.trim()) throw new Error(`${where}: an import item needs the model file's path`);
+          if (it.action === 'kit') {
+            if (!it.kitType) throw new Error(`${where}: a kit item needs a kitType (see kit_list)`);
+            const r = kitParamsSchema(it.kitType).safeParse(it.kitParams ?? {});
+            if (!r.success) throw new Error(`${where}: ${r.error.issues.map((x) => `${x.path.join('.') || 'kitParams'}: ${x.message}`).join('; ')}`);
+          }
           if (it.action === 'import' && !existsSync(it.path!)) {
             throw new Error(
               `${where}: ${it.path} does not exist. Plan an import only for a file that is on disk (the user downloaded it). ` +
