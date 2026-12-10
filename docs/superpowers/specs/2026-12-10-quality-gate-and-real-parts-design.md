@@ -180,6 +180,6 @@ A camera shot can say `"frame": { "object": "engine", "fill": 0.7, "clearCaption
 - **`offStyle` no longer passes a hand-built machine in a real video**, and machines are recognised by name as well as by subject.
 - **Textures download at the asset step only**; a render without them stops with a clear message instead of rendering flat metal.
 
-## Open question for the person
+## The person's answer
 
-- **Can you override the gate?** After three failed rounds (or at an honest stop), may you tell Codex "use it anyway" and have the plugin accept it, or is the lock absolute?
+- **Override (decided 2026-12-10 12:26Z): yes, in chat.** After the plugin reports a failure (three rounds or an honest stop), the person can tell Codex "use it anyway". Codex then calls the gate's override with the person's words. The server records it in `state.json` (when, which check or stop, the person's words) and lets the step through. The skill says Codex may never override on its own, and the override shows in `project_status`.
