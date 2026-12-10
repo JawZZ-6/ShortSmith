@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "format": { "width": 1080, "height": 1920, "fps": 30, "duration": 30 },
+  "environment": {},
+  "objects": [
+    { "id": "world", "custom": "sweep", "params": { "color": "#2a2d33", "roughness": 0.6, "width": 24 }, "transform": { "position": [0, 0, -0.6] } },
+    {
+      "id": "engine",
+      "kit": { "type": "engine-4t-single" },
+      "transform": { "position": [0, 0.12, 0] },
+      "reveal": [
+        { "type": "cutaway", "start": 3.7, "end": 4.9, "out": { "start": 12.4, "end": 13.0 } },
+        { "type": "highlight", "start": 8.7, "end": 8.95, "parts": ["spark-plug"], "out": { "start": 9.4, "end": 9.9 } },
+        { "type": "ghost", "start": 12.6, "end": 13.4, "out": { "start": 18.6, "end": 19.2 } },
+        { "type": "highlight", "start": 13.8, "end": 14.3, "parts": ["camshaft", "cam-sprocket"], "pulse": true, "out": { "start": 17.6, "end": 18.2 } }
+      ]
+    }
+  ],
+  "mechanisms": [
+    {
+      "id": "engine",
+      "object": "engine",
+      "crank": {
+        "rpm": [
+          { "at": 0, "rpm": 0 },
+          { "at": 4.8, "rpm": 0 },
+          { "at": 5.4, "rpm": 15 },
+          { "at": 19.4, "rpm": 15 },
+          { "at": 23.0, "rpm": 1500 }
+        ],
+        "realRpm": 1500
+      },
+      "phaseDeg": 0
+    }
+  ],
+  "camera": [
+    { "shot": "s1", "from": 0, "to": 3.6, "type": "dolly", "fromPos": [0.62, 0.4, 1.15], "toPos": [0.42, 0.33, 1.0], "lookAt": [0, 0.19, 0], "fov": 30 },
+    { "shot": "s2", "from": 3.6, "to": 5.2, "type": "static", "position": [0.08, 0.24, 1.08], "lookAt": [0, 0.19, 0], "fov": 30 },
+    { "shot": "s3", "from": 5.2, "to": 12.6, "type": "dolly", "fromPos": [0.08, 0.24, 1.08], "toPos": [0.06, 0.26, 0.92], "lookAt": [0, 0.21, 0], "fov": 30 },
+    { "shot": "s4", "from": 12.6, "to": 19.3, "type": "dolly", "fromPos": [0.2, 0.46, 0.62], "toPos": [0.12, 0.44, 0.52], "lookAt": [0, 0.36, 0], "fov": 30 },
+    { "shot": "s5", "from": 19.3, "to": 30, "type": "orbit", "target": [0, 0.19, 0], "distance": 1.15, "height": 0.1, "angle": -20, "speed": 0.06, "fov": 30 }
+  ],
+  "overlays": [
+    { "type": "text", "text": "1/100 speed", "anchor": { "screen": [0.82, 0.08] }, "start": 5.4, "end": 19.4, "size": 0.7, "enter": "fade" },
+    { "type": "text", "text": "1 · Intake", "anchor": { "screen": [0.5, 0.16] }, "start": 5.5, "end": 7.0 },
+    { "type": "label", "text": "Intake valve", "anchor": { "object": "engine", "node": "intake-valve" }, "shift": [-0.12, -0.1], "start": 5.5, "end": 7.0 },
+    { "type": "text", "text": "2 · Compression", "anchor": { "screen": [0.5, 0.16] }, "start": 0, "end": 1.9, "atEvent": "engine.compression-stroke#1" },
+    { "type": "label", "text": "Piston", "anchor": { "object": "engine", "node": "piston" }, "shift": [0.16, -0.06], "start": 7.2, "end": 8.8 },
+    { "type": "text", "text": "3 · Power", "anchor": { "screen": [0.5, 0.16] }, "start": 0, "end": 1.9, "atEvent": "engine.power-stroke#1" },
+    { "type": "label", "text": "Spark plug", "anchor": { "object": "engine", "node": "spark-plug" }, "shift": [0.12, -0.1], "start": 8.7, "end": 10.4 },
+    { "type": "text", "text": "4 · Exhaust", "anchor": { "screen": [0.5, 0.16] }, "start": 0, "end": 1.9, "atEvent": "engine.exhaust-stroke#1" },
+    { "type": "label", "text": "Camshaft: half crank speed", "anchor": { "object": "engine", "node": "camshaft" }, "shift": [0, -0.1], "start": 14.0, "end": 17.8 },
+    { "type": "text", "text": "Real speed: 1,500 rpm", "anchor": { "screen": [0.5, 0.16] }, "start": 23.2, "end": 29.5 }
+  ],
+  "captions": { "style": "bold-center", "source": "audio/words.json", "placement": "lower" },
+  "audio": {
+    "narration": "audio/narration.wav",
+    "ambience": { "sound": "ambience-room", "gain": -28 },
+    "sfx": [
+      { "sound": "whoosh-soft", "atShot": "s2", "offset": -0.15, "gain": -10 },
+      { "sound": "click", "atEvent": "engine.spark#1", "gain": -8 },
+      { "sound": "click", "atEvent": "engine.spark#2", "gain": -8 }
+    ]
+  }
+}

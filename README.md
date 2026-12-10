@@ -40,12 +40,27 @@ A style is the brief for everything after it. Besides the colour grade, grain, m
 | `clean-studio` | any | Softbox studio, isolated subjects on a seamless backdrop, precise moves |
 | `storybook` | stylized | Bright, rounded, toy-like models, springy motion, big captions |
 | `neon-night` | any | Dark night city, emissive magenta and cyan, glossy surfaces, strong bloom |
+| `workshop` | photoreal | Machine explainers: kit parts on a dark graphite sweep, warm key and cool rim with soft shadows, cutaways, a fixed colour code (air, mix, exhaust, oil, coolant, heat) |
 
 The rules are enforced, not just suggested. In a photoreal look the asset plan and the download, build and import tools refuse Poly Pizza models, the stylized character builder, code-built props, untextured "photoreal" imports and cartoon prompts. In a stylized look they refuse photo scans. The only way past a rule is an `offStyle` reason on one plan item, which you see when you approve the plan. `validate_scene` warns about off-look or untextured heroes and missing HDRI skies.
 
 **Never a black void.** Every shot must show a world behind its subject: a visible HDRI sky, or a built-in `backdrop` (gradient sky dome with haze and out-of-focus glows), `sweep` (seamless studio cyclorama), `starfield` or `galaxy`, usually with a `ground` (earth, tiles or planks fading into the horizon) under the subject. Each style ships its own world. `validate_scene` fails a shot with no world (and pastes the style's backdrop into the message), and `preview_frames` flags frames that are mostly near-black.
 
 Save your own look with `style_save`, starting from the closest preset so its art and scenery rules carry over. Styles live in `~/shortsmith/styles`.
+
+## Machines from the kit
+
+For how-it-works videos, machines are not searched for or downloaded: the **part kit** builds them from real measurements, with every moving part linked. Today the kit has a single-cylinder four-stroke engine (`engine-4t-single`, a generic 149 cc single by default; bore, stroke, rod, compression, valve timing and lift are parameters). More parts (drivetrain, chassis) follow.
+
+- `kit_list` shows the kit's machines, their parameters with units and limits, and their part names. A `kit` item in the asset plan and `asset_build_kit` build one on this computer (detail follows the GPU); the scene can also name it directly with `"kit"`, and it is built on first use.
+- `mechanisms` in the scene turn the crank by rpm keys: piston, rod, valves, rockers, springs, cam (half speed) and cam chain follow exactly. `realRpm` records the real speed; the server warns when a slowed engine has nothing on screen saying so.
+- `mechanism_events` lists when each stroke, TDC/BDC, valve event and spark happens, so narration can be timed on them, and sounds and on-screen text can start at an event (`"atEvent": "engine.spark#2"`).
+- `reveal` on an object: `cutaway` (cut faces capped in the style's cut colour), `ghost`, `isolate`, `highlight`.
+- Labels and arrows can follow a part inside a model (`"anchor": { "object": "engine", "node": "piston" }`).
+- `lights`: a key light with soft shadows, a rim, and a ground shadow.
+- `validate_scene` refuses a valve that would hit the piston and valve timing no engine runs with, and warns about labels on parts that spin too fast to read.
+
+`examples/four-stroke` is a 30 s example; `npm run e2e:mechanism` makes it end to end with a placeholder voice and renders a draft.
 
 ## Where assets come from
 
@@ -108,12 +123,13 @@ Then restart Codex and click **Install** on Shortsmith in the plugin browser aga
 | `npm run e2e` | Drives the real server through a whole video with a placeholder voice |
 | `npm run e2e:kokoro` | The same with the Kokoro voice |
 | `npm run e2e:craft` | A whole video exercising the craft features: Kokoro voice, a style, physics with impact sounds, a rigged character, callouts, motion blur and a draft render |
+| `npm run e2e:mechanism` | The four-stroke example end to end: workshop style, the engine from the part kit, cutaway, ghost, labels on moving parts, preview frames and a draft render |
 
 ### Layout
 
 | Path | Contents |
 |------|----------|
-| `src/` | The server: `tools/` (MCP tools), `scene/` (schema and validation), `style/` (styles and art rules), `assets/`, `narration/`, `render/`, `physics/`, `sfx/`, `project/` |
+| `src/` | The server: `tools/` (MCP tools), `scene/` (schema and validation), `kit/` (the mechanical part kit), `style/` (styles and art rules), `assets/`, `narration/`, `render/`, `physics/`, `sfx/`, `project/` |
 | `render-page/` | The three.js page that renders frames in headless Chromium |
 | `plugin/` | The Codex plugin and its skills |
 | `styles/` | Built-in style presets |
