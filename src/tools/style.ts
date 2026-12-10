@@ -11,8 +11,9 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
     {
       title: 'List style presets',
       description:
-        'Lists the look presets in ~/shortsmith/styles (built-in: natural, warm-film, neon-night, clean-studio, storybook, plus the ' +
-        "user's own). Returns { styles: [{ name, description, palette }] }. Show them to the user when choosing a look.",
+        'Lists the look presets in ~/shortsmith/styles (built-in: realism, natural, warm-film, neon-night, clean-studio, storybook, ' +
+        "plus the user's own). Returns { styles: [{ name, description, fidelity, palette }] }. fidelity is the model look the " +
+        'style enforces (photoreal, stylized or any). Show them to the user when choosing a look.',
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -23,7 +24,9 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
     'style_get',
     {
       title: 'Read a style preset',
-      description: 'Returns the full style preset (palette, exposure, tone mapping, lens range, post, captions, graphics, motion, sfx).',
+      description:
+        'Returns the full style preset (palette, exposure, tone mapping, lens range, post, captions, graphics, motion, sfx, and ' +
+        'the rules every step follows: art (which models fit), scenery (lighting, sky, ground, set, atmosphere, framing) and rules).',
       inputSchema: { name: z.string() },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -39,7 +42,10 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
         'and defaults to the natural look: description, palette {name: "#rrggbb"}, environment {exposure, hdriMood}, toneMapping ' +
         '(ACES|AgX|Neutral|None), fov {min,max,default}, post {bloom, grain 0-1, vignette 0-1, shutter 0-360 degrees, ' +
         'motionBlurSamples}, captions {color, highlight, stroke, placement lower|center|upper, size}, graphics {color, accent, ' +
-        'background}, motion {defaultEase, handheld 0-1}, sfx {impact, whoosh, ambience}. Returns { style }.',
+        'background}, motion {defaultEase, handheld 0-1}, sfx {impact, whoosh, ambience}, art {fidelity photoreal|stylized|any, ' +
+        'models, materials, characters, promptMust[], promptAvoid[], heroMinTriangles, heroNeedsTextures}, scenery {lighting, sky, ' +
+        'ground, set, atmosphere, framing, requireHdri, avoid[]}, rules[]. Start from the closest preset (style_get) so the art and ' +
+        'scenery rules carry over. Returns { style }.',
       inputSchema: { name: z.string(), style: z.record(z.string(), z.unknown()) },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -53,8 +59,9 @@ export function registerStyleTools(server: McpServer, _opts: ServerOptions): voi
       description:
         "Snapshots a style preset into the project's style.json. The scene inherits it: every field scene.json leaves out " +
         '(exposure, tone mapping, lens, grain, vignette, motion blur, caption colours, overlay colours, handheld, default ease, ' +
-        'sound roles) comes from the style; validation warns about off-style choices. Changing it later makes an approved scene ' +
-        'stale. Returns { style }.',
+        'sound roles) comes from the style; validation warns about off-style choices. Its art rules decide which models the asset ' +
+        'tools accept, and its scenery rules guide the storyboard and scene. Set it before the storyboard. Changing it later makes ' +
+        'an approved scene stale. Returns { style }.',
       inputSchema: { id: z.string(), style: z.string().describe('A name from style_list') },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },

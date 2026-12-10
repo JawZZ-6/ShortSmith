@@ -27,6 +27,7 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Look | Default grey materials, no shadows or reflections, plastic look | Better asset; HDRI with contrast; bloom for highlights |
 | Hero model | The shot's main subject is a plain low-poly or untextured model while the background is detailed | A richer model for the hero (assets skill "Model rules"); simple models only in the background |
 | One style | Photo-real scans next to flat-shaded cartoon models | Swap models so the video keeps one style |
+| The style's look | A model that breaks `style.json`'s `art` (a toy-like rocket in realism, a scanned rock in storybook), a sky, ground, light direction, fog or framing that ignores its `scenery`, a frame that breaks one of its `rules` | Back to the assets step for a model in the look; fix the HDRI, rotation, ground, fog or camera to the style |
 
 | Overlays | A label or arrow pointing at nothing, covering the captions or the subject's face, two callouts fighting | Fix the `anchor` object or offset; move it away from the caption `placement`; stagger `start`/`end` |
 | Physics | Bodies resting inside each other, falling through the floor, flying off screen | Start bodies apart and above the ground; check `fellOut` in the `validate_scene` report; a fixed floor or `ground` |

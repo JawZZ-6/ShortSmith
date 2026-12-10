@@ -1,6 +1,6 @@
 {
   "name": "warm-film",
-  "description": "Golden-hour film: warm highlights, soft bloom, fine grain, vignette, 180\u00b0 motion blur and a gently handheld camera.",
+  "description": "Golden-hour film: warm highlights, soft bloom, fine grain, vignette, 180° motion blur and a gently handheld camera.",
   "palette": {
     "amber": "#ffb547",
     "rust": "#c4572b",
@@ -47,5 +47,33 @@
     "impact": "impact-wood",
     "whoosh": "whoosh-soft",
     "ambience": "ambience-wind"
-  }
+  },
+  "art": {
+    "fidelity": "any",
+    "models": "Tactile objects with history: wood, brass, wax, leather, paper, ceramic, worn tools. Real scans, or crafted Blender models with bevels and real materials; one model look per video. No shiny new plastic.",
+    "materials": "Warm, slightly worn surfaces with roughness 0.4-0.8 and subtle colour variation. Amber and gold highlights catch the low sun.",
+    "characters": "Rigged people in warm, earthy clothes from the palette (amber, rust, cream); realistic imports or the character builder, not both."
+  },
+  "scenery": {
+    "lighting": "A golden-hour or late-afternoon HDRI with the sun low and behind or beside the subject (rotate the HDRI) for rim light and long shadows. Never cold midday or overcast light.",
+    "sky": "A sunset or golden-hour HDRI, with the warm horizon visible in wides.",
+    "ground": "Natural warm surfaces: wood boards, earth, stone, a worn table top.",
+    "set": "Lived-in and intimate: the subject plus a few personal objects close by, slightly cluttered, warm palette only.",
+    "atmosphere": "Soft warm haze in wides (fog in a warm cream), shallow depth of field on close-ups, film grain.",
+    "framing": "Intimate and observational: mostly close and medium shots, gentle handheld, slow pushes, lens 24-50 degrees; one wide to establish the place.",
+    "requireHdri": true,
+    "avoid": [
+      "neon",
+      "cyan",
+      "magenta",
+      "night",
+      "cold",
+      "sterile"
+    ]
+  },
+  "rules": [
+    "Warm light only: golden-hour sky and the warm palette, no cold or neon colours.",
+    "Close and tactile: most shots medium or close, with depth of field on the subject.",
+    "Gentle motion: soft eases, no snappy or springy moves."
+  ]
 }

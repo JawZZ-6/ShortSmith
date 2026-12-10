@@ -3,6 +3,10 @@ import { Ease } from '../scene/schema.ts';
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
 
+/** The look every model of a video must share. */
+export const Fidelity = z.enum(['photoreal', 'stylized', 'any']);
+export type Fidelity = z.infer<typeof Fidelity>;
+
 /**
  * A style preset (craft addendum §3): ~/shortsmith/styles/<name>.json. Every field has a default, so a style file only
  * says what makes it different. The defaults are the "natural" look (shortsmith's look before styles existed).
@@ -62,6 +66,57 @@ export const StyleSchema = z.strictObject({
   sfx: z
     .strictObject({ impact: z.string().optional(), whoosh: z.string().optional(), ambience: z.string().optional() })
     .prefault({}),
+  /**
+   * Art direction for the models (enforced by the asset tools): what every model in a video of this look must be. The
+   * server refuses off-look sources and prompts at the plan, and warns about off-look models in the scene.
+   */
+  art: z
+    .strictObject({
+      /**
+       * photoreal: scanned, generated-realistic or textured real-world models only (no low-poly, no stylized builder
+       * characters; code-built shapes only as scenery). stylized: artist low-poly / cartoon models and crafted shapes,
+       * no photo scans. any: no fixed look, but one look per video.
+       */
+      fidelity: Fidelity.default('any'),
+      /** What the models must look like (shape, detail, finish). */
+      models: z.string().default(''),
+      /** Surfaces: textures, roughness, wear. */
+      materials: z.string().default(''),
+      /** People and creatures: where they may come from. */
+      characters: z.string().default(''),
+      /** A text-to-3D prompt must contain at least one of these words (empty: no rule). */
+      promptMust: z.array(z.string().min(1)).default([]),
+      /** A text-to-3D prompt must contain none of these words. */
+      promptAvoid: z.array(z.string().min(1)).default([]),
+      /** The focal model of a shot needs at least this many triangles (default: the server's general hero rule). */
+      heroMinTriangles: z.number().int().min(0).optional(),
+      /** The focal model of a shot must have textures (colour, normal or roughness maps), not flat colours. */
+      heroNeedsTextures: z.boolean().default(false),
+    })
+    .prefault({}),
+  /** How the world of the video is built: the storyboard and the scene follow these. */
+  scenery: z
+    .strictObject({
+      /** Where the light comes from (the HDRI is the light: its time of day, direction, exposure). */
+      lighting: z.string().default(''),
+      /** The sky or backdrop. */
+      sky: z.string().default(''),
+      /** What the objects stand on. */
+      ground: z.string().default(''),
+      /** How a set is dressed: supporting objects, scale, density. */
+      set: z.string().default(''),
+      /** Fog, haze, depth of field. */
+      atmosphere: z.string().default(''),
+      /** Camera placement, lenses and moves. */
+      framing: z.string().default(''),
+      /** Every scene must light with an HDRI sky (no flat background colour hiding it). */
+      requireHdri: z.boolean().default(false),
+      /** Words that do not belong in this look's shots (warned at the storyboard). */
+      avoid: z.array(z.string().min(1)).default([]),
+    })
+    .prefault({}),
+  /** Hard rules of the look, shown at every step from the storyboard on. */
+  rules: z.array(z.string().min(1)).default([]),
 });
 export type Style = z.infer<typeof StyleSchema>;
 export type StyleInput = z.input<typeof StyleSchema>;

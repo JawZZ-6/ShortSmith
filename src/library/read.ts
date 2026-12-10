@@ -18,6 +18,11 @@ export const AssetMetaSchema = z.object({
   animations: z.array(z.string()).default([]),
   createdAt: z.string(),
   generationPrompt: z.string().optional(),
+  /**
+   * What the model looks like, for the style's art rules: photoreal (scans, realistic textured models), stylized (low-poly,
+   * cartoon, toy-like) or code-built (shapes made from code). Absent: inferred from the source (see style/art.ts).
+   */
+  look: z.enum(['photoreal', 'stylized', 'code-built']).optional(),
   /** Where the asset came from (e.g. a Poly Haven page), for licensing. */
   sourceUrl: z.string().optional(),
   /** Thumbnail file in the asset folder. */

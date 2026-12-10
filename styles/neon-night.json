@@ -47,5 +47,33 @@
     "impact": "impact-heavy",
     "whoosh": "whoosh-fast",
     "ambience": "ambience-room"
-  }
+  },
+  "art": {
+    "fidelity": "any",
+    "models": "Sleek hard-surface objects: machines, vehicles, gadgets and architecture with clean edges and places for light strips. One model look per video.",
+    "materials": "Glossy dark surfaces (roughness 0.1-0.3) that reflect the neon, emissive strips and screens in magenta and cyan, chrome accents.",
+    "characters": "Rigged people in dark clothes with one accent colour, often in silhouette."
+  },
+  "scenery": {
+    "lighting": "A night or night-city HDRI at low exposure. Light comes from emissive objects in the palette: strong rim light, deep shadows.",
+    "sky": "A dark night-city or moonlit HDRI, or a near-black background in the palette's night colour.",
+    "ground": "A wet-looking dark ground with low roughness, so the neon reflects in it.",
+    "set": "Urban and graphic: the subject among a few glowing props (signs, light bars), strong silhouettes, lots of negative space.",
+    "atmosphere": "Thin fog in violet or deep blue to catch the glow; strong bloom on emissive parts.",
+    "framing": "Dynamic: low angles, fast dollies and whips between calm holds, lens 22-55 degrees, slight handheld.",
+    "requireHdri": false,
+    "avoid": [
+      "daylight",
+      "sunny",
+      "pastel",
+      "meadow",
+      "golden hour",
+      "cozy"
+    ]
+  },
+  "rules": [
+    "Night only: dark exposure, light from emissive objects.",
+    "Every bright colour from the palette: magenta, cyan, violet.",
+    "Contrast: deep shadows, glossy surfaces, strong bloom on the lights."
+  ]
 }

@@ -30,6 +30,11 @@ export function applyStyle(raw: unknown, style: Style): { scene: unknown; warnin
     }
   }
   fill(env, 'exposure', style.environment.exposure);
+  if (style.scenery.requireHdri) {
+    const why = `the "${style.name ?? 'project'}" look lights every scene with a real HDRI sky${style.scenery.sky ? ` (${style.scenery.sky})` : ''}`;
+    if (env.hdri === undefined) warnings.push({ path: 'environment.hdri', message: `no HDRI: ${why}` });
+    else if (env.background !== undefined) warnings.push({ path: 'environment.background', message: `a flat background colour hides the HDRI: ${why}` });
+  }
 
   // Post
   const hadPost = isObj(scene.post);

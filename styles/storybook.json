@@ -48,5 +48,50 @@
     "impact": "impact-soft",
     "whoosh": "whoosh-soft",
     "ambience": "ambience-wind"
-  }
+  },
+  "art": {
+    "fidelity": "stylized",
+    "models": "Rounded, friendly, toy-like models: one artist's Poly Pizza set (for example Quaternius), the character builder in cartoon style, and smooth Blender models with big simple shapes. Exaggerated proportions are good. No photo scans.",
+    "materials": "Solid bright colours from the palette, soft roughness 0.5-0.8. No realistic textures, no dirt.",
+    "characters": "The character builder in cartoon style, or Poly Pizza animated animals from the same artist. Never realistic people or scanned animals.",
+    "promptMust": [
+      "stylized",
+      "stylised",
+      "cartoon",
+      "toy-like",
+      "low-poly"
+    ],
+    "promptAvoid": [
+      "photorealistic",
+      "photoreal",
+      "realistic",
+      "photo",
+      "scan",
+      "scanned",
+      "pbr"
+    ]
+  },
+  "scenery": {
+    "lighting": "A bright sunny HDRI with a high sun and soft cheerful shadows.",
+    "sky": "A clear blue or sunny-meadow sky.",
+    "ground": "Rolling grass, a soft hill or a picture-book path: code-built shapes in the palette's leaf green and bark brown.",
+    "set": "A small diorama world: a few big rounded props (trees, rocks, a house) around the hero, readable silhouettes, plenty of colour.",
+    "atmosphere": "Soft bloom and light grain. No fog, no gloom.",
+    "framing": "Playful: springy moves, slightly low angles that make characters heroic, lens 25-55 degrees, big captions.",
+    "requireHdri": false,
+    "avoid": [
+      "photorealistic",
+      "realistic",
+      "gritty",
+      "horror",
+      "blood",
+      "scan",
+      "scanned"
+    ]
+  },
+  "rules": [
+    "Every model in one stylized family: no photo scans, no realistic textures.",
+    "Bright and friendly: daylight, saturated palette, no dark scenes.",
+    "Springy, playful motion: objects pop in and settle."
+  ]
 }

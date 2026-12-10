@@ -47,5 +47,33 @@
     "impact": "impact-soft",
     "whoosh": "whoosh-soft",
     "ambience": "ambience-room"
-  }
+  },
+  "art": {
+    "fidelity": "any",
+    "models": "Clean, precise objects shown like products: crisp shapes, clean surfaces, no clutter. Scans or crafted models with clean bevels; one model look per video. Abstract shapes built from code are welcome for explanations and diagrams.",
+    "materials": "Clean and new: satin plastic, brushed metal, glass, matte paint, roughness 0.2-0.6. No dirt or wear.",
+    "characters": "Avoid people unless the script needs them; then one clean character in neutral clothes from the palette."
+  },
+  "scenery": {
+    "lighting": "A studio softbox HDRI: a large soft key from above and the side, gentle shadows, no coloured light.",
+    "sky": "The studio HDRI lights the scene behind a seamless backdrop: a code-built curved sweep in the palette's white or light grey, or environment.background in the palette's white.",
+    "ground": "A seamless sweep or a matte plinth in the palette's white or grey, with a soft contact shadow.",
+    "set": "One subject at a time, isolated on its plinth. Supporting objects only for comparison, lined up at equal spacing.",
+    "atmosphere": "No fog and no grain. Depth of field only for a focus pull.",
+    "framing": "Locked-off or slow precise moves (orbit, slow push) at product angles: 3/4 view slightly above, lens 20-45 degrees. Callouts and labels carry the explanation.",
+    "requireHdri": false,
+    "avoid": [
+      "grunge",
+      "dirty",
+      "rusty",
+      "neon",
+      "night",
+      "handheld"
+    ]
+  },
+  "rules": [
+    "One subject per shot, isolated on a clean backdrop.",
+    "Precise motion only: no handheld, no springy overshoot.",
+    "Explain with on-screen graphics in the palette's blue."
+  ]
 }

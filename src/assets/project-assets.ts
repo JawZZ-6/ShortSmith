@@ -24,6 +24,16 @@ export const PlanItemSchema = z.strictObject({
   polypizzaId: z.string().optional().describe('polypizza: the Poly Pizza model id'),
   prompt: z.string().max(800).optional().describe('generate: the text-to-3D prompt'),
   quality: z.enum(['draft', 'standard', 'high']).optional(),
+  look: z
+    .enum(['photoreal', 'stylized', 'code-built'])
+    .optional()
+    .describe("import: what the model looks like (required when the video's style is photoreal or stylized)"),
+  offStyle: z
+    .string()
+    .min(10)
+    .max(300)
+    .optional()
+    .describe("Only for an item that breaks the style's art rules: why no in-look model will do. The user sees it when approving."),
   note: z.string().optional(),
   estUsd: z.number().min(0).default(0),
 });
@@ -122,28 +132,30 @@ export function clip(s: string, max = 80): string {
 /** One line per plan item, for the approval prompt: what the user is approving, not the model's account of it. */
 export function describePlanItems(plan: NonNullable<ProjectAssets['plan']>): string {
   return plan.items
-    .map((it) => {
-      const name = clip(it.name, 60);
-      switch (it.action) {
-        case 'reuse':
-          return `- ${name}: reuse ${it.assetId}`;
-        case 'polyhaven':
-          return `- ${name}: Poly Haven ${it.polyhavenId} (free)`;
-        case 'polypizza':
-          return `- ${name}: Poly Pizza ${it.polypizzaId} (free, artist-made)`;
-        case 'generate':
-          return `- ${name}: generate ${JSON.stringify(it.prompt ?? '')} (${it.quality ?? 'standard'}, about $${it.estUsd.toFixed(2)})`;
-        case 'procedural':
-          return `- ${name}: procedural (free)`;
-        case 'import':
-          return `- ${name}: import ${clip(it.path ?? '?', 100)} (free)`;
-        case 'character':
-          return `- ${name}: procedural rigged character (free)`;
-        case 'author':
-          return `- ${name}: Codex builds this ${it.subject ?? 'model'} itself from code (free; simple shapes, looks hand-made)`;
-      }
-    })
+    .map((it) => describeItem(it) + (it.offStyle ? ` [OFF-STYLE: ${clip(it.offStyle, 120)}]` : ''))
     .join('\n');
+}
+
+function describeItem(it: PlanItem): string {
+  const name = clip(it.name, 60);
+  switch (it.action) {
+    case 'reuse':
+      return `- ${name}: reuse ${it.assetId}`;
+    case 'polyhaven':
+      return `- ${name}: Poly Haven ${it.polyhavenId} (free)`;
+    case 'polypizza':
+      return `- ${name}: Poly Pizza ${it.polypizzaId} (free, artist-made)`;
+    case 'generate':
+      return `- ${name}: generate ${JSON.stringify(it.prompt ?? '')} (${it.quality ?? 'standard'}, about $${it.estUsd.toFixed(2)})`;
+    case 'procedural':
+      return `- ${name}: procedural (free)`;
+    case 'import':
+      return `- ${name}: import ${clip(it.path ?? '?', 100)} (free)`;
+    case 'character':
+      return `- ${name}: procedural rigged character (free)`;
+    case 'author':
+      return `- ${name}: Codex builds this ${it.subject ?? 'model'} itself from code (free; simple shapes, looks hand-made)`;
+  }
 }
 
 /** One-line summary of a plan for the approval prompt. */

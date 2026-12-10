@@ -19,8 +19,20 @@ Call `project_file` with file `audio/words.json`. It holds `words: [{ text, star
 - **Every shot lists its assets** by plain names ("duck", "ocean", "cargo ship", "sky"). Use the same name for the same thing in every shot. These names become the asset plan. Include the sky or environment as an asset (for example "sunset sky").
 - **What is on screen** (`onScreen`): one concrete sentence a 3D artist could build: subject, setting, framing ("close-up of a yellow rubber duck bobbing on dark waves").
 - **Keep it buildable:** few objects per shot (1-4). Available motion: bob, rotate, move along a path (turning to face its way), scale in with a springy overshoot, fade, wobble, squash on landing; real physics (things that drop, stack, tumble, roll, knock each other over); stylized rigged people who walk, run, jump, wave or idle (more moves can be imported); and on-screen graphics (labels, arrows, counting numbers, highlight circles, short text). No liquids splashing, no text in 3D. Captions are added automatically.
-- **Living things need a rig, so flag them now.** For every animal, person or creature in the storyboard, search the library (`asset_search`) and Poly Pizza (`asset_fetch_polypizza` with `animated: true`; searching downloads nothing) for a rigged model with clips. A person or humanoid alien can always come from the character builder. For an animal with no rigged model in either, say so at this checkpoint ("the monkey needs a rigged model you download, about 5 minutes on Quaternius or Sketchfab; or we make it a robot or a person"), so the user can start the download or change the idea before the asset step. Plan each creature's actions as short moves (idle, walk, punch, dodge, fall), not one long performance.
+- **Living things need a rig, so flag them now.** For every animal, person or creature in the storyboard, search the library (`asset_search` with the project `id`, so hits say whether they fit the style) and, in a look that allows it, Poly Pizza (`asset_fetch_polypizza` with `animated: true`; searching downloads nothing) for a rigged model with clips. In a photoreal look only realistic rigged models fit (see the assets skill). A person or humanoid alien can always come from the character builder. For an animal with no rigged model in either, say so at this checkpoint ("the monkey needs a rigged model you download, about 5 minutes on Quaternius or Sketchfab; or we make it a robot or a person"), so the user can start the download or change the idea before the asset step. Plan each creature's actions as short moves (idle, walk, punch, dodge, fall), not one long performance.
 - **Reuse a set:** shots that share one 3D set (the same objects, different camera) are far cheaper and look more coherent than a new set per shot.
+
+## The style is the brief
+
+The style is set before the storyboard (make-short). Read it first with `project_file` (file `style.json`) and build every shot from it:
+
+- **Sets from `scenery`.** Decide the video's sets (usually 1-3) before the shots, each with its sky and light (`scenery.lighting`, `scenery.sky`: time of day and from which side the light falls), its ground (`scenery.ground`) and its dressing (`scenery.set`). Write the set into every `onScreen`: "close-up of the worn brass sextant on a weathered oak chart table, low sun raking from the left, warm haze behind".
+- **Framing from `scenery.framing`** and the style's lens range (`fov`): camera heights, lenses and the kind of moves the look allows. A clean-studio video does not get handheld whips; a realism video does not get impossible spins.
+- **Models from `art`.** Name things as they look in this style: in a photoreal look a "Falcon 9 rocket with sooty first stage" (a real object), in a stylized look a "chunky cartoon rocket". Never write an asset name that the look's `art.models` rules out. Plan living things by `art.characters`.
+- **`rules`** apply to every shot: check each shot against them before saving.
+- `scenery.avoid` lists words that do not belong in the look; `save_storyboard` warns when a shot uses one. Fix the shot instead of explaining it away.
+
+`save_storyboard` returns the style's brief (`style`) with these sections; if it says no style is set, stop and choose the style with the user first.
 
 ## Craft rules (what makes it look made by a person, not generated)
 
@@ -65,7 +77,7 @@ Write the intent in `note`; the scene author turns it into exact positions.
 
 ## Steps
 
-1. Read `audio/words.json`. Draft the shots with the rules and craft rules above. If the project has a style (`project_file` with file `style.json`), plan shots in its spirit (its `description` says the mood).
+1. Read `style.json` and `audio/words.json`. Decide the sets from the style's scenery, then draft the shots with the rules, the style and the craft rules above.
 2. Save with `save_storyboard`. If it returns errors, fix them and save again; mention warnings (shots under 2 s or over 6 s) to the user only if you keep them on purpose.
-3. Show the user a table: shot, time range, narration, on screen, camera, assets. Then list the distinct assets the video needs.
+3. Show the user a table: shot, time range, narration, on screen, camera, assets. Then list the sets (sky, light, ground) and the distinct assets the video needs, and say in one line how they follow the style.
 4. Follow the `make-short` checkpoint protocol: the storyboard is a form step, so right after showing the table call `approve_step` with step "storyboard" (the form asks; no extra question in chat).
