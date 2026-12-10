@@ -7,8 +7,11 @@ import { mulberry32 } from '../src/runtime/ease.ts';
 import {
   EFFECTS,
   keyedAt,
+  type BackdropParams,
   type EffectName,
   type GalaxyParams,
+  type GroundParams,
+  type SweepParams,
   type PlanetParams,
   type StarfieldParams,
   type ThrusterParams,
@@ -377,7 +380,263 @@ export function createEffect(name: string, params: unknown, viewportH: number): 
       return thruster(parsed as ThrusterParams);
     case 'planet':
       return planet(parsed as PlanetParams);
+    case 'backdrop':
+      return backdrop(parsed as BackdropParams);
+    case 'sweep':
+      return sweep(parsed as SweepParams);
+    case 'ground':
+      return ground(parsed as GroundParams);
   }
+}
+
+const MAX_GLOWS = 60;
+
+/** A sky dome seen from inside: a gradient through the horizon, soft haze and distant out-of-focus glows. Unlit. */
+function backdrop(p: BackdropParams): Effect {
+  const rand = mulberry32(p.seed * 15485863 + 11);
+  const dirs: THREE.Vector3[] = [];
+  const sizes: number[] = [];
+  for (let i = 0; i < MAX_GLOWS; i++) {
+    // Glows sit just above the horizon (below it the ground hides them), where distant lights would be.
+    const th = rand() * Math.PI * 2;
+    const y = THREE.MathUtils.clamp(p.horizonHeight + 0.02 + Math.abs(gaussian(rand)) * 0.2, -0.6, 0.9);
+    const s = Math.sqrt(1 - y * y);
+    dirs.push(new THREE.Vector3(Math.cos(th) * s, y, Math.sin(th) * s));
+    sizes.push(p.glowSize * (0.45 + rand() * 1.1));
+  }
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTop: { value: linear(p.top) },
+      uHorizon: { value: linear(p.horizon) },
+      uBottom: { value: linear(p.bottom) },
+      uHorizonH: { value: p.horizonHeight },
+      uSoft: { value: p.softness },
+      uGlowColor: { value: linear(p.glowColor) },
+      uGlowDir: { value: dirs },
+      uGlowSize: { value: sizes },
+      uGlowCount: { value: p.glows },
+      uGlowStrength: { value: p.glowStrength },
+      uHaze: { value: p.haze },
+      uSeed: { value: (p.seed % 97) * 3.7 },
+      uBrightness: { value: p.brightness },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${NOISE_GLSL}
+      uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uBottom;
+      uniform float uHorizonH; uniform float uSoft;
+      uniform vec3 uGlowColor; uniform vec3 uGlowDir[${MAX_GLOWS}]; uniform float uGlowSize[${MAX_GLOWS}];
+      uniform int uGlowCount; uniform float uGlowStrength;
+      uniform float uHaze; uniform float uSeed; uniform float uBrightness; uniform float uOpacity;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y - uHorizonH;
+        float up = smoothstep(0.0, uSoft, h);
+        float down = smoothstep(0.0, uSoft, -h);
+        vec3 col = mix(uHorizon, uTop, up);
+        col = mix(col, uBottom, down);
+        if (uHaze > 0.0) {
+          float n = fbm(d * 2.2 + vec3(uSeed));
+          col *= 1.0 + uHaze * 0.35 * n;
+        }
+        for (int i = 0; i < ${MAX_GLOWS}; i++) {
+          if (i >= uGlowCount) break;
+          float a = acos(clamp(dot(d, uGlowDir[i]), -1.0, 1.0));
+          float r = uGlowSize[i];
+          float disc = 1.0 - smoothstep(r * 0.75, r, a);
+          float bloom = exp(-a * a / (r * r * 1.5)) * 0.35;
+          col += uGlowColor * uGlowStrength * (disc * 0.55 + bloom) * (0.4 + 0.6 * fract(float(i) * 0.618 + uSeed));
+        }
+        gl_FragColor = vec4(col * uBrightness, uOpacity);
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    transparent: true,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius, 64, 32), mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  return {
+    root: mesh,
+    update(_t, opacity) {
+      mat.uniforms.uOpacity.value = opacity;
+    },
+  };
+}
+
+/** A studio cyclorama: floor, a curved cove and a back wall in one seamless surface. */
+function sweep(p: SweepParams): Effect {
+  // Profile in the YZ plane, from the front edge of the floor, through the cove, up the wall.
+  const back = -p.depth / 2;
+  const coveZ = back + p.curve;
+  const profile: [number, number][] = [
+    [0, p.depth / 2],
+    [0, coveZ],
+  ];
+  const steps = 24;
+  for (let i = 1; i <= steps; i++) {
+    const a = (i / steps) * (Math.PI / 2);
+    profile.push([p.curve - Math.cos(a) * p.curve, coveZ - Math.sin(a) * p.curve]);
+  }
+  profile.push([p.curve + p.height, back]);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  let along = 0;
+  profile.forEach(([y, z], i) => {
+    if (i > 0) along += Math.hypot(y - profile[i - 1][0], z - profile[i - 1][1]);
+    pos.push(-p.width / 2, y, z, p.width / 2, y, z);
+    uv.push(0, along, 1, along);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.roughness, metalness: p.metalness, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(g, mat);
+  return {
+    root: mesh,
+    update(_t, opacity) {
+      setFade(mat, opacity);
+    },
+  };
+}
+
+function setFade(mat: THREE.Material, opacity: number, alwaysTransparent = false): void {
+  mat.opacity = opacity;
+  const transparent = alwaysTransparent || opacity < 0.999;
+  if (mat.transparent !== transparent) {
+    mat.transparent = transparent;
+    mat.needsUpdate = true;
+  }
+}
+
+/** The repeating pattern of a ground, drawn once on a canvas. */
+function groundPattern(p: GroundParams): THREE.CanvasTexture {
+  const n = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const rand = mulberry32(p.seed * 2654435761 + 5);
+  g.fillStyle = p.color;
+  g.fillRect(0, 0, n, n);
+  const tint = (alpha: number, hex = p.color2) => {
+    g.globalAlpha = alpha;
+    g.fillStyle = hex;
+  };
+  // Soft patches everywhere, so no pattern reads as a flat colour.
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * n;
+    const y = rand() * n;
+    const r = 6 + rand() * (p.pattern === 'noise' ? 70 : 30);
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, p.color2);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = (p.pattern === 'noise' ? 0.35 : 0.15) * rand();
+    g.fillStyle = grad;
+    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+      g.save();
+      g.translate(dx, dy);
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+      g.restore();
+    }
+  }
+  if (p.pattern === 'tiles') {
+    const k = 4;
+    const s = n / k;
+    for (let i = 0; i < k; i++) {
+      for (let j = 0; j < k; j++) {
+        tint(0.06 + rand() * 0.1);
+        g.fillRect(i * s, j * s, s, s);
+      }
+    }
+    tint(0.85);
+    for (let i = 0; i <= k; i++) {
+      g.fillRect(i * s - 3, 0, 6, n);
+      g.fillRect(0, i * s - 3, n, 6);
+    }
+  } else if (p.pattern === 'planks') {
+    const k = 4;
+    const s = n / k;
+    for (let i = 0; i < k; i++) {
+      tint(0.08 + rand() * 0.18);
+      g.fillRect(i * s, 0, s, n);
+      // Grain streaks along the board.
+      for (let j = 0; j < 40; j++) {
+        tint(0.05 + rand() * 0.1);
+        g.fillRect(i * s + rand() * s, 0, 1 + rand() * 2, n);
+      }
+      tint(0.8);
+      g.fillRect(i * s - 2, 0, 4, n);
+      const cut = rand() * n;
+      g.fillRect(i * s, cut - 2, s, 4);
+    }
+  } else if (p.pattern === 'noise') {
+    for (let i = 0; i < 1800; i++) {
+      tint(0.1 + rand() * 0.25, rand() < 0.5 ? p.color2 : '#ffffff');
+      g.globalAlpha *= 0.5;
+      const r = 0.5 + rand() * 2.5;
+      g.fillRect(rand() * n, rand() * n, r, r);
+    }
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** A radial alpha ramp: opaque in the middle, fading to nothing at the rim. */
+function edgeFade(fade: number): THREE.CanvasTexture {
+  const n = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(Math.max(0, 1 - fade), '#ffffff');
+  grad.addColorStop(1, '#000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  return new THREE.CanvasTexture(c);
+}
+
+/** A round ground with a surface pattern and real roughness, its edge fading into the sky. */
+function ground(p: GroundParams): Effect {
+  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: p.roughness, metalness: p.metalness });
+  if (p.pattern !== 'plain') {
+    const map = groundPattern(p);
+    const reps = (p.radius * 2) / (p.scale * (p.pattern === 'noise' ? 6 : 4));
+    map.repeat.set(reps, reps);
+    mat.map = map;
+  } else {
+    mat.color.set(p.color);
+  }
+  if (p.fade > 0) mat.alphaMap = edgeFade(p.fade);
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(p.radius, 96), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  const root = new THREE.Group();
+  root.add(mesh);
+  return {
+    root,
+    update(_t, opacity) {
+      setFade(mat, opacity, p.fade > 0);
+    },
+  };
 }
 
 /** 3D simplex noise (Ashima Arts / Stefan Gustavson, MIT) and fractal sums of it. */

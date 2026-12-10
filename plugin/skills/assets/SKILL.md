@@ -74,7 +74,7 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 - **Smithsonian 3D** (3d.si.edu): fossils, animal skeletons, tools, instruments, artefacts, historic objects. Use only items marked **CC0** on their page (others are not free for reuse). Licence: "CC0 (Smithsonian Open Access)".
 - Download the .glb yourself when the item page gives a direct file link, otherwise ask the user to download it. Then `asset_import` with the file's path, the licence above and `sourceUrl` (the item's page). Scans can be heavy: read the triangle warnings and use them as hero models, not dozens of copies.
 
-**Built-in effects need no asset.** Galaxies, star fields, flames and thrusters, and planets come from the renderer (scene-author "Built-in effects"). When the storyboard lists "galaxy (built-in)" and the like, leave them out of the asset plan.
+**Built-in effects need no asset.** Galaxies, star fields, flames and thrusters, planets, and the world pieces (backdrop sky, studio sweep, ground) come from the renderer (scene-author "Built-in effects"). When the storyboard lists "galaxy (built-in)" and the like, leave them out of the asset plan.
 
 ## Model rules (what makes the models look right together)
 
@@ -84,7 +84,7 @@ Never make one long clip that performs the whole video (a 48 s "BananaPerformanc
 - **Real sizes.** Models must be in real metres: a duck about 0.3 m, a cat 0.25 m tall, a person 1.75 m, a car 1.5 m tall and 4.5 m long, a bus 3 m tall. `asset_import` and the Poly Pizza download warn when a known thing is far off its usual size; pass `heightM` to fix it rather than scaling in the scene.
 - **No flat cards.** A picture on a plane (a photo of a galaxy, a tree, a planet) is not a 3D model: `asset_import` warns about these. Use a real model or a built-in effect.
 
-Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Most scenes also need a ground or water surface under the objects (procedural is fine).
+Every scene needs an environment: pick an HDRI that matches the mood (sunset, overcast, studio, night city). It lights everything. Every shot also needs a world behind the subject (never a black void): the shown HDRI sky, or the built-in `backdrop`, `sweep`, `ground`, `starfield` (scene-author "Worlds"), which need no asset. Pick an HDRI whose light matches the style's backdrop colours.
 
 ## Step 4a: the plan
 

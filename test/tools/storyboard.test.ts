@@ -4,7 +4,7 @@ import path from 'node:path';
 import { projectDir } from '../../src/config.ts';
 import { checkStoryboard } from '../../src/storyboard/schema.ts';
 import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
-import { basicScene, setupWorkspace } from '../helpers/workspace.ts';
+import { basicScene, setupWorkspace, withWorld } from '../helpers/workspace.ts';
 import { writeSine } from '../helpers/media.ts';
 import { connect } from '../helpers/mcp.ts';
 
@@ -98,7 +98,7 @@ describe('save_scene', () => {
       await markDraft(id, s as never, 'h');
       await approveStep(id, s as never);
     }
-    const ok = await mcp.call('save_scene', { id, scene: basicScene() });
+    const ok = await mcp.call('save_scene', { id, scene: withWorld(basicScene()) });
     expect(ok.isError, ok.text).toBe(false);
     expect(ok.json()).toEqual({ ok: true, errors: [] });
     expect((await loadProject(id)).steps.scene.status).toBe('draft');

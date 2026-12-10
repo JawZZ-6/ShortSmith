@@ -1,7 +1,18 @@
 import { z } from 'zod';
 import { Ease } from '../scene/schema.ts';
+import { BackdropParams, GroundParams, SweepParams } from '../scene/effects.ts';
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'use a hex colour like "#1d2533"');
+
+/** Params for a built-in effect, checked against its schema but stored as written (no defaults filled in). */
+function effectParams(schema: z.ZodType, name: string) {
+  return z.record(z.string(), z.unknown()).superRefine((v, ctx) => {
+    const r = schema.safeParse(v);
+    if (!r.success) {
+      for (const i of r.error.issues) ctx.addIssue({ code: 'custom', message: `${name} ${i.path.join('.') || 'params'}: ${i.message}` });
+    }
+  });
+}
 
 /** The look every model of a video must share. */
 export const Fidelity = z.enum(['photoreal', 'stylized', 'any']);
@@ -109,6 +120,17 @@ export const StyleSchema = z.strictObject({
       atmosphere: z.string().default(''),
       /** Camera placement, lenses and moves. */
       framing: z.string().default(''),
+      /**
+       * The look's built-in world pieces, as params for the scene's world objects: backdrop (sky dome), sweep (studio
+       * cyclorama) and ground. The scene author copies them; validation suggests the backdrop for a shot with no world.
+       */
+      world: z
+        .strictObject({
+          backdrop: effectParams(BackdropParams, 'backdrop').optional(),
+          sweep: effectParams(SweepParams, 'sweep').optional(),
+          ground: effectParams(GroundParams, 'ground').optional(),
+        })
+        .prefault({}),
       /** Every scene must light with an HDRI sky (no flat background colour hiding it). */
       requireHdri: z.boolean().default(false),
       /** Words that do not belong in this look's shots (warned at the storyboard). */

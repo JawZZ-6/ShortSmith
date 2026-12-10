@@ -101,12 +101,83 @@ export const PlanetParams = z.strictObject({
 });
 export type PlanetParams = z.infer<typeof PlanetParams>;
 
+/**
+ * A world behind everything: a huge sky dome with a colour gradient (top, horizon, bottom), soft haze and out-of-focus
+ * glows. It lights nothing (the HDRI or the studio light does that); it is what the camera sees instead of a flat colour.
+ * Put it at the scene's centre; the camera must stay inside its radius.
+ */
+export const BackdropParams = z.strictObject({
+  radius: z.number().positive().max(1500).default(600),
+  top: color.default('#2b3b55'),
+  horizon: color.default('#c9b79c'),
+  bottom: color.default('#3a2f26'),
+  /** Where the horizon sits, as the sine of the elevation (-0.5 below eye level to 0.6 above). */
+  horizonHeight: z.number().min(-0.5).max(0.6).default(0.05),
+  /** How wide the blend around the horizon is, 0.05 (a sharp line) to 1 (one smooth gradient). */
+  softness: z.number().min(0.05).max(1).default(0.35),
+  /** Soft round out-of-focus lights in the distance (bokeh), 0-60. */
+  glows: z.number().int().min(0).max(60).default(24),
+  glowColor: color.default('#ffd9a0'),
+  /** Glow size as a fraction of the sky, 0.01-0.3. */
+  glowSize: z.number().min(0.01).max(0.3).default(0.045),
+  glowStrength: z.number().min(0).max(2).default(0.5),
+  /** Soft cloudy variation over the gradient, 0-1. */
+  haze: z.number().min(0).max(1).default(0.25),
+  brightness: z.number().min(0).max(4).default(1),
+  seed: z.number().int().default(1),
+});
+export type BackdropParams = z.infer<typeof BackdropParams>;
+
+/**
+ * A studio cyclorama: a floor that curves up into a back wall with no visible corner, so the subject stands in an
+ * endless seamless space. Origin at the floor's centre, the wall at -Z (behind a subject at the origin seen from +Z).
+ */
+export const SweepParams = z.strictObject({
+  width: z.number().positive().default(14),
+  /** Floor depth in front of the curve, metres. */
+  depth: z.number().positive().default(10),
+  /** Wall height above the curve, metres. */
+  height: z.number().positive().default(8),
+  /** Radius of the curve between floor and wall, metres. */
+  curve: z.number().positive().default(2.5),
+  color: color.default('#e9e6e0'),
+  roughness: z.number().min(0).max(1).default(0.7),
+  metalness: z.number().min(0).max(1).default(0),
+});
+export type SweepParams = z.infer<typeof SweepParams>;
+
+/**
+ * A ground that fades out at its edge: earth, sand or stone (noise), floor tiles, wooden planks or a plain surface, with
+ * real roughness. Lying flat at the object's position; scale it with radius, not the transform.
+ */
+export const GroundParams = z.strictObject({
+  radius: z.number().positive().max(500).default(40),
+  pattern: z.enum(['noise', 'tiles', 'planks', 'plain']).default('noise'),
+  color: color.default('#7a6a55'),
+  /** The pattern's second colour (patches, grout, board seams). */
+  color2: color.default('#5c4f40'),
+  /** Size of one pattern unit in metres (a tile, a board's width, a noise patch). */
+  scale: z.number().positive().default(1),
+  roughness: z.number().min(0).max(1).default(0.85),
+  metalness: z.number().min(0).max(1).default(0),
+  /** Share of the radius over which the edge fades out, 0 (hard edge) to 0.9. */
+  fade: z.number().min(0).max(0.9).default(0.35),
+  seed: z.number().int().default(1),
+});
+export type GroundParams = z.infer<typeof GroundParams>;
+
 export const EFFECTS = {
   galaxy: GalaxyParams,
   thruster: ThrusterParams,
   starfield: StarfieldParams,
   planet: PlanetParams,
+  backdrop: BackdropParams,
+  sweep: SweepParams,
+  ground: GroundParams,
 } as const;
+
+/** Effects that fill what the camera sees behind the subject: a shot with none of these (and no HDRI sky) is a void. */
+export const WORLD_EFFECTS: readonly EffectName[] = ['backdrop', 'sweep', 'starfield', 'galaxy'];
 export type EffectName = keyof typeof EFFECTS;
 
 export function isEffect(name: string): name is EffectName {

@@ -5,7 +5,7 @@ import { writeSine } from '../helpers/media.ts';
 import path from 'node:path';
 import { validateScene } from '../../src/scene/validate.ts';
 import { readAsset } from '../../src/library/read.ts';
-import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
+import { basicScene, makeProject, setupWorkspace, withWorld } from '../helpers/workspace.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
 beforeEach(async () => {
@@ -40,7 +40,7 @@ describe('readAsset', () => {
 
 describe('validateScene', () => {
   it('accepts the fixture scene', async () => {
-    const r = await check(() => {});
+    const r = await check(withWorld);
     expect(r).toEqual({ ok: true, errors: [] });
   });
 
@@ -156,7 +156,7 @@ describe('validateScene', () => {
   });
 
   it('rejects narration longer than the video (it would be cut off)', async () => {
-    const scene = basicScene();
+    const scene = withWorld(basicScene());
     scene.audio = { narration: 'audio/narration.wav' };
     const id = await makeProject(scene);
     writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 3);
@@ -165,7 +165,7 @@ describe('validateScene', () => {
   });
 
   it('accepts narration that fits inside the video', async () => {
-    const scene = basicScene();
+    const scene = withWorld(basicScene());
     scene.audio = { narration: 'audio/narration.wav' };
     const id = await makeProject(scene);
     writeSine(path.join(projectDir(id), 'audio', 'narration.wav'), 1.5);
@@ -205,10 +205,10 @@ describe('scene triangle budget', () => {
     const metaFile = path.join(process.env.SHORTSMITH_HOME!, 'library', 'box-01', 'meta.json');
     const meta = JSON.parse(await readFile(metaFile, 'utf8'));
     await writeFile(metaFile, JSON.stringify({ ...meta, stats: { height_m: 1, width_m: 1, depth_m: 1, triangles: 151_187 } }));
-    const scene = basicScene();
+    const scene = withWorld(basicScene());
     const one = await validateScene(await makeProject(scene));
     expect(one.warnings ?? []).toEqual([]);
-    scene.objects = [scene.objects[0], ...[0, 1, 2].map((i) => ({ ...scene.objects[0], id: `monkey${i}` }))];
+    scene.objects = [...scene.objects, ...[0, 1, 2].map((i) => ({ ...scene.objects[0], id: `monkey${i}` }))];
     const four = await validateScene(await makeProject(scene));
     expect(four.ok, JSON.stringify(four.errors)).toBe(true);
     expect(four.warnings?.[0].message).toMatch(/604,748 triangles.*Heaviest: box \(151,187\), monkey0/);

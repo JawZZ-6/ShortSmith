@@ -88,13 +88,39 @@ Some things look fake as a model or a picture: a galaxy is thousands of glowing 
 | thruster | an engine flame: two glowing cones with shock bands, a nozzle glow and a light on the hull | `length` (m at full throttle), `radius` (the bell's opening), `color` (blue-white for hydrogen/ion, orange `#ffa040` for kerosene), `coreColor`, `throttle` (0-1 or keys), `flicker`, `light`, `brightness` |
 | starfield | real stars in a shell around its position (from radius/4 to radius), so a moving camera sees parallax; a faint band like the Milky Way | `radius`, `stars`, `starSize`, `tint`, `band`, `brightness`, `seed` |
 | planet | a sphere with a procedural surface lit by its own sun, moving clouds and a glowing atmosphere at the edge | `surface` earthlike / rocky / gas / ice / lava / none, `radius` (m), `clouds` 0-1, `atmosphere` 0-1 (glow strength), `atmosphereColor`, `color`, `oceanColor`, `sun` (direction `[x,y,z]` the light comes from), `spin` (deg/s), `seed` |
+| backdrop | a world behind everything: a huge sky dome with a gradient (top, horizon, bottom), soft haze and out-of-focus glows; unlit, so it never changes the light on the subject | `radius` (default 600; the camera stays inside), `top`, `horizon`, `bottom`, `horizonHeight` (-0.5-0.6), `softness`, `glows` 0-60, `glowColor`, `glowSize`, `glowStrength`, `haze`, `brightness`, `seed` |
+| sweep | a studio cyclorama: floor, curved cove and back wall in one seamless surface; the wall is at -Z, the floor centred on its position | `width`, `depth`, `height`, `curve` (m), `color`, `roughness`, `metalness` |
+| ground | a round ground whose edge fades into the backdrop: earth/sand/stone noise, tiles, planks or plain, with real roughness, lying flat at its position | `radius` (m), `pattern` noise / tiles / planks / plain, `color`, `color2`, `scale` (m per tile, board or patch), `roughness`, `metalness`, `fade` 0-0.9, `seed` |
 
 - The galaxy's disk lies flat in its local XZ plane (seen edge-on from a level camera): tilt it with `rotation` x 30-70 for the classic 3/4 view, and turn it with z. Two galaxies in one frame: give them different `seed`, `shape` or colours.
 - The thruster's flame comes out of its origin along its local -Y. Put the origin at the engine bell's opening: `attach` it to the ship (with `offset` and `rotation` so -Y points out of the nozzle), so it moves with the ship. A side-view ship pointing +X has its nozzle at -X: rotation `[0, 0, -90]`. Ramp `throttle` up over 0.3-0.6 s when the engine lights and down when it cuts; never pop a flame on at full length.
 - The planet is generic (made-up continents), not a map of a real place. For a real planet or moon, import a real model (NASA has free ones, see the assets skill) and add `{ "custom": "planet", "params": { "surface": "none", "radius": <the model's radius> } }` at the same position for the atmosphere glow alone. A planet behind a subject is a backdrop: keep it far away and big, not next to the subject at its own size (see "Believable scale").
-- These glow: set `"post": { "bloom": 0.4-0.8 }` in dark scenes so cores, flames and bright stars bloom. Use a dark `environment.background` (no HDRI backdrop) and light the subject with the HDRI or the flame.
+- These glow: set `"post": { "bloom": 0.4-0.8 }` in dark scenes so cores, flames and bright stars bloom. In space, the `starfield` (or a galaxy) is the world behind the subject; a dark `environment.background` alone is a void (see "Worlds").
 - Keep using `fade` motions on effects: they fade like any object. `scale` works too.
 
+## Worlds: never a black void
+
+Every shot shows a world behind its subject. A flat `environment.background` colour, or the renderer's default, behind a model reads as an empty black void: the frame looks unfinished, and on a phone it looks like a render that failed. This is a hard rule:
+
+- **A world is** an HDRI sky the camera sees (`environment.hdri` with no `environment.background`), or a built-in world object visible for the whole shot: `backdrop`, `sweep`, `starfield` or `galaxy`. `validate_scene` fails a shot with neither (an error once the project has a style), and its message carries the style's backdrop ready to paste.
+- **Under the subject**, a `ground` (or the `sweep`'s floor, or a ground model) so it stands somewhere. Its edge fades into the backdrop, so there is no line where the world ends.
+- **The style gives the world.** `style.json` `scenery.world` holds the look's `backdrop`, `sweep` and `ground` params: copy them into the scene's world objects (as `params`) and change colours only to follow the story (a night shot, a warmer set). Realism has no backdrop: its world is always a photographed HDRI.
+- **Diagrams and abstract shots too.** A cutaway, a hexagon grid, a chart or a number on screen sits in the same world as the rest of the video (on the ground, in front of the backdrop, lit by the scene's light), never alone on black. It fills the frame height like any subject.
+- **Endings too.** The last shot and the end card keep the world: pull the camera back so the world shows, or fade into the backdrop, not into black (a dip to black between two shots is fine for under a second).
+- **Dark is not black.** A night or space look keeps detail behind the subject: stars, a lit horizon, glows, a lit floor. `preview_frames` returns `voidFrames` when a frame is mostly near-black; fix those shots before showing the user.
+
+```json
+{ "id": "world", "custom": "backdrop", "transform": { "position": [0, 0, 0] },
+  "params": { "top": "#3a2616", "horizon": "#c9803f", "bottom": "#2a1a10", "glows": 18, "glowColor": "#ffb547", "haze": 0.35 } }
+{ "id": "floor", "custom": "ground", "transform": { "position": [0, 0, 0] },
+  "params": { "pattern": "planks", "color": "#8a5a32", "color2": "#5e3b20", "scale": 0.25, "radius": 30 } }
+{ "id": "studio", "custom": "sweep", "transform": { "position": [0, 0, -1] }, "params": { "color": "#f2f1ee", "width": 16 } }
+```
+
+- The backdrop lights nothing: the HDRI (or the studio light when there is none) still lights the subject. Pick an HDRI whose light matches the backdrop (warm backdrop, warm light; the side its bright horizon is on is the key light side).
+- With an HDRI that is shown, a backdrop is optional; with `environment.background` set (a studio look), the backdrop or sweep is the world.
+- Fog blends the ground into the horizon: set `environment.fog` to the backdrop's `horizon` colour, `near` a little past the subject, `far` near the ground's radius.
+- Keep one world per place: the same backdrop and ground across shots of the same set, like a real location.
 ## Characters (rigged people from `asset_create_character` or `asset_import`)
 
 A character stands in a T-pose unless a clip plays, so always give it an `animation`. It faces -Z.
@@ -224,6 +250,7 @@ The project's style (chosen at the start, see `make-short`) is applied to the sc
 The style's `scenery`, `art` and `rules` sections are the brief for building the world. They are rules, not mood words:
 
 - **`scenery.lighting` and `scenery.sky`** pick the HDRI (time of day, weather) and its `rotation` (which side the key light comes from). Keep one HDRI and rotation per set. With `requireHdri` every scene must have `environment.hdri` and no `environment.background` hiding it (`validate_scene` warns).
+- **`scenery.world`** is the look's built-in backdrop, sweep and ground params: every shot's world comes from it (see "Worlds").
 - **`scenery.ground`** is what every object stands on, visible in the wides; objects rest on it with contact.
 - **`scenery.set`** says how full a set is and what dresses it: place the supporting models it calls for around the subject at true scale.
 - **`scenery.atmosphere`** sets `environment.fog` (colour and distance) and `post.dof` on close-ups.
@@ -263,14 +290,14 @@ At most a third of the cuts get a transition; the rest are clean cuts.
 - **Ground everything.** Objects stand at y = 0 on a ground, water or floor asset. Nothing floats unless it is meant to (and then it bobs).
 - **Real sizes.** Keep `scale` near 1; the assets are in real metres. Scale a model only to fix a known error, and mind the relative sizes (a duck next to a boat).
 - **Depth.** Put something in the foreground or background of most shots: a rock, a plant, a second object, fog (`"fog": { "color": "#9fb0c0", "near": 4, "far": 30 }`).
-- **Background.** With an HDRI the sky is the backdrop. For a studio look set `environment.background` to a dark colour (it keeps the HDRI lighting).
+- **Background.** With an HDRI the sky is the backdrop. For a studio look set `environment.background` (it keeps the HDRI lighting) and give the shot a world: the style's `sweep` or `backdrop` (see "Worlds"). Never a bare colour behind the subject.
 - **Post.** `bloom` 0.05-0.2 for sunsets, lights and shiny things; `toneMapping` ACES (default) or AgX for softer highlights. `dof` for close-ups and focus pulls (above). `grain`, `vignette` (0-1) and the grade come from the style.
 - **Composition for captions.** Captions sit at about 70% of the height (`placement` lower; centre is 50%, upper 22%). Keep the subject's key part (a face, a hand, the number) off that line.
 - **Motion.** Every shot has a reason to move, or a reason to hold. Slow and smooth beats fast and jittery; a still hold after a big move beats constant drift. One focal subject per shot: the camera, the focus and the overlays all point at it.
 
 ## Shot craft (what makes it look edited by a person)
 
-**Fill the tall frame.** A phone screen is 9:16. A subject floating small in the middle of a black frame wastes it.
+**Fill the tall frame.** A phone screen is 9:16. A subject floating small in the middle of a black frame wastes it, and a black frame is never allowed at all (see "Worlds").
 - The main subject fills about 40-80% of the frame height. Long, flat subjects (a train, a crocodile, a sword) go on a diagonal or in a 3/4 view, or the camera gets close enough that they run off the frame edges.
 - Stack the composition vertically: subject in the middle third, a label or counter above, the captions below.
 - `preview_frames` returns `framing` per frame and `framingWarnings` when a frame is mostly empty or the subject sits under the app's buttons or the captions. Fix every warning (closer camera, lower fov, bigger subject, a foreground element) before showing the user.

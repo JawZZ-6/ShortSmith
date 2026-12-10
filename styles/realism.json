@@ -83,7 +83,7 @@
   },
   "scenery": {
     "lighting": "The HDRI is the only light, so choose it like a cinematographer: a real place and time of day that fits the story (overcast for soft detail, low sun for shape and long shadows). Rotate it (environment.rotation) so the key light comes from the side or behind the subject, never flat from the camera. One HDRI and rotation for every shot of a set.",
-    "sky": "A real photographed HDRI from Poly Haven, shown as the backdrop. Never a flat background colour or a gradient.",
+    "sky": "A real photographed HDRI from Poly Haven, shown as the backdrop. Never a flat background colour, a gradient or a backdrop dome.",
     "ground": "A real surface under everything: a scanned ground, floor, table or terrain model, or a code-built plane in the real material's colour with roughness 0.8-1. Objects rest on it with contact; nothing floats unless it flies.",
     "set": "Dress each set like a real location: the subject plus 1-3 real supporting objects at true scale that say where we are. Slightly imperfect placement, nothing perfectly centred or symmetric.",
     "atmosphere": "Subtle fog in the sky's colour for outdoor wides, far behind the subject, for depth. Depth of field on close-ups, focused on the subject's nearest detail.",
@@ -101,9 +101,20 @@
       "neon",
       "glowing outline",
       "pastel"
-    ]
+    ],
+    "world": {
+      "ground": {
+        "pattern": "noise",
+        "color": "#6b5d4c",
+        "color2": "#4f4538",
+        "scale": 1.5,
+        "roughness": 0.95,
+        "fade": 0.4
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "Every model must pass as real in a close-up: photoreal look, PBR textures, true scale. Low-poly, cartoon and character-builder models are refused.",
     "Real physics only: things fall, roll and collide with the physics simulation; solid objects never pop in or bounce like a cartoon (no backOut overshoot on them).",
     "One real place per set: one HDRI and rotation across the set, the ground visible under the subject in wides.",

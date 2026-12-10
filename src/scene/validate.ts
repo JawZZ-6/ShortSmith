@@ -1,4 +1,5 @@
 import { EFFECTS, isEffect } from './effects.ts';
+import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
 import { assetWarnings } from './asset-lint.ts';
 import { access, readFile } from 'node:fs/promises';
@@ -365,6 +366,18 @@ export async function validateScene(projectId: string): Promise<ValidationResult
   if (!parsed.scene) return { ok: false, errors: parsed.errors };
   const errors = await crossCheck(projectId, parsed.scene);
   const style = errors.length ? null : await projectStyle(projectId).catch(() => null);
+  if (!errors.length) {
+    // No void: with a style (every real video has one) a shot without a world is an error; without one, a warning.
+    const backdrop = style?.scenery.world.backdrop;
+    const suggestion = backdrop
+      ? JSON.stringify({ id: 'world', custom: 'backdrop', transform: { position: [0, 0, 0] }, params: backdrop }) + ` (the "${style!.name}" backdrop)`
+      : undefined;
+    for (const v of voidShots(parsed.scene)) {
+      const item = { path: `camera[${v.index}]`, message: voidMessage(v, suggestion) };
+      if (style) errors.push(item);
+      else parsed.warnings.push(item);
+    }
+  }
   const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const warn = allWarnings.length ? { warnings: allWarnings } : {};
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };

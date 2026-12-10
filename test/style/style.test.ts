@@ -7,7 +7,7 @@ import { applyStyle } from '../../src/style/apply.ts';
 import { StyleSchema } from '../../src/style/schema.ts';
 import { ensureBuiltinStyles, listStyles, readStyle, saveStyle, setProjectStyle } from '../../src/style/store.ts';
 import { loadScene, validateScene } from '../../src/scene/validate.ts';
-import { basicScene, makeProject, setupWorkspace } from '../helpers/workspace.ts';
+import { basicScene, makeProject, setupWorkspace, withWorld } from '../helpers/workspace.ts';
 import { connect } from '../helpers/mcp.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -68,7 +68,7 @@ describe('style presets', () => {
   });
 
   it('project_set_style snapshots the style into style.json, which is a scene input', async () => {
-    const id = await makeProject(basicScene());
+    const id = await makeProject(withWorld(basicScene()));
     await setProjectStyle(id, 'warm-film');
     const snap = JSON.parse(await readFile(path.join(projectDir(id), 'style.json'), 'utf8'));
     expect(snap.name).toBe('warm-film');

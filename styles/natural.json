@@ -63,9 +63,29 @@
     "avoid": [
       "neon",
       "glowing"
-    ]
+    ],
+    "world": {
+      "backdrop": {
+        "top": "#6f9cc9",
+        "horizon": "#dfe8ef",
+        "bottom": "#a99b86",
+        "horizonHeight": 0.02,
+        "softness": 0.4,
+        "glows": 0,
+        "haze": 0.3
+      },
+      "ground": {
+        "pattern": "noise",
+        "color": "#7d8b5a",
+        "color2": "#5f6d43",
+        "scale": 1.2,
+        "roughness": 0.95,
+        "fade": 0.4
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "One model look for the whole video.",
     "Daylight only: no night, neon or dramatic colour grade.",
     "Calm, readable shots: the subject large and clear in frame."

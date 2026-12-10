@@ -87,9 +87,32 @@
       "blood",
       "scan",
       "scanned"
-    ]
+    ],
+    "world": {
+      "backdrop": {
+        "top": "#4fa9e0",
+        "horizon": "#d9f2ff",
+        "bottom": "#8fd16a",
+        "horizonHeight": 0,
+        "softness": 0.35,
+        "glows": 8,
+        "glowColor": "#ffffff",
+        "glowSize": 0.09,
+        "glowStrength": 0.35,
+        "haze": 0.3
+      },
+      "ground": {
+        "pattern": "noise",
+        "color": "#6cc04a",
+        "color2": "#4fa83a",
+        "scale": 0.8,
+        "roughness": 0.8,
+        "fade": 0.3
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "Every model in one stylized family: no photo scans, no realistic textures.",
     "Bright and friendly: daylight, saturated palette, no dark scenes.",
     "Springy, playful motion: objects pop in and settle."

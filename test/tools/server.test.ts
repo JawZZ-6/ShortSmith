@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
 import { projectDir } from '../../src/config.ts';
-import { basicScene, setupWorkspace } from '../helpers/workspace.ts';
+import { basicScene, setupWorkspace, withWorld } from '../helpers/workspace.ts';
 import { connect } from '../helpers/mcp.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -23,7 +23,7 @@ async function projectWithScene(name: string, through: string[] = ['script', 'na
     await markDraft(id, step as never, `h-${step}`);
     await approveStep(id, step as never);
   }
-  await writeFile(path.join(dir, 'scene.json'), JSON.stringify(basicScene(), null, 2));
+  await writeFile(path.join(dir, 'scene.json'), JSON.stringify(withWorld(basicScene()), null, 2));
   return id as string;
 }
 

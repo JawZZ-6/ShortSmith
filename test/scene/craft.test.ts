@@ -36,8 +36,8 @@ const still = (shot: string, from: number, to: number, extra: Record<string, unk
 });
 
 describe('built-in effect params', () => {
-  it('knows the four effects and fills defaults', () => {
-    expect(Object.keys(EFFECTS).sort()).toEqual(['galaxy', 'planet', 'starfield', 'thruster']);
+  it('knows the built-in effects and fills defaults', () => {
+    expect(Object.keys(EFFECTS).sort()).toEqual(['backdrop', 'galaxy', 'ground', 'planet', 'starfield', 'sweep', 'thruster']);
     expect(isEffect('galaxy')).toBe(true);
     expect(isEffect('toString')).toBe(false);
     expect(EFFECTS.galaxy.parse({}).shape).toBe('spiral');

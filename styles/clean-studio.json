@@ -69,9 +69,24 @@
       "neon",
       "night",
       "handheld"
-    ]
+    ],
+    "world": {
+      "backdrop": {
+        "top": "#e6e8eb",
+        "horizon": "#f7f7f5",
+        "bottom": "#dcdde0",
+        "softness": 0.6,
+        "glows": 0,
+        "haze": 0.08
+      },
+      "sweep": {
+        "color": "#f2f1ee",
+        "roughness": 0.65
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "One subject per shot, isolated on a clean backdrop.",
     "Precise motion only: no handheld, no springy overshoot.",
     "Explain with on-screen graphics in the palette's blue."

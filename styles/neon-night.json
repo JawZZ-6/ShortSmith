@@ -69,9 +69,33 @@
       "meadow",
       "golden hour",
       "cozy"
-    ]
+    ],
+    "world": {
+      "backdrop": {
+        "top": "#24113f",
+        "horizon": "#6a1f8a",
+        "bottom": "#150a26",
+        "horizonHeight": -0.05,
+        "softness": 0.4,
+        "glows": 50,
+        "glowColor": "#ff2bd6",
+        "glowSize": 0.028,
+        "glowStrength": 0.9,
+        "haze": 0.45
+      },
+      "ground": {
+        "pattern": "tiles",
+        "color": "#2a2140",
+        "color2": "#120c1f",
+        "scale": 1,
+        "roughness": 0.35,
+        "metalness": 0.3,
+        "fade": 0.3
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "Night only: dark exposure, light from emissive objects.",
     "Every bright colour from the palette: magenta, cyan, violet.",
     "Contrast: deep shadows, glossy surfaces, strong bloom on the lights."
