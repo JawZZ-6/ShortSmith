@@ -19,6 +19,7 @@ Look at every preview PNG yourself before the user sees it. Open each file and c
 | Exposure | Washed out white, or murky and dark | `exposure` 0.8-1.3; rotate the HDRI so light hits the subject |
 | Composition | Subject tiny in a big empty frame (`framingWarnings`), horizon tilted, everything centred and flat | Closer camera or tighter `fov`, a diagonal or 3/4 view for long subjects, a foreground object |
 | Safe zones | The subject's key part under the app's buttons (right edge, lower half), the title strip (bottom ~18%) or the top menu | Move the subject or the camera (scene-author "Shot craft") |
+| World | Any frame with an empty black or flat-colour background behind the subject (diagram shots and the ending included); `preview_frames` `voidFrames` | A world: an HDRI sky, or the style's `backdrop` with a `ground` or `sweep` (scene-author "Worlds"); lift a dark look's horizon and glows |
 | Depth | One object on a flat background, nothing near the camera | A foreground layer and a backdrop (sky, far wall, starfield) |
 | Flat fakes | A galaxy, star backdrop, planet or any 3D thing that is a picture on a plane | A real model, or the built-in `galaxy` / `starfield` / `planet` effects |
 | Scale | A cat as tall as a car, a ship bigger than the city behind it | Forced perspective (near/far) or real sizes |

@@ -29,7 +29,7 @@ Approval forms are MCP elicitations that you answer, never the model. If the cli
 A style is the brief for everything after it. Besides the colour grade, grain, motion blur, camera sway, caption colours and sounds, each style carries:
 
 - **art**: which models fit. `fidelity` is enforced by the server: `photoreal`, `stylized` or `any` (one look per video). Plus rules for models, materials, characters and text-to-3D prompt words.
-- **scenery**: lighting (which sky, from which side), sky, ground, set dressing, atmosphere (fog, depth of field), framing, and words that don't belong in the look.
+- **scenery**: lighting (which sky, from which side), sky, ground, set dressing, atmosphere (fog, depth of field), framing, the look's **world** (built-in backdrop sky, studio sweep and ground settings), and words that don't belong in the look.
 - **rules**: the look's hard rules, checked at every step.
 
 | Style | Fidelity | In short |
@@ -43,11 +43,13 @@ A style is the brief for everything after it. Besides the colour grade, grain, m
 
 The rules are enforced, not just suggested. In a photoreal look the asset plan and the download, build and import tools refuse Poly Pizza models, the stylized character builder, code-built props, untextured "photoreal" imports and cartoon prompts. In a stylized look they refuse photo scans. The only way past a rule is an `offStyle` reason on one plan item, which you see when you approve the plan. `validate_scene` warns about off-look or untextured heroes and missing HDRI skies.
 
+**Never a black void.** Every shot must show a world behind its subject: a visible HDRI sky, or a built-in `backdrop` (gradient sky dome with haze and out-of-focus glows), `sweep` (seamless studio cyclorama), `starfield` or `galaxy`, usually with a `ground` (earth, tiles or planks fading into the horizon) under the subject. Each style ships its own world. `validate_scene` fails a shot with no world (and pastes the style's backdrop into the message), and `preview_frames` flags frames that are mostly near-black.
+
 Save your own look with `style_save`, starting from the closest preset so its art and scenery rules carry over. Styles live in `~/shortsmith/styles`.
 
 ## Where assets come from
 
-The shared library first, then, as the style allows: Poly Haven (CC0 scans and HDRI skies), Poly Pizza (free artist-made low-poly models, needs a free `POLYPIZZA_API_KEY`), NASA 3D Resources and Smithsonian Open Access scans, your own `.glb`, `.gltf` or `.fbx` files (with their animation clips), the built-in rigged character builder, Blender (if installed) and procedural three.js models. Paid text-to-3D (Meshy) is available in paid mode. Galaxies, star fields, flames and planets are built into the renderer.
+The shared library first, then, as the style allows: Poly Haven (CC0 scans and HDRI skies), Poly Pizza (free artist-made low-poly models, needs a free `POLYPIZZA_API_KEY`), NASA 3D Resources and Smithsonian Open Access scans, your own `.glb`, `.gltf` or `.fbx` files (with their animation clips), the built-in rigged character builder, Blender (if installed) and procedural three.js models. Paid text-to-3D (Meshy) is available in paid mode. Galaxies, star fields, flames, planets and the world pieces (backdrop sky, studio sweep, ground) are built into the renderer.
 
 Living things are never built from code: the server refuses creatures and people made of stacked shapes, and the assets skill walks through rigged options instead.
 

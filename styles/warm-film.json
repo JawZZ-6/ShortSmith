@@ -69,9 +69,32 @@
       "night",
       "cold",
       "sterile"
-    ]
+    ],
+    "world": {
+      "backdrop": {
+        "top": "#3a2616",
+        "horizon": "#c9803f",
+        "bottom": "#2a1a10",
+        "horizonHeight": 0,
+        "softness": 0.45,
+        "glows": 40,
+        "glowColor": "#ffb547",
+        "glowSize": 0.035,
+        "glowStrength": 0.6,
+        "haze": 0.35
+      },
+      "ground": {
+        "pattern": "planks",
+        "color": "#8a5a32",
+        "color2": "#5e3b20",
+        "scale": 0.25,
+        "roughness": 0.7,
+        "fade": 0.35
+      }
+    }
   },
   "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
     "Warm light only: golden-hour sky and the warm palette, no cold or neon colours.",
     "Close and tactile: most shots medium or close, with depth of field on the subject.",
     "Gentle motion: soft eases, no snappy or springy moves."

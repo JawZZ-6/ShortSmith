@@ -29,6 +29,12 @@ export function basicScene(): any {
   return JSON.parse(readFileSync(path.join(FIXTURES, 'scenes', 'basic.json'), 'utf8'));
 }
 
+/** Gives a scene a world (the built-in backdrop), so the no-void rule passes. Returns the same scene. */
+export function withWorld(scene: any): any {
+  scene.objects.push({ id: 'world', custom: 'backdrop', transform: { position: [0, 0, 0] } });
+  return scene;
+}
+
 /** Creates a project and writes scene.json (an object, or raw text). Returns the project id. */
 export async function makeProject(scene: unknown, name = 'fixture'): Promise<string> {
   const state = await createProject(name);

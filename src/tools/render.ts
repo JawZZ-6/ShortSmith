@@ -5,6 +5,7 @@ import { approveStep, markDraft } from '../project/state.ts';
 import { finalRenderApprovesItself } from '../project/checkpoints.ts';
 import { FRAME_RATES, RESOLUTIONS, type FrameRate, type OutputChoice, type Resolution } from '../render/browser.ts';
 import { previewFrames } from '../render/preview.ts';
+import { voidFrames, voidFramesWarning } from '../render/frame-check.ts';
 import { renderVideo } from '../render/video.ts';
 import { loadScene } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
@@ -62,14 +63,18 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
       title: 'Render preview frames',
       description:
         'Renders still PNGs of the scene at the given times (seconds) into previews/t<seconds>.png, for the scene checkpoint. ' +
-        'Returns { files, webglRenderer, warning? }. Needs the assets step approved.',
+        'Returns { files, webglRenderer, warning?, voidFrames?, voidWarning? }: voidFrames lists frames that are mostly empty ' +
+        'black (the no-void rule); fix those shots before showing them. Needs the assets step approved.',
       inputSchema: { id: z.string(), times: z.array(z.number().min(0)).min(1).max(12).describe('Times in seconds, e.g. [0, 4.2, 9]') },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, times }) =>
       toolResult(async () => {
         await prepareStep(id, 'scene');
-        return previewFrames(id, times);
+        const result = await previewFrames(id, times);
+        const empty = await voidFrames(result.files);
+        if (!empty.length) return result;
+        return { ...result, voidFrames: empty, voidWarning: voidFramesWarning(empty) };
       }),
   );
 
