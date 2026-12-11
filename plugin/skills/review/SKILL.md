@@ -14,6 +14,13 @@ The server holds every video to a quality gate. Scene approval and the final ren
 1. **Measured checks.** `preview_frames` always renders the gated frames (the middle of every shot, the end of every reveal, the middle of every label or arrow) plus any times you add, and measures each: fill, floating parts, contrast, captions over the subject, black void, and in real machine videos surface detail and detail for distance. `quality.failing` lists each failing check with what to change. Fix every one in `scene.json` (or go back to the assets step for a better model) and preview again. Never show failing frames to the user.
 2. **Your scorecard.** Then open and look at every preview file and score it with `review_frames`, honestly, with evidence naming what is on screen. Compare each frame with the reference stills the tool returns. A "no" needs a fix: make it, preview again and score again.
 
+How to score (be the harshest viewer, not the author):
+
+- Answer every question for every frame: `real` (a viewer would believe it is a photo or film of a real object), `reference` (at least as good as the matching reference still), `attached` (every part sits on or in something real, nothing hangs in the air without a reason), `framing` (the subject fills the frame, nothing important under the captions or the app's buttons), `materials` (cast aluminium, machined steel, rubber, with wear) and `story` (the frame shows what the narration says at that moment). `real`, `reference` and `materials` are asked only in real machine videos.
+- Evidence names what is on screen ("the carb body is one flat grey with no casting texture"), never "looks good".
+- A "no" must say the fix ("swap the hand-built carb for the kit part", "frame shot on the throttle body, fill 0.7"). Then make the fix, `preview_frames` again and score again.
+- When in doubt, answer no. A yes you cannot back with evidence is a no.
+
 You get three failing rounds (a failing `review_frames` call is one round; going back to the assets or the storyboard resets the count). After the third, `review_frames` returns `stop: true`: stop fixing, tell the person plainly what you could not fix and why, show them the frames, and suggest what would fix it. Do not present the draft as a result. `gate_status` shows where the gate stands.
 
 Only the person can let a failing scene through. If they say in chat to use it anyway, call `gate_override` with their words verbatim. Never override on your own, to save time, or because the rounds ran out.

@@ -156,6 +156,8 @@ const saved = await call<{ ok: boolean }>('save_scene', { id, scene });
 if (!saved.ok) throw new Error('scene did not validate');
 const mid = (a: number, b: number) => Math.round(((a + b) / 2) * 10) / 10;
 await call('preview_frames', { id, times: [0.3, mid(0, c1), c1 + 0.2, mid(c1, c2), c2 + 0.2, end - 0.3] });
+// This run checks the pipeline, not the look: the quality gate is let through the way the person would, in words.
+await call('gate_override', { id, what: 'scene', userWords: 'e2e test' });
 await approve(id, 'scene');
 
 // 6. Render

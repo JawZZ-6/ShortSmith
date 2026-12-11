@@ -28,6 +28,14 @@ What this means in practice:
 - **Heroes are held highest.** In a photoreal look the focal model of each shot must be photoreal, textured (`art.heroNeedsTextures`) and detailed (`art.heroMinTriangles`); `validate_scene` warns otherwise. Spend the effort and the budget on the heroes.
 - **No style set?** `save_asset_plan` says so. Stop and choose the style with the user first.
 
+## Machines in real videos: the honest stop
+
+A real machine video (a photoreal or workshop look, or a plan with a kit machine or machine parts) holds every machine part to "looks like the real thing". A carburettor, injector, throttle body, gearbox or any other machine part that you would build by hand (`procedural`, `author`, Blender) comes out as a CAD toy, so `save_asset_plan` refuses it, whatever its `subject` says and even with `offStyle`. Supporting props (a stand, a spanner, a torque wrench, a gauge) may still be built.
+
+When it refuses, do not look for a way around it. Tell the person plainly: "the part kit can't make a real-looking carburettor yet, so this video would look fake". Offer a nearby topic the kit can do (`kit_list`), or waiting for the kit part. Only if the person says in chat to build it anyway, call `gate_override` with what "plan" and their words verbatim, then save the same plan again; the result says it was saved on their override, and you tell them the hand-built parts will not pass as real.
+
+For a machine video, the look is **workshop** (`project_set_style`): `save_asset_plan` warns when a kit plan uses another look.
+
 ## Anything that moves like a living thing: decide in this order
 
 Animals, people, monsters and anything else that walks, breathes or fights are the hardest assets to fake and the first thing viewers judge. A creature built from code (spheres and boxes stacked into a body, one part per limb, key-framed by hand) looks like a jointed toy: stiff, with dead stops between poses. The server refuses it (`author` or `procedural` with `subject` "creature" or "person"). Go down this list and stop at the first that fits **and fits the style** (in a photoreal look, steps 2 and 3 are refused: go to step 4 with realistic models, Mixamo's realistic characters and Sketchfab animals with PBR textures):

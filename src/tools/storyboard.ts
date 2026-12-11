@@ -25,7 +25,7 @@ export function registerStoryboardTools(server: McpServer, _opts: ServerOptions)
       title: 'Save the storyboard (checkpoint 3)',
       description:
         'Validates and saves storyboard.json: { version: 1, shots: [{ id, from, to, narration, onScreen, camera: { type: ' +
-        'static|orbit|dolly|follow|crane, note? }, assets: ["duck", ...] }] }. Shots must start at 0, follow each other with no ' +
+        'static|orbit|dolly|follow|crane|frame, note? }, assets: ["duck", ...] }] }. Shots must start at 0, follow each other with no ' +
         'gaps or overlaps, and end after the last spoken word (cut on word boundaries from audio/words.json). Shots of 2-6 s ' +
         'are recommended (warnings otherwise). Set the style first: shots are checked against its scenery rules and the result ' +
         "carries the style's brief (style). Returns { ok, errors, warnings, file?, style? }; when ok the storyboard step becomes a " +

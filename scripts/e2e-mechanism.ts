@@ -64,7 +64,7 @@ await approve(id, 'narration');
 const words = JSON.parse((await call<{ content: string }>('project_file', { id, file: 'audio/words.json' })).content).words as { text: string; start: number; end: number }[];
 const say = (from: number, to: number) => words.filter((w) => w.start >= from - 0.01 && w.start < to).map((w) => w.text).join(' ');
 const onScreen: Record<string, string> = {
-  s1: 'The whole engine on the graphite sweep, slow push in',
+  s1: 'The whole engine on the graphite sweep, filling the frame, slow push in',
   s2: 'Camera holds; the cutaway sweeps in, cut faces red',
   s3: 'Slow cycle at 15 rpm (1/100 speed): the four strokes named on screen, labels on the intake valve, piston and spark plug; the spark plug flashes',
   s4: 'Head and cover ghosted, the camshaft glows: it turns at half crank speed',
@@ -76,7 +76,7 @@ const shots = scene.camera.map((c: { shot: string; from: number; to: number; typ
   to: c.to,
   narration: say(c.from, c.to),
   onScreen: onScreen[c.shot],
-  camera: { type: c.type, note: c.type === 'static' ? 'hold while the cutaway sweeps in' : 'slow, eased' },
+  camera: { type: c.type, note: c.shot === 's2' ? 'hold while the cutaway sweeps in' : 'slow, eased' },
   assets: ['engine', 'workshop sweep'],
 }));
 await call('save_storyboard', { id, storyboard: { version: 1, shots } });
@@ -96,10 +96,32 @@ const saved = await call<{ ok: boolean; errors?: unknown[]; warnings?: unknown[]
 if (!saved.ok) throw new Error('scene did not validate');
 const valid = await call<{ ok: boolean; warnings?: unknown[] }>('validate_scene', { id });
 if (!valid.ok) throw new Error('validate_scene failed');
-const previews = await call<{ files?: string[] }>('preview_frames', { id, times: [2, 4.6, 6.2, 9.0, 15, 25] });
+const previews = await call<{ files: string[]; quality: { pass: boolean; real: boolean; failing: { file: string; checks: { name: string; message?: string }[] }[] } }>(
+  'preview_frames',
+  { id, times: [4.6, 9.0, 15, 25] },
+);
+console.log(`quality gate (measured): ${previews.quality.pass ? 'pass' : 'fail'}, real video: ${previews.quality.real}`);
+for (const f of previews.quality.failing) console.log(`  ${path.basename(f.file)}: ${f.checks.map((c) => c.message ?? c.name).join(' | ')}`);
+
+// The scorecard, answered honestly for the untextured draft engine: the craft holds, the realism does not (yet).
+const yes = (evidence: string) => ({ yes: true, evidence });
+const no = (evidence: string, fix: string) => ({ yes: false, evidence, fix });
+const answers = {
+  real: no('flat grey and cream untextured castings read as a 3D model', 'real materials for the kit (part B)'),
+  reference: no('no reference still ships for the workshop look yet', 'compare once part B ships references'),
+  attached: yes('the engine rests on the graphite sweep, every part in place'),
+  framing: yes('the engine fills the frame above the captions'),
+  materials: no('no casting grain, machining marks or wear on the engine', 'textured kit materials (part B)'),
+  story: yes('the frame shows the parts the narration names at this moment'),
+};
+const review = await call<{ pass: boolean; roundsLeft: number }>('review_frames', { id, frames: previews.files.map((file) => ({ file, answers })) });
+if (review.pass) throw new Error('expected the untextured draft engine to fail the realism half of the gate');
+// Stands in for the person saying "use it anyway" in chat: the override records their words.
+await call('gate_override', { id, what: 'scene', userWords: 'e2e test' });
+await call('gate_status', { id });
 await approve(id, 'scene');
 
 // 6. Draft
 const draft = await call<{ file: string }>('render_video', { id, draft: true });
-console.log(`\nproject: ${id}\npreviews: ${(previews.files ?? []).join(', ')}\ndraft: ${draft.file}`);
+console.log(`\nproject: ${id}\npreviews: ${previews.files.join(', ')}\ndraft: ${draft.file}`);
 await client.close();

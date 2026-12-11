@@ -56,6 +56,14 @@ describe('frame checks', () => {
     expect(fill.message).toMatch(/30% of the frame's height/);
   });
 
+  it('a tall subject filling half the frame height passes fill with a little less area (a frame shot above the captions)', () => {
+    const tall = subject({ share: 0.22, box: [0.2, 0.08, 0.8, 0.65] });
+    expect(only(frameChecks(frame({}, [tall]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(true);
+    // The failed draft's frames: under 20% of the frame and about 40% of its height.
+    const small = subject({ share: 0.197, box: [0.02, 0.23, 0.94, 0.62] });
+    expect(only(frameChecks(frame({}, [small]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(false);
+  });
+
   it('a frame with no subject passes fill as "no subject" and skips the subject checks', () => {
     const checks = frameChecks(frame({ subjectShare: 0 }, []), { real: true, blackShare: 0 });
     const [fill] = only(checks, 'fill');

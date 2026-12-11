@@ -8,7 +8,7 @@ export const ShotSchema = z.strictObject({
   to: z.number().positive(),
   narration: z.string().describe('The words spoken during this shot'),
   onScreen: z.string().min(1).describe('What the viewer sees'),
-  camera: z.strictObject({ type: z.enum(['static', 'orbit', 'dolly', 'follow', 'crane']), note: z.string().optional() }),
+  camera: z.strictObject({ type: z.enum(['static', 'orbit', 'dolly', 'follow', 'crane', 'frame']), note: z.string().optional() }),
   assets: z.array(z.string().min(1)).describe('Plain names of the elements on screen, e.g. "duck", "pond"'),
 });
 export const StoryboardSchema = z.strictObject({ version: z.literal(1), shots: z.array(ShotSchema).min(1) });

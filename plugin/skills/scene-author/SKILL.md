@@ -65,6 +65,8 @@ Always include `captions` and `audio.narration` exactly as above. Optional music
 | wobble | `amplitude` (deg), `frequency` (Hz), `axis` x/y/z/all, `start`, `end?`, `decay` (per s), `seed` | a smooth jiggle: secondary motion after a hit or landing |
 | squash | `at`, `amount` (0-0.6), `duration` (s, default 0.35) | squashes flat and springs back (volume kept): landings, impacts |
 
+**Nothing floats by accident.** Every object rests on the ground or on another object (within 2 cm), is held (`attach`), is simulated (`physics`), or moves through the air on purpose (a `path` lifting it, `bob`). The quality gate measures this on every key frame. A part hanging in the air on purpose (an exploded view, a part lifted out to show it) gets `"floats": "<why>"`, for example `"floats": "exploded view of the carb"`.
+
 `ease`: linear, in, out, inOut, backIn, backOut, backInOut (a small pull-back or overshoot), elasticOut (springy settle), bounceOut (bounces to rest), spring (a damped spring). Models with an animation clip: `"animation": { "clip": "Walk", "loop": true }`. See "Characters" below for `speed`, `matchSpeed` and `then`.
 
 ## Built-in effects (`custom`)
@@ -345,6 +347,9 @@ Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", 
 | dolly (push in / pull out) | dolly | `fromPos`, `toPos`, `lookAt`, `ease` |
 | follow | follow | `target` (object id), `offset` from it |
 | crane (rise / descend) | crane | `target`, `fromHeight`, `toHeight`, `distance` (on +Z side), `ease` |
+| frame (fill the frame with one object) | frame | `object`, `fill` (0.3-0.95 of the frame's height, default 0.7), `angle` (degrees about Y, 0 = from +Z, default 25), `elevation` (degrees up, default 12), `clearCaptions` (default true), `fov` (default 30), `push` |
+
+**Use `"frame"` for any shot about one object.** The server places the camera from the model's real shape so it fills the tall frame (at most 90% of its width), centred, and with `clearCaptions` in the free band above or below the captions. You choose only the side and the height to look from. It is the easiest way to pass the gate's fill check; hand-placed cameras are for wides and moves.
 
 Every held shot gets a `push` (or `handheld` 0.2-0.4): a frozen camera reads as a slideshow, and `validate_scene` warns when more than about a third of the video is frozen or when two frozen shots cut into each other.
 
@@ -404,8 +409,8 @@ At most a third of the cuts get a transition; the rest are clean cuts.
 
 1. Read the project's style with `project_file` (file `style.json`; if it does not exist, no style is set), then write the scene from the storyboard. Save with `save_scene`. If it returns errors, read each `path` and `message`, fix, and save again. After a hand edit, `validate_scene` re-checks it; read its `warnings` and `physics` report (impact times, bodies that fell out).
 2. Read `validate_scene`'s `warnings`, including the motion checks (frozen shots, still-to-still cuts, pop-ins, dead stops, text on cuts, direction flips), and fix them, or keep one on purpose and say why.
-3. Render 3-6 frames with `preview_frames`: the start of each shot plus a moment of key motion (for example `[0.2, 3.4, 6.6, 9.2]`), and an impact or callout moment if there is one. Fix every `framingWarnings` entry.
-4. Look at every frame and check it with the `review` skill. Fix problems and re-render before you show the user.
+3. Run `preview_frames`: it always renders the gated frames (the middle of every shot, the end of every reveal, the middle of every label), and you may add a few times of key motion or impact. Fix every failing check in `quality.failing` and every `framingWarnings` entry, and preview again.
+4. Look at every frame, check it with the `review` skill and score it with `review_frames`. Fix every "no" and preview and score again (three rounds at most, then report honestly to the person) before you show the user anything.
 5. Show the user the PNG paths and one line per frame. Offer a quick draft video too: `render_video` with `draft: true` writes `out/draft.mp4` (half resolution, 15 fps, no motion blur, a few times faster) so the user can judge timing and motion before the slow final render. Follow the `make-short` checkpoint protocol: the scene is a chat step, so ask "Good to go, or anything to change?" and on an explicit yes call `approve_step` with step "scene" (no form).
 6. Then call `render_video` without `resolution` and `fps`: the user picks them on a form (see `make-short`). It can take several minutes, longer with motion blur, 4K or 60 fps; show the MP4 path and duration. The user's answer on the form was the approval: the render step is approved when the MP4 is written, so do not call `approve_step` for "render".
 

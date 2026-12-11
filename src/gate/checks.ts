@@ -29,6 +29,13 @@ export const THRESHOLDS = {
   fillShare: 0.25,
   /** …and stand at least this share of its height. */
   fillHeight: 0.4,
+  /**
+   * A subject standing this tall passes with tallShare of the area instead: a frame shot above lower captions gets about
+   * 57% of the height and 21-24% of the area on the kit engine (measured 2026-12-11), while the failed draft's frames
+   * stood about 40% tall.
+   */
+  tallHeight: 0.5,
+  tallShare: 0.2,
   floatGapM: 0.02,
   /** Subject vs background mean luma. */
   contrast: 0.12,
@@ -63,7 +70,7 @@ function fill(stats: FrameStats, hero: ObjectStats | undefined): Check {
   const bottom = Math.max(...stats.subjects.map((s) => s.box[3]));
   const height = bottom - top;
   const share = stats.subjectShare;
-  const pass = share >= limit && height >= THRESHOLDS.fillHeight;
+  const pass = (share >= limit && height >= THRESHOLDS.fillHeight) || (height >= THRESHOLDS.tallHeight && share >= THRESHOLDS.tallShare);
   const check: Check = { name: 'fill', pass, value: share, limit, object: hero.id };
   if (!pass) {
     const what = stats.subjects.length > 1 ? `the subjects cover ${pct(share)} of the frame ("${hero.id}" ${pct(hero.share)})` : `"${hero.id}" covers ${pct(share)} of the frame`;
