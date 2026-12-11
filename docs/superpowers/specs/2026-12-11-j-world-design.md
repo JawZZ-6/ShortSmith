@@ -6,7 +6,7 @@ Replaces "part C" of the quality-gate design (a detailed engine built in Blender
 ## Why
 
 The channel is no longer general vehicle explainers. It follows **J**, a motorbike lover with a fully detailed garage
-and three bikes (a naked bike, a racing bike and a motocross bike). Each Short is either:
+and three bikes (a naked bike, a racing bike and a supermoto). Each Short is either:
 
 - **an adventure**: J takes one bike somewhere, and something happens that tells a small story; or
 - **a maintenance tip**: J shows how to check or fix something on one of the bikes.
@@ -74,9 +74,9 @@ A manifest in the repo, `world/world.json`, lists every slot of J's world:
 | `j` | J: a Rocketbox body plus helmet, elbow and knee guards, boots | Rocketbox skeleton |
 | `bike-naked` | a modern naked/streetfighter bike | separate or separable wheels, fork, swingarm |
 | `bike-racing` | a road-legal sport bike with a full fairing | same |
-| `bike-motocross` | a motocross bike | same, plus long-travel suspension |
+| `bike-supermoto` | an electric supermoto (Stark Varg SM, chosen 2026-12-11) | same, plus long-travel suspension |
 | `garage` | a detailed garage: three bike bays, workbench, tool wall, roller door | interior, real scale |
-| `engine-inline4`, `engine-single` | detailed engines for exterior close-ups | real scale |
+| `engine-triple` | the naked bike's detailed engine, for exterior close-ups | real scale |
 | `place-mountain-road`, `place-dirt-trail` | two outdoor sets for adventures | a drivable surface |
 | `props` | paddock stand, tool set, oil can, tyre pump | small, separate items |
 
@@ -122,7 +122,7 @@ works out everything else every frame:
   limit; the bike leans about the tyres' contact line, not its middle.
 - **Steering** turns the handlebar and front wheel to match the path.
 - **Fork dive** under braking and **rear squat** under acceleration, from the speed curve.
-- **Suspension** compresses over bumps in the place's ground and on motocross landings.
+- **Suspension** compresses over bumps in the place's ground and on supermoto jumps.
 - **Brake lever, throttle and clutch** can be keyed for close-ups.
 - Standing bikes sit on the kickstand or a paddock stand, leaned the right way.
 
@@ -144,7 +144,7 @@ No free, rigged, realistic rider in full gear exists on Sketchfab (searched 2026
 The recipe sets his height, checks the skeleton, and attaches a **pose set** taken from Rocketbox's own 417 free
 animations, topped up from CC0 libraries (for example Quaternius) where a riding pose is missing:
 
-- **Riding:** seated neutral, tuck, lean into a corner, standing on the pegs (motocross), foot down at a stop,
+- **Riding:** seated neutral, tuck, lean into a corner, standing on the pegs (supermoto), foot down at a stop,
   looking over the shoulder.
 - **Getting on and off:** mount, dismount, push the bike, put the kickstand down.
 - **In the garage:** stand, walk, crouch by a wheel, kneel, hold a tool, point, wipe hands, lift the bike onto the stand.
@@ -222,7 +222,7 @@ next to the video, listing every CC-BY model used (title, author, link, licence)
 
 1. "Racing bike" means a road-legal sport bike with a fairing, not a track-only race bike.
 2. Two outdoor places (a mountain road and a dirt trail) come in the first pack; more later the same way.
-3. Two detailed engines (an inline-four for the racing bike, a single for the motocross); the naked bike shares one.
+3. One detailed engine (the naked bike's triple); the racing bike's own engine covers its close-ups, and the supermoto is electric (motor and battery tips use the EV words from part B).
 4. You copy the downloaded zips to the second PC instead of downloading again, so both PCs are sure to match.
 5. Licences: CC0 and CC-BY only, no NonCommercial, so the channel can be monetised.
 6. J's poses come from Rocketbox's own animations, topped up from CC0 libraries (prep, not modelling).
