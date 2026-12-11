@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { bikeState, bikeDistance } from '../../src/world/bike-motion.ts';
+import type { BikeRig } from '../../src/world/rig.ts';
+import { ObjectSchema } from '../../src/scene/schema.ts';
+
+const rig: BikeRig = {
+  wheelbaseM: 1.43, wheelRadiusFront: 0.3, wheelRadiusRear: 0.3, axleFront: [0, 0.3, -0.715], axleRear: [0, 0.3, 0.715],
+  steerAxis: { origin: [0, 0.9, -0.45], dir: [0, 0.91, 0.42] }, swingarmPivot: [0, 0.38, 0.16], forkTravelM: 0.12,
+  points: { seat: [0, 0.82, 0.3], gripLeft: [-0.35, 1.05, -0.3], gripRight: [0.35, 1.05, -0.3], pegLeft: [-0.27, 0.32, 0.27], pegRight: [0.27, 0.32, 0.27] },
+  groups: [], maxLeanDeg: 50,
+};
+const G = 9.81;
+
+/** A circle of radius r in the ground plane, driven clockwise seen from above (a right-hand turn), as path points. */
+function circle(r: number, n = 48, turns = 0.9): [number, number, number][] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / (n - 1)) * turns * 2 * Math.PI;
+    return [r * Math.sin(a), 0, -r * Math.cos(a) + r] as [number, number, number];
+  });
+}
+
+describe('bike motion', () => {
+  it('the scene schema accepts a bike field', () => {
+    const o = ObjectSchema.parse({ id: 'b', asset: 'lib:bike-naked', transform: { position: [0, 0, 0] }, bike: { path: [[0, 0, 0], [0, 0, -10]], speed: [{ t: 0, kmh: 36 }] } });
+    expect(o.bike!.speed[0]!.kmh).toBe(36);
+    expect(ObjectSchema.safeParse({ id: 'b', transform: { position: [0, 0, 0] }, bike: { path: [[0, 0, 0]], speed: [{ t: 0, kmh: 1 }] } }).success).toBe(false);
+  });
+
+  it('wheel turns distance / radius', () => {
+    const bike = { path: [[0, 0, 0], [0, 0, -100]] as [number, number, number][], speed: [{ t: 0, kmh: 3.6 }] };
+    const s = bikeState(rig, bike, 1); // 1 m/s for 1 s
+    expect(bikeDistance(bike, 1)).toBeCloseTo(1, 9);
+    expect(s.wheelFront).toBeCloseTo(1 / 0.3, 6);
+    expect(s.wheelRear).toBeCloseTo(1 / 0.3, 6);
+  });
+
+  it('distance integrates a speed ramp', () => {
+    const bike = { path: [[0, 0, 0], [0, 0, -100]] as [number, number, number][], speed: [{ t: 0, kmh: 0 }, { t: 2, kmh: 36 }] };
+    expect(bikeDistance(bike, 2)).toBeCloseTo(10, 6); // average 5 m/s for 2 s
+    expect(bikeDistance(bike, 3)).toBeCloseTo(20, 6); // then 10 m/s
+  });
+
+  it('straight path: no lean, no steer, faces along the path', () => {
+    const s = bikeState(rig, { path: [[0, 0, 0], [10, 0, 0]], speed: [{ t: 0, kmh: 36 }] }, 0.5);
+    expect(s.lean).toBeCloseTo(0, 6);
+    expect(s.steer).toBeCloseTo(0, 6);
+    expect(s.position[0]).toBeCloseTo(5, 3);
+    // forward is -Z; heading turns it to +X: -sin(h) = 1
+    expect(-Math.sin(s.heading)).toBeCloseTo(1, 5);
+  });
+
+  it('a right-hand circle of 20 m at 36 km/h leans right by atan(v^2 / g r)', () => {
+    const s = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 36 }] }, 3);
+    const want = Math.atan(100 / (20 * G));
+    expect(Math.abs(s.lean - want)).toBeLessThan((0.5 * Math.PI) / 180);
+    expect(s.lean).toBeGreaterThan(0);
+    expect(s.steer).toBeLessThan(0); // steering into a right turn
+    expect(s.leanClamped).toBe(false);
+  });
+
+  it('too fast for the corner: lean clamps at maxLeanDeg', () => {
+    const s = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }] }, 0.6);
+    expect(s.lean).toBeCloseTo((50 * Math.PI) / 180, 6);
+    expect(s.leanClamped).toBe(true);
+    const tight = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }], maxLeanDeg: 30 }, 0.6);
+    expect(tight.lean).toBeCloseTo((30 * Math.PI) / 180, 6);
+  });
+
+  it('braking dives the fork, within its travel, and pitches the nose down', () => {
+    const bike = { path: [[0, 0, 0], [0, 0, -100]] as [number, number, number][], speed: [{ t: 0, kmh: 36 }, { t: 2, kmh: 0 }] };
+    const s = bikeState(rig, bike, 1);
+    expect(s.forkCompression).toBeGreaterThan(0);
+    expect(s.forkCompression).toBeLessThanOrEqual(rig.forkTravelM);
+    expect(s.pitch).toBeGreaterThan(0);
+    const cruise = bikeState(rig, { ...bike, speed: [{ t: 0, kmh: 36 }] }, 1);
+    expect(cruise.forkCompression).toBe(0);
+  });
+
+  it('accelerating squats the rear: nose up', () => {
+    const s = bikeState(rig, { path: [[0, 0, 0], [0, 0, -100]], speed: [{ t: 0, kmh: 0 }, { t: 3, kmh: 60 }] }, 1.5);
+    expect(s.pitch).toBeLessThan(0);
+    expect(s.forkCompression).toBe(0);
+  });
+
+  it('parked: speed 0 gives no NaN and the bike stands upright', () => {
+    const s = bikeState(rig, { path: circle(5), speed: [{ t: 0, kmh: 0 }] }, 2);
+    for (const v of [s.lean, s.steer, s.heading, s.wheelFront, s.forkCompression, s.pitch, ...s.position]) expect(Number.isFinite(v)).toBe(true);
+    expect(s.lean).toBe(0);
+  });
+
+  it('a path whose two points coincide does not produce NaN', () => {
+    const s = bikeState(rig, { path: [[1, 0, 1], [1, 0, 1]], speed: [{ t: 0, kmh: 20 }] }, 1);
+    expect(s.position).toEqual([1, 0, 1]);
+    expect(Number.isFinite(s.heading)).toBe(true);
+  });
+
+  it('stops at the end of the path', () => {
+    const s = bikeState(rig, { path: [[0, 0, 0], [0, 0, -10]], speed: [{ t: 0, kmh: 36 }] }, 5);
+    expect(s.position[2]).toBeCloseTo(-10, 3);
+    expect(s.wheelFront).toBeCloseTo(10 / 0.3, 3);
+  });
+});

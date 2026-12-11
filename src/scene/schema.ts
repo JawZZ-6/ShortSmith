@@ -274,6 +274,22 @@ export const ObjectSchema = z.strictObject({
       }),
     )
     .optional(),
+  /**
+   * Rides a J's-world bike (a canon bike asset with a rig) along a ground path at a speed that changes over time: the
+   * wheels roll without slipping, it steers and leans into corners (from speed and curvature), and the fork dives when
+   * it brakes. path: points on the ground (metres, at least 2). speed: { t (s), kmh } keys, linear between them.
+   * maxLeanDeg caps the lean (default the bike's own). Replaces the object's position and heading.
+   */
+  bike: z
+    .strictObject({
+      path: z.array(Vec3).min(2, 'a bike path needs at least 2 points'),
+      speed: z
+        .array(z.strictObject({ t: nonNegTime, kmh: z.number().min(0).max(350) }))
+        .min(1, 'give at least one speed key')
+        .refine((k) => k.every((x, i) => i === 0 || x.t > k[i - 1]!.t), 'speed keys need increasing t'),
+      maxLeanDeg: z.number().min(0).max(65).optional(),
+    })
+    .optional(),
   /** Cutaways, ghosting, isolation and highlights of this object's parts, in order (later ones apply on top). */
   reveal: z.array(RevealSchema).optional(),
   /**
