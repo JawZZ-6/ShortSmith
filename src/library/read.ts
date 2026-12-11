@@ -25,6 +25,16 @@ export const AssetMetaSchema = z.object({
   look: z.enum(['photoreal', 'stylized', 'code-built', 'engineered']).optional(),
   /** A machine from the part kit: its type, parameter hash, parameters and build quality (design 2026-12-10 §1). */
   kit: z.object({ type: z.string(), hash: z.string(), params: z.record(z.string(), z.unknown()), quality: z.enum(['draft', 'detailed']) }).optional(),
+  /** A J's-world canon asset (design 2026-12-11): its slot, the download it was prepared from, and the credit to show. */
+  canon: z
+    .object({
+      slot: z.string(),
+      sourceSha: z.string(),
+      recipe: z.enum(['bike', 'static']),
+      recipeVersion: z.string(),
+      credit: z.object({ title: z.string(), author: z.string(), source: z.string(), license: z.string() }),
+    })
+    .optional(),
   /** Where the asset came from (e.g. a Poly Haven page), for licensing. */
   sourceUrl: z.string().optional(),
   /** Thumbnail file in the asset folder. */

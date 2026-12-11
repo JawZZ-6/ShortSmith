@@ -98,4 +98,20 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe (needs Blende
   it('refuses a map whose forward axis disagrees with the wheels', async () => {
     await expect(runRecipe('bike', TOY, { ...MAP, forward: '-X' }, out, { exe })).rejects.toThrow(/forward/);
   }, 120_000);
+
+  it('static recipe: stands the model on the ground, centred, with every triangle kept', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'static é '));
+    try {
+      const r = await runRecipe('static', TOY, null, dir, { exe });
+      expect(r.rig).toBeNull();
+      const s = await loadGlbScene(r.glb);
+      const box = new THREE.Box3().setFromObject(s);
+      expect(box.min.y).toBeCloseTo(0, 3);
+      expect((box.min.x + box.max.x) / 2).toBeCloseTo(0, 3);
+      expect((box.min.z + box.max.z) / 2).toBeCloseTo(0, 3);
+      expect(triangles(s)).toBe(triangles(await loadGlbScene(TOY)));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

@@ -32,7 +32,7 @@ describe('MCP server', () => {
   it('lists exactly the registered tools', async () => {
     const { tools } = await mcp.client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['approve_asset_plan', 'approve_step', 'asset_contact_sheet', 'asset_create_procedural', 'asset_fetch_polyhaven', 'asset_fetch_polypizza', 'asset_create_blender', 'asset_generate_3d', 'asset_search', 'asset_thumbnail', 'save_asset_plan', 'use_asset', 'preview_frames', 'project_create', 'project_file', 'project_list', 'project_status', 'narrate', 'render_video', 'save_scene', 'save_script', 'save_storyboard', 'validate_scene', 'style_list', 'style_get', 'style_save', 'project_set_style', 'sfx_search', 'sfx_import', 'asset_import', 'asset_create_character', 'asset_retarget', 'asset_remove', 'kit_list', 'asset_build_kit', 'mechanism_events', 'review_frames', 'gate_status', 'gate_override'].sort(),
+      ['approve_asset_plan', 'approve_step', 'asset_contact_sheet', 'asset_create_procedural', 'asset_fetch_polyhaven', 'asset_fetch_polypizza', 'asset_create_blender', 'asset_generate_3d', 'asset_search', 'asset_thumbnail', 'save_asset_plan', 'use_asset', 'preview_frames', 'project_create', 'project_file', 'project_list', 'project_status', 'narrate', 'render_video', 'save_scene', 'save_script', 'save_storyboard', 'validate_scene', 'style_list', 'style_get', 'style_save', 'project_set_style', 'sfx_search', 'sfx_import', 'asset_import', 'asset_create_character', 'asset_retarget', 'asset_remove', 'kit_list', 'asset_build_kit', 'mechanism_events', 'review_frames', 'gate_status', 'gate_override', 'world_status', 'world_install'].sort(),
     );
     for (const t of tools) expect(t.description).toBeTruthy();
   });
@@ -47,7 +47,7 @@ describe('MCP server', () => {
     }
     expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name)).toEqual(['asset_remove']);
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(
-      ['asset_search', 'gate_status', 'kit_list', 'mechanism_events', 'project_file', 'project_list', 'project_status', 'style_get', 'style_list'],
+      ['asset_search', 'gate_status', 'kit_list', 'mechanism_events', 'project_file', 'project_list', 'project_status', 'style_get', 'style_list', 'world_status'],
     );
   });
 
