@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { BikeSpecsSchema } from './bike-specs.ts';
 import { ROOT } from '../version.ts';
 
 /**
@@ -88,6 +89,11 @@ export const BikeMapSchema = z.strictObject({
   logos: z.array(z.string().min(1)).default([]),
   /** Rider contact points: the centre of the matched nodes' bounds. */
   points: z.strictObject({ seat: patterns, gripLeft: patterns, gripRight: patterns, pegLeft: patterns, pegRight: patterns }),
+  /**
+   * The real bike's figures for the riding physics (mass, power, rake, travel, tyre widths...), each cited in "sources"
+   * (spec sheet, or "estimate" for figures a spec sheet does not give). Copied into rig.json; gaps get typical values.
+   */
+  physics: BikeSpecsSchema.partial().optional(),
 });
 export type BikeMap = z.infer<typeof BikeMapSchema>;
 

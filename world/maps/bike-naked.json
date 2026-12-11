@@ -1,27 +1,146 @@
 {
   "wheelbaseM": 1.43,
-  "wheelbaseSource": "Yamaha MT-09 / FZ-09 spec sheet (the model is a generic triple based on it): 1430 mm",
+  "wheelbaseSource": "Yamaha MT-09 (2021-) spec sheet (the model is a generic triple based on it): 1430 mm",
   "maxLeanDeg": 50,
   "forward": "-Z",
   "up": "+Y",
-  "axis": ["^fork_tube"],
+  "axis": [
+    "^fork_tube"
+  ],
   "parts": {
-    "wheelFront": ["^front rim", "^front tire", "^fromt rotor", "^front rotor", "^front +abs sensor ring", "^front abs ring bolts"],
-    "wheelRear": ["^rear wheel geometry", "^rear tire", "^rear rotor", "^rear abs sensor ring", "^rear abs ring spacers", "^rear sprocket", "^sprocket (nuts|studs)"],
-    "forkSlider": ["^fork_tube\\.005", "^lower recievers", "^front axle", "^front calipers", "^front caliper", "^front brake pads", "^front pad springs", "^caliper pin", "^front fender", "^front abs ring mount", "^abs sensor", "^front spacer"],
-    "steer": ["^fork_tube", "^upper clamps", "^lower clamps", "^handlebars", "^handlebar ties", "^bar ", "^bars bolts", "^grips", "^headlight", "^Headlight", "^instrument", "^left controls", "^right controls", "^clutch lever mount", "^front brake master", "^master cylinder bolts", "^reach adjuster", "^head nut", "^head stem", "^top head bearings", "^lower head bearings", "^upper triple", "^lower triple", "^fork pinch", "^front brake line", "^hazard", "^horn", "^turn signal switch", "^headlights switch", "^ride mode", "^traction control", "^starter kill", "^buttons", "^led strips", "^projector", "^ignition switch"],
-    "swingarm": ["^rough_swingarn", "^swingarm pivot", "^rear axle assembly", "^rear caliper", "^rear brake pads", "^(left|right) chain tensioner", "^rear wheel adjusters", "^rear wheel spacer", "^rear hugger", "^rear abs sensor_", "^rear abs sensor bolt"],
-    "leverBrake": ["^front brake lever", "^brake lever bolts"],
-    "leverClutch": ["^clutch lever_", "^clutch lever bolts", "^clutch pivot bolt"],
-    "kickstand": ["^kickstand"],
-    "chain": ["^(outer|inner) link"]
+    "wheelFront": [
+      "^front rim",
+      "^front tire",
+      "^fromt rotor",
+      "^front rotor",
+      "^front +abs sensor ring",
+      "^front abs ring bolts"
+    ],
+    "wheelRear": [
+      "^rear wheel geometry",
+      "^rear tire",
+      "^rear rotor",
+      "^rear abs sensor ring",
+      "^rear abs ring spacers",
+      "^rear sprocket",
+      "^sprocket (nuts|studs)"
+    ],
+    "forkSlider": [
+      "^fork_tube\\.005",
+      "^lower recievers",
+      "^front axle",
+      "^front calipers",
+      "^front caliper",
+      "^front brake pads",
+      "^front pad springs",
+      "^caliper pin",
+      "^front fender",
+      "^front abs ring mount",
+      "^abs sensor",
+      "^front spacer"
+    ],
+    "steer": [
+      "^fork_tube",
+      "^upper clamps",
+      "^lower clamps",
+      "^handlebars",
+      "^handlebar ties",
+      "^bar ",
+      "^bars bolts",
+      "^grips",
+      "^headlight",
+      "^Headlight",
+      "^instrument",
+      "^left controls",
+      "^right controls",
+      "^clutch lever mount",
+      "^front brake master",
+      "^master cylinder bolts",
+      "^reach adjuster",
+      "^head nut",
+      "^head stem",
+      "^top head bearings",
+      "^lower head bearings",
+      "^upper triple",
+      "^lower triple",
+      "^fork pinch",
+      "^front brake line",
+      "^hazard",
+      "^horn",
+      "^turn signal switch",
+      "^headlights switch",
+      "^ride mode",
+      "^traction control",
+      "^starter kill",
+      "^buttons",
+      "^led strips",
+      "^projector",
+      "^ignition switch"
+    ],
+    "swingarm": [
+      "^rough_swingarn",
+      "^swingarm pivot",
+      "^rear axle assembly",
+      "^rear caliper",
+      "^rear brake pads",
+      "^(left|right) chain tensioner",
+      "^rear wheel adjusters",
+      "^rear wheel spacer",
+      "^rear hugger",
+      "^rear abs sensor_",
+      "^rear abs sensor bolt"
+    ],
+    "leverBrake": [
+      "^front brake lever",
+      "^brake lever bolts"
+    ],
+    "leverClutch": [
+      "^clutch lever_",
+      "^clutch lever bolts",
+      "^clutch pivot bolt"
+    ],
+    "kickstand": [
+      "^kickstand"
+    ],
+    "chain": [
+      "^(outer|inner) link"
+    ]
   },
   "logos": [],
   "points": {
-    "seat": ["^seat_"],
-    "gripLeft": ["^grips"],
-    "gripRight": ["^grips"],
-    "pegLeft": ["^pegs_"],
-    "pegRight": ["^pegs_"]
+    "seat": [
+      "^seat_"
+    ],
+    "gripLeft": [
+      "^grips"
+    ],
+    "gripRight": [
+      "^grips"
+    ],
+    "pegLeft": [
+      "^pegs_"
+    ],
+    "pegRight": [
+      "^pegs_"
+    ]
+  },
+  "physics": {
+    "massKg": 189,
+    "powerKw": 87.5,
+    "rakeDeg": 25,
+    "trailM": 0.109,
+    "forkTravelM": 0.13,
+    "rearTravelM": 0.122,
+    "tyreCrownFrontM": 0.06,
+    "tyreCrownRearM": 0.09,
+    "cogHeightM": 0.62,
+    "frontWeightShare": 0.5,
+    "mu": 1.1,
+    "riderStyle": "inline",
+    "sources": [
+      "Yamaha MT-09 2021: 189 kg wet, 87.5 kW, rake 25 deg, trail 109 mm, travel 130/122 mm, tyres 120/70ZR17 + 180/55ZR17 (motorcyclespecs.co.za/model/yamaha/yamaha_mt-09_21.html)",
+      "tyre crown = half the tread width (120 and 180 mm tyres)",
+      "estimate: bike + rider centre of mass 0.62 m high, 50% on the front wheel, grip 1.1 (dry road, sport tyres)"
+    ]
   }
 }

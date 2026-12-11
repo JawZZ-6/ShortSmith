@@ -4,6 +4,7 @@ import { groundRule } from './lights.ts';
 import { EFFECTS, isEffect } from './effects.ts';
 import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
+import { BikeRigSchema, type BikeRig } from '../world/rig.ts';
 import { mechanismErrors, mechanismWarnings } from './mechanism-lint.ts';
 import { assetWarnings } from './asset-lint.ts';
 import { access, readFile, stat } from 'node:fs/promises';
@@ -418,7 +419,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
     }
   }
   if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene), ...mechanismWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene, await bikeRigs(parsed.scene)), ...mechanismWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const rule = errors.length ? null : await groundRule(parsed.scene);
   const warn = { ...(allWarnings.length ? { warnings: allWarnings } : {}), ...(rule ? { lights: { ground: rule } } : {}) };
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };
@@ -443,4 +444,19 @@ export async function loadScene(projectId: string): Promise<Scene> {
   if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
   if (errors.length) throw new SceneInvalidError(projectId, errors);
   return resolveEventTimes(parsed.scene);
+}
+
+/** Each bike object's installed rig.json (its real figures for the riding checks), by object id; skips any not found. */
+async function bikeRigs(scene: Scene): Promise<Record<string, BikeRig>> {
+  const out: Record<string, BikeRig> = {};
+  for (const o of scene.objects) {
+    if (!o.bike || o.asset === undefined) continue;
+    try {
+      const { modelPath } = await readAsset(assetIdOf(o.asset));
+      out[o.id] = BikeRigSchema.parse(JSON.parse(await readFile(path.join(path.dirname(modelPath), 'rig.json'), 'utf8')));
+    } catch {
+      // Reported by the asset checks.
+    }
+  }
+  return out;
 }

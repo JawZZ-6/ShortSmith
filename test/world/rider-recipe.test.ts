@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runRecipe } from '../../src/world/recipe.ts';
+import { STYLE_OFFSET } from '../../src/world/bike-physics.ts';
 import { CONTACT_LIMITS, RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
 import { BikeMapSchema } from '../../src/world/manifest.ts';
 import type { BikeRig } from '../../src/world/rig.ts';
@@ -148,8 +149,8 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
 
   it('height is 1.78 m and the clips are named for the bike', () => {
     expect(result.rider!.heightM).toBeCloseTo(1.78, 2);
-    expect(Object.keys(result.rider!.clips).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
-    expect(gltf.animations.map((a) => a.name).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
+    expect(Object.keys(result.rider!.clips).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-hangoff-left', 'ride-toy-hangoff-right', 'ride-toy-leanout-left', 'ride-toy-leanout-right', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
+    expect(gltf.animations.map((a) => a.name).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-hangoff-left', 'ride-toy-hangoff-right', 'ride-toy-leanout-left', 'ride-toy-leanout-right', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
   });
 
   it('helmet rides the head bone and hides no head face inside it', () => {
@@ -234,7 +235,8 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(result.rider!.clips.walk!.strideM).toBeLessThan(2);
   });
 
-  const RIDES = ['ride-toy-neutral', 'ride-toy-tuck', 'ride-toy-footdown'];
+  const STYLED = ['ride-toy-hangoff-right', 'ride-toy-hangoff-left', 'ride-toy-leanout-right', 'ride-toy-leanout-left'];
+  const RIDES = ['ride-toy-neutral', 'ride-toy-tuck', 'ride-toy-footdown', ...STYLED];
   const glb = (v: readonly number[]) => new THREE.Vector3(v[0], v[1], v[2]);
 
   it('palms are on the grips in every riding pose: the middle knuckle just over the middle of each grip', () => {
@@ -295,6 +297,28 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
       expect(p, clip).not.toBeNull();
       expect(p!, clip).toBeLessThanOrEqual(CONTACT_LIMITS.penetration);
     }
+  });
+
+  it('hanging off a right-hander: hips slide right off the seat, head goes further right, the right knee points out', () => {
+    const n = pose('ride-toy-neutral');
+    const h = pose('ride-toy-hangoff-right');
+    expect(h('Bip01 Pelvis').x - n('Bip01 Pelvis').x).toBeGreaterThan(0.06);
+    expect(h('Bip01 Head').x - n('Bip01 Head').x).toBeGreaterThan(0.15);
+    expect(h('Bip01 R Calf').x - n('Bip01 R Calf').x).toBeGreaterThan(0.05);
+    // Mirror image for a left-hander.
+    const l = pose('ride-toy-hangoff-left');
+    expect(l('Bip01 Pelvis').x - n('Bip01 Pelvis').x).toBeLessThan(-0.06);
+    expect(l('Bip01 Head').x - n('Bip01 Head').x).toBeLessThan(-0.15);
+    // The riding physics uses this offset to lean the bike less: the pose and the figure must agree.
+    expect(Math.abs(result.rider!.contact!['ride-toy-hangoff-right']!.bodyOffsetM! - STYLE_OFFSET.hangoff)).toBeLessThan(0.03);
+    expect(Math.abs(result.rider!.contact!['ride-toy-hangoff-left']!.bodyOffsetM! + STYLE_OFFSET.hangoff)).toBeLessThan(0.03);
+  });
+
+  it('leaning out of a right-hander: his upper body stays to the left of the bike\'s middle', () => {
+    const n = pose('ride-toy-neutral');
+    const o = pose('ride-toy-leanout-right');
+    expect(o('Bip01 Head').x - n('Bip01 Head').x).toBeLessThan(-0.08);
+    expect(Math.abs(result.rider!.contact!['ride-toy-leanout-right']!.bodyOffsetM! - STYLE_OFFSET.leanout)).toBeLessThan(0.03);
   });
 
   it('tuck leans further forward than neutral', () => {

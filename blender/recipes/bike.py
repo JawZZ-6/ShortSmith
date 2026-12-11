@@ -27,7 +27,7 @@ def fail(msg):
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC, MAP_FILE, OUT = argv[0], argv[1], argv[2]
 MAP = json.load(open(MAP_FILE, encoding='utf-8'))
-FORK_TRAVEL_M = 0.12
+FORK_TRAVEL_M = float((MAP.get('physics') or {}).get('forkTravelM', 0.12))
 TEXTURE_CAP = 2048
 
 # glTF (Y up) <-> Blender (Z up): glTF (x, y, z) is Blender (x, -z, y).
@@ -290,6 +290,8 @@ rig = {
     'groups': sorted(empties.keys()),
     'maxLeanDeg': MAP.get('maxLeanDeg', 50),
 }
+if MAP.get('physics'):
+    rig['physics'] = MAP['physics']
 json.dump(rig, open(os.path.join(OUT, 'rig.json'), 'w', encoding='utf-8'), indent=2)
 json.dump({'triangles': tris(meshes)}, open(os.path.join(OUT, 'report.json'), 'w', encoding='utf-8'))
 print('SHORTSMITH_EXPORTED')

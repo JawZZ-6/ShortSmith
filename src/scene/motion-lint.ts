@@ -1,6 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { evaluateScene } from '../runtime/evaluate.ts';
 import { bikeEndTime, bikeSpeed, bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
+import { bikeLimits, bikeSim } from '../world/bike-physics.ts';
+import type { BikeRig } from '../world/rig.ts';
 import { clipAt } from '../world/ride.ts';
 import type { CameraShot, Scene } from './schema.ts';
 
@@ -19,34 +21,52 @@ function isStill(c: CameraShot): boolean {
 }
 
 const SLIDESHOW_SHARE = 0.35;
-const MAX_BRAKE_G = 1.1;
-const MAX_ACCEL_G = 0.8;
+/** Margin over a limit before a warning (rounding in the speed keys). */
+const LIMIT_SLACK = 1.02;
+const g1 = (x: number) => x.toFixed(1);
 
-/** Bikes (J's world): corners too tight for the speed, and speed changes no motorbike can make. */
-function bikeWarnings(scene: Scene, add: (path: string, message: string) => void): void {
+/**
+ * Bikes (J's world): what the bike's own figures (rig.json physics; typical ones without an installed bike) say it
+ * cannot do: brake past a stoppie or tyre slide, accelerate past a wheelie, wheelspin or its power, ask the tyres for more
+ * than their grip while braking or accelerating in a corner (the friction circle), go past its top speed, lean past
+ * its limit or steer past its lock.
+ */
+function bikeWarnings(scene: Scene, rigs: Record<string, BikeRig>, add: (path: string, message: string) => void): void {
   scene.objects.forEach((o, i) => {
     if (!o.bike) return;
     const b = o.bike;
-    const keys = b.speed;
-    for (let k = 1; k < keys.length; k++) {
-      const a = (keys[k]!.kmh - keys[k - 1]!.kmh) / 3.6 / (keys[k]!.t - keys[k - 1]!.t) / 9.81;
-      const at = `${+keys[k - 1]!.t.toFixed(2)}s`;
-      if (a < -MAX_BRAKE_G) add(`objects[${i}].bike.speed[${k}]`, `speed change on ${o.id} at ${at} is faster than a motorbike can brake (> ${MAX_BRAKE_G} g): give it more time`);
-      if (a > MAX_ACCEL_G) add(`objects[${i}].bike.speed[${k}]`, `speed change on ${o.id} at ${at} is faster than a motorbike can accelerate (> ${MAX_ACCEL_G} g): give it more time`);
-    }
-    const max = b.maxLeanDeg ?? GENERIC_RIG.maxLeanDeg;
-    let lean = false;
-    let steer = false;
-    for (let t = 0; t <= scene.format.duration + 1e-9; t += 0.1) {
-      const st = bikeState(GENERIC_RIG, b, t);
-      if (st.leanClamped && !lean) {
-        lean = true;
-        add(`objects[${i}].bike`, `lean clamped at ${max}° on ${o.id} at ${+t.toFixed(1)}s: slow down or widen the corner`);
+    const rig = rigs[o.id] ?? GENERIC_RIG;
+    const sim = bikeSim(rig, b);
+    const lim = bikeLimits(sim.specs, rig.wheelbaseM);
+    const max = b.maxLeanDeg ?? rig.maxLeanDeg;
+    const seen = new Set<string>();
+    const once = (key: string, path: string, message: string) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      add(path, message);
+    };
+    for (let t = 0; t <= scene.format.duration + 1e-9; t += 0.05) {
+      const at = `${+t.toFixed(1)}s`;
+      const p = sim.sample(t);
+      const v = bikeSpeed(b, t);
+      if (p.longG < -lim.brakeG * LIMIT_SLACK) {
+        once('brake', `objects[${i}].bike.speed`, `${o.id} brakes at ${g1(-p.longG)} g at ${at}: past what it can do (${g1(lim.brakeG)} g, then ${lim.brakeBy}): give it more time`);
       }
-      if (st.steerClamped && !steer) {
-        steer = true;
-        add(`objects[${i}].bike`, `steering on ${o.id} at ${+t.toFixed(1)}s needs more than ${GENERIC_RIG.steerLockDeg}° of lock: widen the corner`);
+      const acc = lim.accelAt(v);
+      if (p.longG > Math.max(acc.g, 0) * LIMIT_SLACK + 1e-3) {
+        const where = acc.by === 'it runs out of power' ? ` at ${Math.round(v * 3.6)} km/h` : '';
+        once('accel', `objects[${i}].bike.speed`, `${o.id} accelerates at ${g1(p.longG)} g at ${at}: past what it can do (${g1(acc.g)} g${where}, then ${acc.by}): give it more time`);
       }
+      const total = Math.hypot(p.latG, p.longG);
+      if (total > lim.mu * LIMIT_SLACK && Math.abs(p.longG) <= (p.longG < 0 ? lim.brakeG : acc.g) * LIMIT_SLACK && p.latG > 0.05) {
+        const how = p.longG < 0 ? 'braking' : 'accelerating';
+        once('circle', `objects[${i}].bike`, `${o.id} asks the tyres for ${total.toFixed(2)} g at ${at} (${how} ${g1(Math.abs(p.longG))} g while cornering ${g1(p.latG)} g): more than their grip (${lim.mu.toFixed(2)} g); brake or accelerate before the corner, or ease off`);
+      }
+      if (v > lim.topSpeed * LIMIT_SLACK) {
+        once('top', `objects[${i}].bike.speed`, `${o.id} goes ${Math.round(v * 3.6)} km/h at ${at}: faster than its top speed (about ${Math.round((lim.topSpeed * 3.6) / 10) * 10} km/h)`);
+      }
+      if (p.leanClamped) once('lean', `objects[${i}].bike`, `lean clamped at ${max}° on ${o.id} at ${at}: slow down or widen the corner`);
+      if (p.steerClamped) once('steer', `objects[${i}].bike`, `steering on ${o.id} at ${at} needs more than ${rig.steerLockDeg}° of lock: widen the corner`);
     }
     const end = bikeEndTime(b, scene.format.duration);
     if (end !== null) {
@@ -58,7 +78,7 @@ function bikeWarnings(scene: Scene, add: (path: string, message: string) => void
 const HANDS_OFF_DEG = 8;
 
 /** J on a bike: bars turned further than his fitted pose allows, or a foot down while moving. */
-function rideWarnings(scene: Scene, add: (path: string, message: string) => void): void {
+function rideWarnings(scene: Scene, rigs: Record<string, BikeRig>, add: (path: string, message: string) => void): void {
   const { duration } = scene.format;
   scene.objects.forEach((o, i) => {
     (o.attach ?? []).forEach((h, k) => {
@@ -69,7 +89,7 @@ function rideWarnings(scene: Scene, add: (path: string, message: string) => void
       for (let t = h.from; t < Math.min(h.until ?? duration, duration) + 1e-9; t += 0.1) {
         const clip = clipAt(o, t);
         if (!clip?.startsWith('ride-')) continue;
-        const st = bikeState(GENERIC_RIG, bike.bike, t);
+        const st = bikeState(rigs[bike.id] ?? GENERIC_RIG, bike.bike, t);
         if (!hands && Math.abs(st.steer) > (HANDS_OFF_DEG * Math.PI) / 180) {
           hands = true;
           add(`objects[${i}].attach[${k}]`, `J's hands leave the grips when ${bike.id} turns its bars past ${HANDS_OFF_DEG}° at ${+t.toFixed(1)}s: widen the turn or ride it faster`);
@@ -85,13 +105,14 @@ function rideWarnings(scene: Scene, add: (path: string, message: string) => void
 const POP_SECONDS = 0.08;
 const CUT_MARGIN = 0.1;
 
-export function motionWarnings(scene: Scene): MotionWarning[] {
+/** rigs: each bike object's installed rig.json by object id (typical figures for any not given). */
+export function motionWarnings(scene: Scene, rigs: Record<string, BikeRig> = {}): MotionWarning[] {
   const out: MotionWarning[] = [];
   const add = (path: string, message: string) => out.push({ path, message });
   const { duration } = scene.format;
   const shots = scene.camera;
-  bikeWarnings(scene, add);
-  rideWarnings(scene, add);
+  bikeWarnings(scene, rigs, add);
+  rideWarnings(scene, rigs, add);
 
   // 1. Slideshow: too much of the video is held on a frozen camera.
   const still = shots.filter(isStill);

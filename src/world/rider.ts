@@ -55,9 +55,15 @@ export type RidePose = (typeof RIDE_POSES)[number];
 /** The clip J plays to sit on a bike in a pose: ride-<bike slot>-<pose>. */
 export const rideClip = (bikeSlot: string, pose: RidePose) => `ride-${bikeSlot}-${pose}`;
 
-/** Every clip the rider recipe makes for these installed bikes (besides idle and walk). */
+/**
+ * J's cornering poses (rider recipe 3): the scene never names them; the renderer blends the riding clip towards the
+ * bike's rider style for the side it leans to (src/runtime/evaluate.ts).
+ */
+export const STYLE_POSES = ['hangoff-right', 'hangoff-left', 'leanout-right', 'leanout-left'] as const;
+
+/** Every clip the rider recipe makes for these installed bikes. */
 export function riderClipNames(bikeSlots: string[]): string[] {
-  return ['idle', 'walk', ...[...bikeSlots].sort().flatMap((s) => RIDE_POSES.map((p) => rideClip(s, p)))];
+  return ['idle', 'walk', ...[...bikeSlots].sort().flatMap((s) => [...RIDE_POSES, ...STYLE_POSES].map((p) => `ride-${s}-${p}`))];
 }
 
 /** What the rider recipe reads (its input JSON). */
@@ -81,6 +87,8 @@ export interface RiderContact {
   soleL?: number;
   soleR: number;
   seat?: number | null;
+  /** Style poses: how far his body's middle sits off the bike's centreline, m (+ right; a rough centre of mass). */
+  bodyOffsetM?: number;
   /** At a stop: how far the down boot's lowest point is above the ground. */
   groundL?: number;
   penetration: number | null;

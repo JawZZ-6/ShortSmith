@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BikeSpecsSchema } from './bike-specs.ts';
 
 const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -31,5 +32,7 @@ export const BikeRigSchema = z.strictObject({
   maxLeanDeg: z.number(),
   /** Steering lock either side, degrees (older rig.json files lack it: a typical 35°). */
   steerLockDeg: z.number().positive().default(35),
+  /** The real figures for the riding physics (from the map's "physics", recipe 2); typical values fill the gaps. */
+  physics: BikeSpecsSchema.partial().optional(),
 });
 export type BikeRig = z.infer<typeof BikeRigSchema>;

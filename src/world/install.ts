@@ -5,7 +5,8 @@ import { assetDir, type AssetMeta } from '../library/read.ts';
 import { installAsset, listAssets } from '../library/write.ts';
 import { workspaceRoot } from '../config.ts';
 import { scanInbox, type SlotStatus } from './inbox.ts';
-import { loadManifest, loadMap, type WorldManifest, type WorldSlot } from './manifest.ts';
+import { loadManifest, loadMap, WORLD_DIR, type WorldManifest, type WorldSlot } from './manifest.ts';
+import { createHash } from 'node:crypto';
 import { RECIPE_VERSION, runRecipe, type RecipeKind } from './recipe.ts';
 import { fetchRocketbox } from './rocketbox.ts';
 import { RIDER_OFFSETS, type RiderInput } from './rider.ts';
@@ -17,6 +18,8 @@ export function defaultInbox(): string {
 
 interface Opts {
   manifest?: WorldManifest;
+  /** Where the slot maps live (default the plugin's world folder). */
+  worldDir?: string;
   versions?: Record<RecipeKind, string>;
 }
 
@@ -30,7 +33,7 @@ async function installedBikes(): Promise<string[]> {
 /** What J would be fitted to now: each installed bike's download and recipe, and each gear download, by slot id. */
 async function riderFit(slot: WorldSlot, manifest: WorldManifest): Promise<Record<string, string>> {
   const fit: Record<string, string> = {};
-  for (const m of await listAssets()) if (m.canon?.recipe === 'bike') fit[m.canon.slot] = `${m.canon.sourceSha}:${m.canon.recipeVersion}`;
+  for (const m of await listAssets()) if (m.canon?.recipe === 'bike') fit[m.canon.slot] = `${m.canon.sourceSha}:${m.canon.recipeVersion}:${m.canon.mapSha ?? ''}`;
   for (const id of [slot.gear!.helmet, slot.gear!.boots]) fit[id] = manifest.slots.find((x) => x.id === id)?.sha256 ?? '';
   return fit;
 }
@@ -88,8 +91,23 @@ function standalone(slot: WorldSlot): slot is WorldSlot & { recipe: 'bike' | 'st
   return (slot.recipe === 'bike' || slot.recipe === 'static') && !!slot.sha256;
 }
 
-function current(meta: AssetMeta | null, slot: WorldSlot, versions: Record<RecipeKind, string>): boolean {
-  return standalone(slot) && !!meta?.canon && meta.canon.sourceSha === slot.sha256 && meta.canon.recipeVersion === versions[slot.recipe];
+/** A fingerprint of the slot's bike map as it reads now (whitespace and key order don't count), or undefined. */
+function mapSha(slot: WorldSlot, dir = WORLD_DIR): string | undefined {
+  if (slot.recipe !== 'bike' || !slot.map) return undefined;
+  try {
+    return createHash('sha256').update(JSON.stringify(loadMap(slot, dir))).digest('hex');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Why an installed slot is out of date ('' when it is current). */
+function staleness(meta: AssetMeta | null, slot: WorldSlot, versions: Record<RecipeKind, string>, dir?: string): string {
+  if (!standalone(slot) || !meta?.canon) return 'not installed';
+  if (meta.canon.sourceSha !== slot.sha256) return 'installed from another download';
+  if (meta.canon.recipeVersion !== versions[slot.recipe]) return 'installed with an older recipe';
+  if (slot.recipe === 'bike' && meta.canon.mapSha !== mapSha(slot, dir)) return 'its map changed since it was installed';
+  return '';
 }
 
 /** Every slot: installed and current, out of date (newer recipe or another download), or what the inbox says. */
@@ -109,10 +127,11 @@ export async function worldStatus(inbox = defaultInbox(), opts: Opts = {}): Prom
       out.push({ slot: slot.id, state: s.state, file: s.file, message: s.state === 'ready' ? `${slot.title}: ready (installs with J)` : s.message });
       continue;
     }
-    if (current(meta, slot, versions)) out.push({ slot: slot.id, state: 'installed', assetId: meta!.id, message: `${slot.title}: installed` });
+    const why = staleness(meta, slot, versions, opts.worldDir);
+    if (!why) out.push({ slot: slot.id, state: 'installed', assetId: meta!.id, message: `${slot.title}: installed` });
     else if (meta && s.state === 'ready')
-      out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, file: s.file, message: `${slot.title}: installed with an older recipe; run world_install again` });
-    else if (meta) out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, message: `${slot.title}: installed with an older recipe, but ${s.message}` });
+      out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, file: s.file, message: `${slot.title}: ${why}; run world_install again` });
+    else if (meta) out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, message: `${slot.title}: ${why}, but ${s.message}` });
     else out.push({ slot: slot.id, state: s.state, file: s.file, message: s.message });
   }
   for (const s of scan.filter((x) => !x.slot)) out.push({ slot: '', state: s.state, file: s.file, message: s.message });
@@ -136,7 +155,7 @@ export async function installWorld(
   const manifest = opts.manifest ?? loadManifest();
   const versions = opts.versions ?? RECIPE_VERSION;
   const runner = opts.runner ?? runRecipe;
-  const status = await worldStatus(inbox, { manifest, versions });
+  const status = await worldStatus(inbox, { manifest, versions, worldDir: opts.worldDir });
   const rep: InstallReport = { installed: [], upToDate: [], problems: [] };
   for (const slot of manifest.slots) {
     if (opts.only && !opts.only.includes(slot.id)) continue;
@@ -156,7 +175,7 @@ export async function installWorld(
     }
     const work = await mkdtemp(path.join(tmpdir(), 'shortsmith-world-'));
     try {
-      const map = slot.recipe === 'bike' ? loadMap(slot) : null;
+      const map = slot.recipe === 'bike' ? loadMap(slot, opts.worldDir) : null;
       const res = await runner(slot.recipe, st.file!, map, work);
       const files: Record<string, Buffer> = { 'model.glb': await readFile(res.glb) };
       if (res.rig) files['rig.json'] = Buffer.from(JSON.stringify(res.rig, null, 2));
@@ -179,6 +198,7 @@ export async function installWorld(
           sourceSha: slot.sha256,
           recipe: slot.recipe,
           recipeVersion: versions[slot.recipe],
+          ...(slot.recipe === 'bike' ? { mapSha: mapSha(slot, opts.worldDir) } : {}),
           credit: { title: slot.title, author: slot.author, source: slot.source, license: slot.license },
         },
       };

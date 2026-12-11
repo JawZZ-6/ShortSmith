@@ -5,7 +5,8 @@ import type { BikeRig } from '../src/world/rig.ts';
 /**
  * J's-world bikes in the render page (design 2026-12-11 §3): the root's pose comes from evaluateScene; here the moving
  * groups the prep recipe made (grp_*) take their pose for time t. Steering turns grp_steer about the steering axis,
- * the fork slider slides up that axis as the fork compresses, and the wheels roll about their axles.
+ * the fork slider slides up that axis as the fork compresses, the swingarm swings with the rear shock, and the wheels
+ * roll about their axles.
  */
 
 interface Part {
@@ -20,6 +21,7 @@ interface BikeObject {
   slider?: Part;
   wheelFront?: Part;
   wheelRear?: Part;
+  swingarm?: Part;
   /** The steering axis in the steer group's own frame and in the slider's parent frame. */
   axisInParent: THREE.Vector3;
 }
@@ -42,7 +44,7 @@ export function registerBike(_id: string, root: THREE.Object3D, rig: BikeRig, mo
   const axis = new THREE.Vector3(...rig.steerAxis.dir).normalize();
   // The slider's parent is the steer group: express the axis in its rest frame.
   const axisInParent = steer ? axis.clone().applyQuaternion(steer.restQ.clone().invert()) : axis;
-  bikes.push({ rig, motion, steer, slider: part(root, 'forkSlider'), wheelFront: part(root, 'wheelFront'), wheelRear: part(root, 'wheelRear'), axisInParent });
+  bikes.push({ rig, motion, steer, slider: part(root, 'forkSlider'), wheelFront: part(root, 'wheelFront'), wheelRear: part(root, 'wheelRear'), swingarm: part(root, 'swingarm'), axisInParent });
 }
 
 export function applyBikes(t: number): void {
@@ -53,6 +55,8 @@ export function applyBikes(t: number): void {
       b.steer.node.quaternion.copy(b.steer.restQ).premultiply(_q.setFromAxisAngle(axis, st.steer));
     }
     if (b.slider) b.slider.node.position.copy(b.slider.restP).addScaledVector(b.axisInParent, st.forkCompression);
+    // The swingarm turns about its pivot's side-to-side axis (the bike's X) as the rear shock works.
+    if (b.swingarm) b.swingarm.node.quaternion.copy(b.swingarm.restQ).premultiply(_q.setFromAxisAngle(X, st.swingarm));
     if (b.wheelFront) b.wheelFront.node.quaternion.copy(b.wheelFront.restQ).multiply(_q.setFromAxisAngle(X, -st.wheelFront));
     if (b.wheelRear) b.wheelRear.node.quaternion.copy(b.wheelRear.restQ).multiply(_q.setFromAxisAngle(X, -st.wheelRear));
   }

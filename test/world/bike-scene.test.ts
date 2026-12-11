@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluateScene } from '../../src/runtime/evaluate.ts';
 import { SceneSchema, type Scene } from '../../src/scene/schema.ts';
 import { motionWarnings } from '../../src/scene/motion-lint.ts';
-import { bikeState, GENERIC_RIG } from '../../src/world/bike-motion.ts';
+import { bikeRootPose, bikeState, GENERIC_RIG } from '../../src/world/bike-motion.ts';
 import type { BikeRig } from '../../src/world/rig.ts';
 import { applyBikes, registerBike, resetBikes } from '../../render-page/bike.ts';
 
@@ -50,8 +50,13 @@ describe('bikes in a scene', () => {
     const s = scene({ path: [[0, 0, 0], [0, 0, -100]], speed: [{ t: 0, kmh: 50 }, { t: 2, kmh: 0 }] });
     const f = evaluateScene(s, 1).objects.moto!;
     const q = new THREE.Quaternion(...(f.quaternion as [number, number, number, number]));
-    const rear = new THREE.Vector3(0, 0, GENERIC_RIG.wheelbaseM / 2).applyQuaternion(q).add(new THREE.Vector3(...f.position));
-    expect(rear.y).toBeCloseTo(0, 4);
+    // The rear axle on its swingarm (turned about the pivot by the rear suspension) stays one wheel radius up.
+    const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 1);
+    const pivot = new THREE.Vector3(...GENERIC_RIG.swingarmPivot);
+    const axle = new THREE.Vector3(...GENERIC_RIG.axleRear).sub(pivot).applyAxisAngle(new THREE.Vector3(1, 0, 0), st.swingarm).add(pivot);
+    const rear = axle.applyQuaternion(q).add(new THREE.Vector3(...f.position));
+    expect(rear.y).toBeCloseTo(GENERIC_RIG.wheelRadiusRear, 2);
+    expect(st.rearCompression).toBeLessThan(0); // braking unloads the rear: it extends
     const front = new THREE.Vector3(0, 0, -GENERIC_RIG.wheelbaseM / 2).applyQuaternion(q).add(new THREE.Vector3(...f.position));
     expect(front.y).toBeLessThan(0); // the chassis noses down; the fork slider takes it up again
   });
@@ -84,11 +89,38 @@ describe('bikes in a scene', () => {
     expect(w.map((x) => x.message).join('\n')).toMatch(/lean clamped at 50° on moto at [\d.]+s: slow down or widen the corner/);
   });
 
-  it('warns about braking harder than 1.1 g and accelerating harder than 0.8 g', () => {
-    const hard = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -300]], speed: [{ t: 0, kmh: 100 }, { t: 1, kmh: 0 }] }));
-    expect(hard.map((x) => x.message).join('\n')).toMatch(/speed change on moto at 0s is faster than a motorbike can brake \(> 1.1 g\)/);
-    const launch = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -300]], speed: [{ t: 0, kmh: 0 }, { t: 1, kmh: 60 }] }));
-    expect(launch.map((x) => x.message).join('\n')).toMatch(/faster than a motorbike can accelerate \(> 0.8 g\)/);
+  it('braking 100 to 0 km/h in 2 s (1.4 g) is past the stoppie / tyre limit', () => {
+    const w = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -300]], speed: [{ t: 0, kmh: 100 }, { t: 2, kmh: 0 }] }));
+    expect(w.map((x) => x.message).join('\n')).toMatch(/moto brakes at 1.4 g at 0s: past what it can do \(1.1 g, then the tyres slide\): give it more time/);
+  });
+
+  it('0 to 100 km/h in 1.5 s (1.9 g) is past the wheelie / grip limit', () => {
+    const w = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -300]], speed: [{ t: 0, kmh: 0 }, { t: 1.5, kmh: 100 }] }));
+    expect(w.map((x) => x.message).join('\n')).toMatch(/moto accelerates at 1.9 g at 0s: past what it can do \(1.1 g, then the rear tyre spins\): give it more time/);
+  });
+
+  it('at high speed the power is the limit: 150 to 200 km/h in 2 s', () => {
+    const w = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -400]], speed: [{ t: 0, kmh: 150 }, { t: 2, kmh: 200 }] }));
+    expect(w.map((x) => x.message).join('\n')).toMatch(/moto accelerates at 0.7 g at 0s: past what it can do \(0.\d g at 150 km\/h, then it runs out of power\)/);
+  });
+
+  it('braking at 0.8 g while leaned over 40° is past the tyres\' grip (friction circle)', () => {
+    // Steady 40° corner: v² = g r tan 40°, r 40 m.
+    const v = Math.sqrt(9.81 * 40 * Math.tan((40 * Math.PI) / 180)) * 3.6;
+    const w = motionWarnings(scene({ path: circle(40, 64, 0.95), speed: [{ t: 0, kmh: v }, { t: 2, kmh: v }, { t: 2 + v / 3.6 / (0.8 * 9.81) / 3, kmh: (v * 2) / 3 }] }));
+    expect(w.map((x) => x.message).join('\n')).toMatch(/moto asks the tyres for 1\.1[1-9] g at [\d.]+s \(braking 0.8 g while cornering 0.8 g\): more than their grip \(1.10 g\)/);
+  });
+
+  it('a speed above the bike\'s top speed is flagged', () => {
+    const w = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -2000]], speed: [{ t: 0, kmh: 300 }] }));
+    expect(w.map((x) => x.message).join('\n')).toMatch(/moto goes 300 km\/h at 0s: faster than its top speed \(about 2\d\d km\/h\)/);
+  });
+
+  it('uses the installed bike\'s own figures when given its rig', () => {
+    const slow: BikeRig = { ...GENERIC_RIG, physics: { ...GENERIC_RIG.physics, powerKw: 15 } };
+    const s = scene({ path: [[0, 0, 0], [0, 0, -400]], speed: [{ t: 0, kmh: 60 }, { t: 3, kmh: 100 }] });
+    expect(motionWarnings(s).filter((x) => /accelerates/.test(x.message))).toEqual([]);
+    expect(motionWarnings(s, { moto: slow }).map((x) => x.message).join('\n')).toMatch(/moto accelerates at 0.4 g at 0s: past what it can do \(0.\d g at 60 km\/h, then it runs out of power\)/);
   });
 
   it('a normal ride gives no bike warnings', () => {
@@ -144,5 +176,74 @@ describe('bike parts in the render page', () => {
     const slider = root.getObjectByName('grp_forkSlider')!;
     expect(slider.position.length()).toBeCloseTo(c, 6);
     expect(slider.position.clone().normalize().dot(new THREE.Vector3(...(rig.steerAxis.dir as V3)))).toBeCloseTo(1, 6);
+  });
+});
+
+describe('J leans his body into corners with the bike', () => {
+  // A right-hand circle: circle() turns towards +X from heading +X... use a right turn from heading −Z.
+  const right: V3[] = Array.from({ length: 48 }, (_, i) => {
+    const a = (i / 47) * 1.8 * Math.PI;
+    return [30 - 30 * Math.cos(a), 0, -30 * Math.sin(a)] as V3;
+  });
+  const clips = {
+    rider: Object.fromEntries(['ride-bike-naked-neutral', 'ride-bike-naked-hangoff-right', 'ride-bike-naked-hangoff-left', 'ride-bike-naked-leanout-right', 'ride-bike-naked-leanout-left'].map((c) => [c, { duration: 0.033 }])),
+  };
+  function ride(riderStyle?: string): Scene {
+    return SceneSchema.parse({
+      version: 1,
+      format: { width: 1080, height: 1920, fps: 30, duration: 6 },
+      objects: [
+        { id: 'moto', asset: 'lib:bike-naked', transform: { position: [0, 0, 0] }, bike: { path: right, speed: [{ t: 0, kmh: 50 }], ...(riderStyle ? { riderStyle } : {}) } },
+        { id: 'rider', asset: 'lib:j', transform: { position: [0, 0, 0] }, attach: [{ to: 'moto', from: 0 }], animation: { clip: 'ride-bike-naked-neutral' } },
+      ],
+      camera: [{ shot: 's1', from: 0, to: 6, type: 'static', position: [0, 2, 8], lookAt: 'moto' }],
+    });
+  }
+  const weights = (s: Scene, t: number) => Object.fromEntries((evaluateScene(s, t, { clips }).objects.rider!.clips ?? []).map((c) => [c.clip, c.weight]));
+
+  it('hanging off: deep in a right-hander he plays the hang-off-right pose, on the straight the neutral one', () => {
+    const w = weights(ride('hangoff'), 3);
+    expect(w['ride-bike-naked-hangoff-right']).toBeCloseTo(1, 2);
+    expect(w['ride-bike-naked-neutral'] ?? 0).toBeCloseTo(0, 2);
+    const w0 = weights(ride('hangoff'), 0);
+    expect(w0['ride-bike-naked-neutral']).toBeCloseTo(1, 3);
+  });
+
+  it('leaning out uses the lean-out pose; riding in line adds nothing', () => {
+    expect(weights(ride('leanout'), 3)['ride-bike-naked-leanout-right']).toBeCloseTo(1, 2);
+    expect(Object.keys(weights(ride(), 3))).toEqual(['ride-bike-naked-neutral']);
+  });
+
+  it('leaves the clips alone when the J model has no style poses (an older install)', () => {
+    const s = ride('hangoff');
+    const old = { rider: { 'ride-bike-naked-neutral': { duration: 0.033 } } };
+    expect((evaluateScene(s, 3, { clips: old }).objects.rider!.clips ?? []).map((c) => c.clip)).toEqual(['ride-bike-naked-neutral']);
+  });
+});
+
+describe('leaned tyres roll on their crowns', () => {
+  it('in a steady corner the tyre crown centre sits its crown radius above the ground, right over the path', () => {
+    const r = 30;
+    const path: V3[] = Array.from({ length: 60 }, (_, i) => {
+      const a = (i / 59) * 1.5 * Math.PI;
+      return [r - r * Math.cos(a), 0, -r * Math.sin(a)] as V3;
+    });
+    const b = { path, speed: [{ t: 0, kmh: 50 }] };
+    const t = 4;
+    const pose = bikeRootPose(GENERIC_RIG, b, t);
+    const st = pose.state;
+    expect((st.lean * 180) / Math.PI).toBeGreaterThan(25);
+    const crownT = (GENERIC_RIG.physics!.tyreCrownFrontM! + GENERIC_RIG.physics!.tyreCrownRearM!) / 2;
+    const q = new THREE.Quaternion(...pose.quaternion);
+    // The crown centre under the middle of the wheelbase, in the bike's frame (suspension pitch is tiny here).
+    const c = new THREE.Vector3(0, crownT, 0).applyQuaternion(q).add(new THREE.Vector3(...pose.position));
+    // Less the suspension squatting under the cornering load (along the leaned bike's up).
+    const rake = Math.acos(GENERIC_RIG.steerAxis.dir[1] / Math.hypot(...GENERIC_RIG.steerAxis.dir));
+    const drop = (st.rearCompression + st.forkCompression * Math.cos(rake)) / 2;
+    expect(c.y).toBeCloseTo(crownT - drop * Math.cos(st.lean), 2);
+    expect(Math.hypot(c.x - st.position[0], c.z - st.position[2])).toBeLessThan(0.01);
+    // And the bike's middle sits to the outside of the path (left of a right-hander) by about t·sin(lean) (plus the squat's share).
+    const side = Math.hypot(pose.position[0] - st.position[0], pose.position[2] - st.position[2]);
+    expect(side).toBeCloseTo((crownT + drop) * Math.sin(st.lean), 2);
   });
 });

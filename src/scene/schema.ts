@@ -278,7 +278,9 @@ export const ObjectSchema = z.strictObject({
    * Rides a J's-world bike (a canon bike asset with a rig) along a ground path at a speed that changes over time: the
    * wheels roll without slipping, it steers and leans into corners (from speed and curvature), and the fork dives when
    * it brakes. path: points on the ground (metres, at least 2). speed: { t (s), kmh } keys, linear between them.
-   * maxLeanDeg caps the lean (default the bike's own). Replaces the object's position and heading.
+   * maxLeanDeg caps the lean (default the bike's own). riderStyle is how J rides the corners: inline (body with the bike),
+   * hangoff (body off the inside: the bike leans less for the same corner) or leanout (body upright, bike pushed down:
+   * leans more); default the bike's own. Replaces the object's position and heading.
    */
   bike: z
     .strictObject({
@@ -288,6 +290,7 @@ export const ObjectSchema = z.strictObject({
         .min(1, 'give at least one speed key')
         .refine((k) => k.every((x, i) => i === 0 || x.t > k[i - 1]!.t), 'speed keys need increasing t'),
       maxLeanDeg: z.number().min(0).max(65).optional(),
+      riderStyle: z.enum(['inline', 'hangoff', 'leanout']).optional(),
     })
     .optional(),
   /** Cutaways, ghosting, isolation and highlights of this object's parts, in order (later ones apply on top). */

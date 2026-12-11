@@ -92,6 +92,24 @@ describe('installWorld', () => {
     expect((await readAsset('bike-naked')).meta.canon!.recipeVersion).toBe('999');
   });
 
+  it('an edited bike map makes the bike out of date and reinstalls it (with J refitted after)', async () => {
+    const m = await manifest();
+    const worldDir = path.join(ws.home, 'world-src');
+    await mkdir(path.join(worldDir, 'maps'), { recursive: true });
+    const src = path.join(import.meta.dirname, '../../world/maps/bike-naked.json');
+    await copyFile(src, path.join(worldDir, 'maps/bike-naked.json'));
+    await installWorld(inbox, { manifest: m, runner: fake, worldDir });
+    expect((await worldStatus(inbox, { manifest: m, worldDir })).find((s) => s.slot === 'bike-naked')!.state).toBe('installed');
+    const map = JSON.parse(await readFile(src, 'utf8'));
+    await writeFile(path.join(worldDir, 'maps/bike-naked.json'), JSON.stringify({ ...map, maxLeanDeg: 48 }));
+    const st = (await worldStatus(inbox, { manifest: m, worldDir })).find((s) => s.slot === 'bike-naked')!;
+    expect(st.state).toBe('out-of-date');
+    expect(st.message).toMatch(/its map changed/);
+    calls = [];
+    expect((await installWorld(inbox, { manifest: m, runner: fake, worldDir })).installed).toEqual(['bike-naked']);
+    expect(calls).toEqual(['bike:bike.glb']);
+  });
+
   it('a changed file is not installed and the report says why', async () => {
     const m = await manifest();
     await writeFile(path.join(inbox, 'bike.glb'), Buffer.concat([await readFile(path.join(inbox, 'bike.glb')), Buffer.alloc(4)]));

@@ -18,6 +18,7 @@ describe('rider placement', () => {
     expect(p[1]).toBeCloseTo(0.914, 6);
   });
   it('clip names', () => {
-    expect(riderClipNames(['b', 'a'])).toEqual(['idle', 'walk', 'ride-a-neutral', 'ride-a-tuck', 'ride-a-footdown', 'ride-b-neutral', 'ride-b-tuck', 'ride-b-footdown']);
+    const poses = ['neutral', 'tuck', 'footdown', 'hangoff-right', 'hangoff-left', 'leanout-right', 'leanout-left'];
+    expect(riderClipNames(['b', 'a'])).toEqual(['idle', 'walk', ...poses.map((p) => `ride-a-${p}`), ...poses.map((p) => `ride-b-${p}`)]);
   });
 });

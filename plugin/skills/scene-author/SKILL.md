@@ -262,8 +262,18 @@ the chassis noses down and the fork dives when it brakes.
             "speed": [{ "t": 0, "kmh": 0 }, { "t": 3, "kmh": 45 }, { "t": 5, "kmh": 30 }] } }
 ```
 
-- Real numbers: a bike brakes at up to about 1 g and pulls away at up to about 0.8 g; validate_scene warns beyond that.
-  A corner that needs more than about 50° of lean is too tight for the speed: slow down or widen it.
+- The riding is real physics, worked out from each bike's spec sheet (mass, power, rake, travel, tyre widths): the bike
+  leans in a moment before the bend and steers briefly the other way first (countersteer), leans a little more than the
+  textbook atan(v²/gr) because its tyres are round, squats in corners, dives braking, and at a stop leans onto J's left
+  foot. These are teaching videos, so keep the speeds possible: validate_scene warns when a speed change is past what that
+  bike can do (stoppie or skid braking, wheelie, wheelspin or out of power accelerating), when braking or accelerating
+  in a corner asks the tyres for more grip than they have, above its top speed, and when a corner needs more than about
+  50° of lean. Fix the numbers it names; never ship a warning in a riding shot.
+- `riderStyle`: `inline` (default, body with the bike), `hangoff` (track style: J's hips slide off the inside and the
+  bike leans less for the same corner) or `leanout` (supermoto style: J stays upright and pushes the bike down: it leans
+  more). J's body moves into the style by itself as the bike leans; never pick those poses by clip name.
+- Space path points evenly (about 1 to 5 m apart); a long gap next to a short one bends the line the wrong way for a
+  moment.
 - A parked bike: one speed key of 0 km/h.
 - Make the path long enough for the ride, or end with a 0 km/h key: a bike that runs out of path stops dead there, and validate_scene warns. Steering turns at most about 35°: a hairpin at walking pace, not a 3 m right angle at speed.
 - Credits: the final render writes `out/credits.txt` for every CC BY model in the scene (J's world and others); tell the user to paste it into the description.

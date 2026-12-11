@@ -32,6 +32,8 @@ export const AssetMetaSchema = z.object({
       sourceSha: z.string(),
       recipe: z.enum(['bike', 'static', 'rider']),
       recipeVersion: z.string(),
+      /** Bike: a fingerprint of the map it was prepared with (an edited map makes it out of date). */
+      mapSha: z.string().optional(),
       /** Rider: the bikes his riding clips were fitted to. */
       bikes: z.array(z.string()).optional(),
       /** Rider: what he was fitted to, slot id -> stamp (a bike's download sha and recipe version, a gear download's sha). */

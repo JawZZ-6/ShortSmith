@@ -49,21 +49,25 @@ describe('bike motion', () => {
     expect(-Math.sin(s.heading)).toBeCloseTo(1, 5);
   });
 
-  it('a right-hand circle of 20 m at 36 km/h leans right by atan(v^2 / g r)', () => {
+  it('a right-hand circle of 20 m at 36 km/h: the bike + rider lean atan(v^2 / g r), the bike a little more for its tyres', () => {
     const s = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 36 }] }, 3);
     const want = Math.atan(100 / (20 * G));
-    expect(Math.abs(s.lean - want)).toBeLessThan((0.5 * Math.PI) / 180);
+    expect(Math.abs(s.combinedLean - want)).toBeLessThan(0.005); // the path is 48 points on the circle
+    // Typical figures: tyre crown (0.06 + 0.09) / 2, centre of mass 0.62 m.
+    const t = 0.075;
+    const bike = want + Math.asin((t * Math.sin(want)) / (0.62 - t));
+    expect(Math.abs(s.lean - bike)).toBeLessThan((0.5 * Math.PI) / 180);
     expect(s.lean).toBeGreaterThan(0);
     expect(s.steer).toBeLessThan(0); // steering into a right turn
     expect(s.leanClamped).toBe(false);
   });
 
   it('too fast for the corner: lean clamps at maxLeanDeg', () => {
-    const s = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }] }, 0.6);
-    expect(s.lean).toBeCloseTo((50 * Math.PI) / 180, 6);
+    const s = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }] }, 2);
+    expect(s.lean).toBeCloseTo((50 * Math.PI) / 180, 3);
     expect(s.leanClamped).toBe(true);
-    const tight = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }], maxLeanDeg: 30 }, 0.6);
-    expect(tight.lean).toBeCloseTo((30 * Math.PI) / 180, 6);
+    const tight = bikeState(rig, { path: circle(20), speed: [{ t: 0, kmh: 150 }], maxLeanDeg: 30 }, 2);
+    expect(tight.lean).toBeCloseTo((30 * Math.PI) / 180, 3);
   });
 
   it('braking dives the fork, within its travel, and pitches the nose down', () => {
@@ -105,7 +109,7 @@ describe('bike motion', () => {
     for (const t of [7, 10]) {
       const s = bikeState(rig, b, t);
       expect(s.speed).toBe(0);
-      expect((s.lean * 180) / Math.PI).toBeCloseTo(-8, 6);
+      expect((s.lean * 180) / Math.PI).toBeCloseTo(-8, 2);
       expect(Math.abs(s.steer)).toBeLessThan(1e-9);
     }
   });

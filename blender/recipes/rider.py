@@ -525,6 +525,58 @@ def bend_spine(angle):
         update()
 
 
+def roll_spine(angle):
+    """Rolls the spine about J's forward axis (+Y): + tips his head towards +X (his right)."""
+    fwd = Vector((0, 1, 0))
+    for n in ('Spine', 'Spine1', 'Spine2'):
+        pb = ARM.pose.bones[PRE + n]
+        head = ARM.matrix_world @ pb.head
+        w = ARM.matrix_world @ pb.matrix
+        r = Matrix.Translation(head) @ Matrix.Rotation(angle / 3, 4, fwd) @ Matrix.Translation(-head)
+        pb.matrix = ARM.matrix_world.inverted() @ (r @ w)
+        update()
+
+
+# Cornering styles (on top of neutral), for a turn to J's right or left. hangoff: hips slide off the seat to the inside
+# and the upper body leans in, the inside knee points out at the road; leanout: the upper body stays upright while the
+# bike leans under him (rolled to the outside of the bike), knees in. shift: hips sideways (m, + inside); roll: upper
+# body towards the inside; knee: how much further out the inside knee points; head: share of the roll the head takes back.
+STYLES = {
+    'hangoff': {'shift': 0.12, 'roll': math.radians(22), 'bend': math.radians(8), 'knee': 2.4, 'head': 0.4},
+    'leanout': {'shift': -0.04, 'roll': math.radians(-25), 'bend': 0.0, 'knee': 0.0, 'head': 0.0},
+}
+STYLE_POSES = [f'{st}-{turn}' for st in STYLES for turn in ('right', 'left')]
+
+
+# Body segment mass shares (Dempster, via Winter's Biomechanics tables) and the bones whose heads bound each segment.
+SEGMENTS = [(0.081, 'Head', 'Head'), (0.497, 'Pelvis', 'Neck')] + [
+    seg for s_ in ('L', 'R') for seg in (
+        (0.028, f'{s_} UpperArm', f'{s_} Forearm'), (0.016, f'{s_} Forearm', f'{s_} Hand'), (0.006, f'{s_} Hand', f'{s_} Hand'),
+        (0.100, f'{s_} Thigh', f'{s_} Calf'), (0.0465, f'{s_} Calf', f'{s_} Foot'), (0.0145, f'{s_} Foot', f'{s_} Foot'))]
+
+
+def body_com():
+    """J's centre of mass in the current pose (world), from the segment shares above."""
+    tot = Vector((0, 0, 0))
+    m = 0.0
+    for w, a, b in SEGMENTS:
+        if a == b == 'Head':
+            c = (posed_w('Head') + ARM.matrix_world @ ARM.pose.bones[PRE + 'Head'].tail) / 2
+        else:
+            c = (posed_w(a) + posed_w(b)) / 2
+        tot += w * c
+        m += w
+    return tot / m
+
+
+def style_of(pose):
+    """(style, inside side 'L'/'R') for a cornering pose, else (None, None)."""
+    if pose in STYLE_POSES:
+        st, turn = pose.split('-')
+        return STYLES[st], ('R' if turn == 'right' else 'L')
+    return None, None
+
+
 def empty(name, pos):
     e = bpy.data.objects.new(name, None)
     e.location = pos
@@ -830,7 +882,12 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
         hz = min(sp[2] + OFF['hipRangeM'][1], max(sp[2] + OFF['hipRangeM'][0], grip_z + OFF['hipToGripM']))
         seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], sp[1] + OFF['pelvis'][1], hz])
     seat = seat + Vector((0, 0, pelvis_dz))
+    style, inside = style_of(pose)
+    if style:
+        seat = seat + side_out(inside) * style['shift']
     place_bone('Pelvis', seat)
+    if style:
+        roll_spine(style['roll'] * side_out(inside).x)
     # Hands: the middle knuckle just over each grip's axis; the wrist follows from the hand's grip frame.
     hands = {}
     for s, side in (('L', 'Left'), ('R', 'Right')):
@@ -866,6 +923,9 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
     if pose == 'tuck':
         bend_spine(math.radians(25))
         bend += math.radians(25)
+    if style and style['bend']:
+        bend_spine(style['bend'])
+        bend += style['bend']
     # A rider looks up the road: lift the head back against the bend, leaving it a little bowed.
     lift = min(max(bend - math.radians(10), 0.0), math.radians(60))
     hb = ARM.pose.bones[PRE + 'Head']
@@ -873,6 +933,12 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
     r = Matrix.Translation(hp) @ Matrix.Rotation(lift, 4, Vector((1, 0, 0))) @ Matrix.Translation(-hp)
     hb.matrix = ARM.matrix_world.inverted() @ (r @ (ARM.matrix_world @ hb.matrix))
     update()
+    if style and style['head']:
+        # Eyes back towards level: the head takes back part of the body's roll.
+        hp = ARM.matrix_world @ hb.head
+        r = Matrix.Translation(hp) @ Matrix.Rotation(-style['roll'] * style['head'] * side_out(inside).x, 4, Vector((0, 1, 0))) @ Matrix.Translation(-hp)
+        hb.matrix = ARM.matrix_world.inverted() @ (r @ (ARM.matrix_world @ hb.matrix))
+        update()
     made = []
     for s in ('L', 'R'):
         out = side_out(s)
@@ -881,7 +947,8 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
         made += ik(f'{s} Forearm', w, (sh + w) / 2 + out * 0.4 + Vector((0, -0.1, -0.3)))
         hip = posed_w(f'{s} Thigh')
         a = feet[s][1]
-        made += ik(f'{s} Calf', a, (hip + a) / 2 + Vector((0, 0.5, 0.1)) + out * knee_out)
+        k_out = knee_out + (style['knee'] if style and s == inside else 0.0)
+        made += ik(f'{s} Calf', a, (hip + a) / 2 + Vector((0, 0.5, 0.1)) + out * k_out)
     update()
     for s in ('L', 'R'):
         knuckle, wrist, f, t, u = hands[s]
@@ -909,7 +976,6 @@ def settle(slot, rig, pose, knee_out=0.6, slide=0.12):
         return m, c, (None if gap is None else gap + SEAT_SINK)
 
     made, contact, err = at(0.0)
-    if os.environ.get("RIDER_DEBUG"): print("DEBUG settle0", pose, slide, err)
     if err is None or abs(err) < 0.004:
         return made, contact, 0.0
     lo, hi = (-0.15, 0.0) if err > 0 else (0.0, 0.15)  # floating: lower him; sunk: raise him
@@ -919,7 +985,6 @@ def settle(slot, rig, pose, knee_out=0.6, slide=0.12):
         for e in made:
             bpy.data.objects.remove(e, do_unlink=True)
         made, contact, err = at(dz)
-        if os.environ.get("RIDER_DEBUG"): print("DEBUG settle", pose, slide, round(dz, 4), err)
         if err is None or abs(err) < 0.004:
             break
         if err > 0:
@@ -969,7 +1034,7 @@ def fit(slot, rig, pose):
 
 CONTACT = {}
 for slot, rig in sorted(CFG['bikes'].items()):
-    for pose in ('neutral', 'tuck', 'footdown'):
+    for pose in ['neutral', 'tuck', 'footdown'] + STYLE_POSES:
         made, contact, pen = fit(slot, rig, pose)
         name = f'ride-{slot}-{pose}'
         bad = []
@@ -980,6 +1045,9 @@ for slot, rig in sorted(CFG['bikes'].items()):
         if bad:
             fail(f'J does not sit right on {slot} in the {pose} pose: ' + ', '.join(bad))
         CONTACT[name] = {k: (round(v, 4) if v is not None else None) for k, v in contact.items()}
+        if pose in STYLE_POSES:
+            # How far his centre of mass sits off the bike's centreline (+ his right).
+            CONTACT[name]['bodyOffsetM'] = round(body_com().x, 4)
         bpy.context.scene.frame_set(1)
         act = bake_pose(1, 2)
         push(act, name)

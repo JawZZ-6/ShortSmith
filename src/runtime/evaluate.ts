@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { bikeRootPose, GENERIC_RIG } from '../world/bike-motion.ts';
+import { bikeRootPose, bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
+import { bikeSim } from '../world/bike-physics.ts';
 import type { BikeRig } from '../world/rig.ts';
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
 import { lerp, mulberry32, progress } from './ease.ts';
@@ -224,6 +225,35 @@ function animationClips(o: SceneObject, t: number, ctx: EvaluateContext): { clip
   return out.map((c) => ({ ...c, time: Math.round(c.time * 1e9) / 1e9 }));
 }
 
+/**
+ * J on a bike that is ridden hanging off or leaning out: his riding clip blends towards that style's pose for the side
+ * the bike leans to (ride-<slot>-hangoff-right ...), by how far the bike is leaned over (the bike's `hang`). Only when
+ * his model has those poses (older installs do not).
+ */
+function withRidingStyle(scene: Scene, o: SceneObject, t: number, ctx: EvaluateContext, clips: { clip: string; time: number; weight: number }[]) {
+  const hold = o.attach?.find((h) => h.from <= t && (h.until === undefined || t < h.until));
+  const bike = hold && scene.objects.find((x) => x.id === hold.to);
+  if (!bike?.bike) return clips;
+  const rig = ctx.bikes?.[bike.id] ?? GENERIC_RIG;
+  const style = bikeSim(rig, bike.bike).style;
+  if (style === 'inline') return clips;
+  const hang = bikeState(rig, bike.bike, t).hang;
+  if (Math.abs(hang) < 1e-4) return clips;
+  const out = [];
+  for (const c of clips) {
+    const m = /^ride-(.+)-(neutral|tuck)$/.exec(c.clip);
+    const pose = m && `ride-${m[1]}-${style}-${hang > 0 ? 'right' : 'left'}`;
+    if (!pose || !ctx.clips?.[o.id]?.[pose]) {
+      out.push(c);
+      continue;
+    }
+    const w = Math.abs(hang);
+    if (w < 1) out.push({ ...c, weight: c.weight * (1 - w) });
+    out.push({ clip: pose, time: 0, weight: c.weight * w });
+  }
+  return out;
+}
+
 export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}): FrameState {
   // Pass 1: position, scale, opacity (no motion depends on another object's rotation).
   const positions = new Map<string, Vector3>();
@@ -315,7 +345,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
     const { scale, opacity } = partial.get(o.id)!;
     const frame: ObjectFrame = { position: tuple3(pos), quaternion: [q.x, q.y, q.z, q.w], scale: tuple3(scale), opacity };
     if (o.animation) {
-      frame.clips = animationClips(o, t, ctx);
+      frame.clips = withRidingStyle(scene, o, t, ctx, animationClips(o, t, ctx));
       frame.clipTime = frame.clips[frame.clips.length - 1].time;
     }
     objects[o.id] = frame;
