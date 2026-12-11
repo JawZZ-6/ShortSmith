@@ -53,4 +53,21 @@ describe('world manifest', () => {
   it('map defaults maxLeanDeg to 50', () => {
     expect(BikeMapSchema.parse(map).maxLeanDeg).toBe(50);
   });
+
+  it('manifest parses the j and gear slots', () => {
+    const m = loadManifest();
+    const j = m.slots.find((s) => s.id === 'j')!;
+    expect(j.kind).toBe('rider');
+    expect(j.license).toBe('MIT');
+    expect(j.files!.length).toBe(8);
+    expect(j.gear).toEqual({ helmet: 'gear-helmet', boots: 'gear-boots' });
+    for (const id of ['gear-helmet', 'gear-boots']) expect(m.slots.find((s) => s.id === id)!.recipe).toBe('gear');
+  });
+
+  it('MIT only for the rider', () => {
+    const r = WorldSlotSchema.safeParse({ ...slot, id: 'garage', kind: 'set', recipe: 'static', map: undefined, license: 'MIT' });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error!.issues)).toMatch(/MIT/);
+  });
 });
+

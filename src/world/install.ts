@@ -31,8 +31,13 @@ export async function findCanon(slot: string): Promise<AssetMeta | null> {
   return (await listAssets()).find((m) => m.canon?.slot === slot) ?? null;
 }
 
+/** Slots prepared and installed on their own (gear installs with J, J with his own recipe). */
+function standalone(slot: WorldSlot): slot is WorldSlot & { recipe: 'bike' | 'static'; sha256: string } {
+  return (slot.recipe === 'bike' || slot.recipe === 'static') && !!slot.sha256;
+}
+
 function current(meta: AssetMeta | null, slot: WorldSlot, versions: Record<RecipeKind, string>): boolean {
-  return !!meta?.canon && meta.canon.sourceSha === slot.sha256 && meta.canon.recipeVersion === versions[slot.recipe];
+  return standalone(slot) && !!meta?.canon && meta.canon.sourceSha === slot.sha256 && meta.canon.recipeVersion === versions[slot.recipe];
 }
 
 /** Every slot: installed and current, out of date (newer recipe or another download), or what the inbox says. */
@@ -43,7 +48,8 @@ export async function worldStatus(inbox = defaultInbox(), opts: Opts = {}): Prom
   const out: WorldSlotReport[] = [];
   for (const slot of manifest.slots) {
     const meta = await findCanon(slot.id);
-    const s = scan.find((x) => x.slot === slot.id)!;
+    const s = scan.find((x) => x.slot === slot.id);
+    if (!s) continue; // the rider (J): reported by its own installer
     if (current(meta, slot, versions)) out.push({ slot: slot.id, state: 'installed', assetId: meta!.id, message: `${slot.title}: installed` });
     else if (meta && s.state === 'ready')
       out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, file: s.file, message: `${slot.title}: installed with an older recipe; run world_install again` });
@@ -72,6 +78,7 @@ export async function installWorld(inbox = defaultInbox(), opts: Opts & { only?:
   const rep: InstallReport = { installed: [], upToDate: [], problems: [] };
   for (const slot of manifest.slots) {
     if (opts.only && !opts.only.includes(slot.id)) continue;
+    if (!standalone(slot)) continue;
     const st = status.find((s) => s.slot === slot.id)!;
     if (st.state === 'installed') {
       rep.upToDate.push(slot.id);

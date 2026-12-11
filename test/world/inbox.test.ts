@@ -95,4 +95,12 @@ describe('scanInbox', () => {
     const st = await scanInbox(path.join(dir, 'nope'), manifest('1'.repeat(64)));
     expect(st.every((s) => s.state === 'missing')).toBe(true);
   });
+
+  it('the rider slot is not looked for in the inbox (the plugin downloads it)', async () => {
+    const m = manifest('1'.repeat(64));
+    const withJ = WorldManifestSchema.parse({ ...m, slots: [...m.slots, { id: 'j', kind: 'rider', recipe: 'rider', license: 'MIT', title: 'J', author: 'Microsoft', source: 'https://github.com/microsoft/Microsoft-Rocketbox', commit: 'abc', heightM: 1.78, gear: { helmet: 'h', boots: 'b' }, paint: { helmet: '#000000', glass: '#000000' }, files: [{ path: 'a.fbx', sha256: '2'.repeat(64) }] }] });
+    const st = await scanInbox(dir, withJ);
+    expect(st.map((s) => s.slot)).not.toContain('j');
+  });
 });
+

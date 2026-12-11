@@ -107,6 +107,7 @@ export async function scanInbox(dir: string, manifest: WorldManifest): Promise<S
   }
   const out: SlotStatus[] = [];
   for (const slot of manifest.slots) {
+    if (slot.kind === 'rider') continue; // downloaded by the plugin itself (rocketbox.ts)
     const hit = bySource.get(slot.source);
     if (!hit) {
       out.push({ slot: slot.id, state: 'missing', message: `Not in ${dir}: download "${slot.title}" (GLB) from ${slot.source}` });

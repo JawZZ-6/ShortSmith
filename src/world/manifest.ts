@@ -10,23 +10,44 @@ import { ROOT } from '../version.ts';
 
 export const WORLD_DIR = path.join(ROOT, 'world');
 
-const LICENSES = ['CC-BY-4.0', 'CC0-1.0'] as const;
+const LICENSES = ['CC-BY-4.0', 'CC0-1.0', 'MIT'] as const;
 const LICENSE_MSG = 'only CC-BY-4.0 or CC0-1.0 can go on a monetised channel (NonCommercial and other licences are refused)';
+const hex = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 in lowercase hex');
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const WorldSlotSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z0-9-]+$/, 'use lowercase letters, digits and "-"'),
-    kind: z.enum(['bike', 'engine', 'set', 'prop', 'gear', 'place']),
+    kind: z.enum(['bike', 'engine', 'set', 'prop', 'gear', 'place', 'rider']),
     /** The Sketchfab page; matched against asset.extras.source inside the downloaded GLB. */
     source: z.url(),
     title: z.string().min(1),
     author: z.string().min(1),
     license: z.string().refine((l) => (LICENSES as readonly string[]).includes(l), LICENSE_MSG),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 in lowercase hex'),
-    recipe: z.enum(['bike', 'static']),
+    /** SHA-256 of the download (not for the rider, whose files are pinned one by one). */
+    sha256: hex.optional(),
+    /** bike / static: prepared and installed alone. gear: worn by J, installed with him. rider: J himself. */
+    recipe: z.enum(['bike', 'static', 'gear', 'rider']),
     /** Map file, relative to world/ (required for bikes). */
     map: z.string().min(1).optional(),
     note: z.string().optional(),
+    /** Rider only: the GitHub commit and the files (path in the repo + SHA-256) the plugin downloads itself. */
+    commit: z.string().regex(/^[0-9a-f]+$/).optional(),
+    files: z.array(z.strictObject({ path: z.string().min(1), sha256: hex })).min(1).optional(),
+    heightM: z.number().min(1.4).max(2.1).optional(),
+    /** Rider only: the gear slots he wears. */
+    gear: z.strictObject({ helmet: z.string(), boots: z.string() }).optional(),
+    paint: z.strictObject({ helmet: colour, glass: colour }).optional(),
+  })
+  .refine((s) => s.license !== 'MIT' || s.kind === 'rider', { message: 'MIT is accepted only for the Rocketbox rider (J); ' + LICENSE_MSG, path: ['license'] })
+  .refine((s) => s.kind === 'rider' || !!s.sha256, { message: 'pin the download with its sha256', path: ['sha256'] })
+  .refine((s) => s.kind !== 'rider' || (!!s.commit && !!s.files && !!s.heightM && !!s.gear && !!s.paint), {
+    message: 'a rider slot needs commit, files, heightM, gear and paint',
+    path: ['files'],
+  })
+  .refine((s) => (s.kind === 'gear') === (s.recipe === 'gear') && (s.kind === 'rider') === (s.recipe === 'rider'), {
+    message: 'gear uses the gear recipe and the rider the rider recipe',
+    path: ['recipe'],
   })
   .refine((s) => s.kind !== 'bike' || !!s.map, { message: 'a bike slot needs a map file (map)', path: ['map'] })
   .refine((s) => (s.kind === 'bike') === (s.recipe === 'bike'), { message: 'bikes use the bike recipe, everything else the static one', path: ['recipe'] });
