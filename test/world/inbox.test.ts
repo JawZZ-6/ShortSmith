@@ -102,5 +102,17 @@ describe('scanInbox', () => {
     const st = await scanInbox(dir, withJ);
     expect(st.map((s) => s.slot)).not.toContain('j');
   });
+
+  it.skipIf(process.platform === 'win32')('a symlinked download is found too', async () => {
+    const { symlink, mkdir } = await import('node:fs/promises');
+    const real = path.join(dir, 'elsewhere');
+    await mkdir(real);
+    await writeGlb(path.join(real, 'garage.glb'), { extras: sketchfabExtras(GARAGE), nodes: ['Floor'] });
+    const inbox = path.join(dir, 'inbox');
+    await mkdir(inbox);
+    await symlink(path.join(real, 'garage.glb'), path.join(inbox, 'garage.glb'));
+    const st = await scanInbox(inbox, manifest(await sha(path.join(real, 'garage.glb'))));
+    expect(st[0]!.state).toBe('ready');
+  });
 });
 

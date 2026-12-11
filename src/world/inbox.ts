@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { open, readdir } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { WorldManifest } from './manifest.ts';
 
@@ -55,8 +55,10 @@ async function findGlbs(dir: string, depth = 0): Promise<string[]> {
   const out: string[] = [];
   for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory() && depth < 2) out.push(...(await findGlbs(p, depth + 1)));
-    else if (e.isFile() && /\.(glb|gltf|zip)$/i.test(e.name)) out.push(p);
+    const kind = e.isSymbolicLink() ? await stat(p).catch(() => null) : e;
+    if (!kind) continue;
+    if (kind.isDirectory() && depth < 2) out.push(...(await findGlbs(p, depth + 1)));
+    else if (kind.isFile() && /\.(glb|gltf|zip)$/i.test(e.name)) out.push(p);
   }
   return out;
 }
