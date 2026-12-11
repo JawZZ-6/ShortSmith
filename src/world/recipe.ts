@@ -4,11 +4,12 @@ import { findBlender, NO_BLENDER, runBlender } from '../assets/blender.ts';
 import { ROOT } from '../version.ts';
 import type { BikeMap } from './manifest.ts';
 import { BikeRigSchema, type BikeRig } from './rig.ts';
+import type { RiderInput, RiderReport } from './rider.ts';
 
-export type RecipeKind = 'bike' | 'static';
+export type RecipeKind = 'bike' | 'static' | 'rider';
 
 /** Bump when a recipe's output changes, so world_status reports installed copies as out of date. */
-export const RECIPE_VERSION: Record<RecipeKind, string> = { bike: '1', static: '1' };
+export const RECIPE_VERSION: Record<RecipeKind, string> = { bike: '1', static: '1', rider: '1' };
 
 export const RECIPE_DIR = path.join(ROOT, 'blender', 'recipes');
 
@@ -16,6 +17,8 @@ export interface RecipeResult {
   glb: string;
   rig: BikeRig | null;
   triangles: number;
+  /** The rider recipe's report (clips, bones, height). */
+  rider?: RiderReport;
 }
 
 /**
@@ -25,11 +28,12 @@ export interface RecipeResult {
 export async function runRecipe(
   kind: RecipeKind,
   input: string,
-  map: BikeMap | null,
+  map: BikeMap | RiderInput | null,
   outDir: string,
   deps: { exe?: string; timeoutMs?: number } = {},
 ): Promise<RecipeResult> {
   if (kind === 'bike' && !map) throw new Error('The bike recipe needs the bike map.');
+  if (kind === 'rider' && !map) throw new Error('The rider recipe needs its input (gear, clips, bikes).');
   const exe = deps.exe ?? findBlender();
   if (!exe) throw new Error(NO_BLENDER);
   const mapFile = path.join(outDir, 'map.json');
@@ -43,7 +47,7 @@ export async function runRecipe(
     const why = /RECIPE_ERROR: (.*)/.exec(msg)?.[1];
     throw new Error(why ? `The ${kind} prep recipe stopped: ${why}` : msg);
   }
-  const report = JSON.parse(await readFile(path.join(outDir, 'report.json'), 'utf8')) as { triangles: number };
+  const report = JSON.parse(await readFile(path.join(outDir, 'report.json'), 'utf8')) as RiderReport;
   const rig = kind === 'bike' ? BikeRigSchema.parse(JSON.parse(await readFile(path.join(outDir, 'rig.json'), 'utf8'))) : null;
-  return { glb: path.join(outDir, 'model.glb'), rig, triangles: report.triangles };
+  return { glb: path.join(outDir, 'model.glb'), rig, triangles: report.triangles, ...(kind === 'rider' ? { rider: report } : {}) };
 }
