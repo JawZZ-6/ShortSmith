@@ -71,7 +71,7 @@ A manifest in the repo, `world/world.json`, lists every slot of J's world:
 
 | Slot | What it is | Needs |
 |---|---|---|
-| `j` | J, full riding gear: helmet, jacket, gloves, elbow and knee guards, boots | rigged humanoid skeleton |
+| `j` | J: a Rocketbox body plus helmet, elbow and knee guards, boots | Rocketbox skeleton |
 | `bike-naked` | a modern naked/streetfighter bike | separate or separable wheels, fork, swingarm |
 | `bike-racing` | a road-legal sport bike with a full fairing | same |
 | `bike-motocross` | a motocross bike | same, plus long-travel suspension |
@@ -131,9 +131,18 @@ real bike can, or when a wheel leaves the ground outside a jump.
 
 ### 4. J
 
-J is a downloaded rigged character in full riding gear, helmet always on, visor dark. The recipe sets his height,
-checks the skeleton, and attaches a **pose set** taken from free CC0 animation libraries (for example Quaternius),
-retargeted in Blender:
+No free, rigged, realistic rider in full gear exists on Sketchfab (searched 2026-12-11), so J is **assembled**
+(chosen by the person 2026-12-11):
+
+- **Body:** a realistic rigged man from the Microsoft Rocketbox library (MIT licence, on GitHub, so the plugin
+  downloads it itself). One avatar wearing a jacket and jeans; the recipe darkens them into riding gear and gives
+  his hands a dark leather glove material.
+- **Gear from Sketchfab:** a full-face helmet (visor dark), elbow and knee guards, and riding boots. The recipe fixes
+  each piece to its bone (helmet to the head, guards to forearms and shins, boots to the feet), sized to fit, so it
+  moves with him. Rigid pieces on bones are safe prep; no cloth fitting.
+
+The recipe sets his height, checks the skeleton, and attaches a **pose set** taken from Rocketbox's own 417 free
+animations, topped up from CC0 libraries (for example Quaternius) where a riding pose is missing:
 
 - **Riding:** seated neutral, tuck, lean into a corner, standing on the pegs (motocross), foot down at a stop,
   looking over the shoulder.
@@ -216,7 +225,7 @@ next to the video, listing every CC-BY model used (title, author, link, licence)
 3. Two detailed engines (an inline-four for the racing bike, a single for the motocross); the naked bike shares one.
 4. You copy the downloaded zips to the second PC instead of downloading again, so both PCs are sure to match.
 5. Licences: CC0 and CC-BY only, no NonCommercial, so the channel can be monetised.
-6. J's poses come from free CC0 animation libraries, retargeted in Blender (prep, not modelling).
+6. J's poses come from Rocketbox's own animations, topped up from CC0 libraries (prep, not modelling).
 7. In a J episode, Codex cannot use any rider, bike or garage outside the pack.
 8. A series log so episodes don't repeat and can call back to each other.
 9. I read this design as the builder myself instead of sending it to a separate reviewer, to save your tokens.
