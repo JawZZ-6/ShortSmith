@@ -73,8 +73,8 @@ describe('calibration on the failed carb-vs-EFI draft', () => {
       const bad = failed(checks);
       expect(bad.has('floating'), JSON.stringify(checks)).toBe(false);
       expect(bad.has('contrast'), JSON.stringify(checks)).toBe(false);
-      // Untextured (part B adds real materials): its flat surfaces fail as a real video.
-      expect(bad.has('surface')).toBe(true);
+      // With its CC0 textures (part B) the engine's surfaces read as real materials.
+      expect(bad.has('surface'), JSON.stringify(checks)).toBe(false);
     } finally {
       await r.close();
     }

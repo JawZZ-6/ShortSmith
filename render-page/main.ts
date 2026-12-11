@@ -183,8 +183,15 @@ async function load(
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     three.environment = pmrem.fromEquirectangular(hdr).texture;
     three.background = env.background ? new THREE.Color(env.background) : hdr;
-  } else if (opts.studioHdri) {
-    // Kit machines: a dark photo studio in the metal's reflections; the backdrop stays the scene's own.
+  } else {
+    // Studio-style fallback lighting so objects never render with no light setup.
+    three.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    three.background = new THREE.Color(env.background ?? '#202a38');
+  }
+  const kitMaps = opts.kitMaps ? await loadKitMaps(opts.kitMaps) : {};
+  // Kit machines: a dark photo studio in the metal's reflections only, so the world around them keeps its own light.
+  let studioEnv: THREE.Texture | null = null;
+  if (opts.studioHdri) {
     let hdr: THREE.DataTexture;
     try {
       hdr = await new HDRLoader().loadAsync(opts.studioHdri);
@@ -192,14 +199,8 @@ async function load(
       throw new Error(`Failed to load the studio HDRI: ${(err as Error).message ?? err}`);
     }
     hdr.mapping = THREE.EquirectangularReflectionMapping;
-    three.environment = pmrem.fromEquirectangular(hdr).texture;
-    three.background = new THREE.Color(env.background ?? '#202a38');
-  } else {
-    // Studio-style fallback lighting so objects never render with no light setup.
-    three.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    three.background = new THREE.Color(env.background ?? '#202a38');
+    studioEnv = pmrem.fromEquirectangular(hdr).texture;
   }
-  const kitMaps = opts.kitMaps ? await loadKitMaps(opts.kitMaps) : {};
   three.environmentRotation.set(0, rot, 0);
   three.backgroundRotation.set(0, rot, 0);
   if (env.fog) three.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
@@ -240,7 +241,7 @@ async function load(
       const own = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.clone());
       mesh.material = Array.isArray(mesh.material) ? own : own[0];
       for (const m of own) {
-        if (o.kit) applyKitMaterial(m, kitMaps);
+        if (o.kit) applyKitMaterial(m, kitMaps, studioEnv);
         materials.push(m);
         baseOpacity.set(m, m.opacity);
       }

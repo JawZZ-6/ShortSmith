@@ -49,9 +49,13 @@ vec3 triWeights(vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y
 vec4 triSample(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
 `;
 
-/** Gives a loaded kit material ("kit:<slot>") its slot's textures, or the procedural wear map when it has none. */
-export function applyKitMaterial(material: THREE.Material, maps: KitMaps): void {
+/**
+ * Gives a loaded kit material ("kit:<slot>") its slot's textures, or the procedural wear map when it has none, and the
+ * studio HDRI as its reflections (the scene's own HDRI wins: the renderer passes none then).
+ */
+export function applyKitMaterial(material: THREE.Material, maps: KitMaps, studioEnv: THREE.Texture | null = null): void {
   const std = material as THREE.MeshStandardMaterial;
+  if (studioEnv && std.isMeshStandardMaterial) std.envMap = studioEnv;
   const slot = material.name.startsWith('kit:') ? (material.name.slice(4) as MaterialSlot) : null;
   const set = slot ? maps[slot] : undefined;
   if (!slot || !(slot in MATERIALS) || !std.isMeshStandardMaterial || !set) {
