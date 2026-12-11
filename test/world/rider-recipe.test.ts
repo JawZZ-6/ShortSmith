@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runRecipe } from '../../src/world/recipe.ts';
 import { STYLE_OFFSET } from '../../src/world/bike-physics.ts';
-import { CONTACT_LIMITS, RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
+import { CONTACT_LIMITS, RIDER_OFFSETS, riderClipNames, type RiderInput } from '../../src/world/rider.ts';
 import { BikeMapSchema } from '../../src/world/manifest.ts';
 import type { BikeRig } from '../../src/world/rig.ts';
 import { FIXTURES } from '../helpers/workspace.ts';
@@ -26,7 +26,7 @@ const TOY_MAP = BikeMapSchema.parse({
 let RIG: BikeRig;
 const INPUT: RiderInput = {
   textures: {},
-  anims: { idle: path.join(W, 'toy-anim-idle.fbx'), walk: path.join(W, 'rocketbox-walk.fbx') },
+  anims: { idle: path.join(W, 'toy-anim-idle.fbx'), walk: path.join(W, 'rocketbox-walk.fbx'), crouch: path.join(W, 'rocketbox-crouch.fbx') },
   helmet: path.join(W, 'toy-helmet.glb'),
   boots: path.join(W, 'toy-boot.glb'),
   bikes: {},
@@ -149,8 +149,8 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
 
   it('height is 1.78 m and the clips are named for the bike', () => {
     expect(result.rider!.heightM).toBeCloseTo(1.78, 2);
-    expect(Object.keys(result.rider!.clips).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-hangoff-left', 'ride-toy-hangoff-right', 'ride-toy-leanout-left', 'ride-toy-leanout-right', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
-    expect(gltf.animations.map((a) => a.name).sort()).toEqual(['idle', 'ride-toy-footdown', 'ride-toy-hangoff-left', 'ride-toy-hangoff-right', 'ride-toy-leanout-left', 'ride-toy-leanout-right', 'ride-toy-neutral', 'ride-toy-tuck', 'walk']);
+    expect(Object.keys(result.rider!.clips).sort()).toEqual(riderClipNames(['toy']).sort());
+    expect(gltf.animations.map((a) => a.name).sort()).toEqual(riderClipNames(['toy']).sort());
   });
 
   it('helmet rides the head bone and hides no head face inside it', () => {
@@ -335,5 +335,64 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(at('Bip01 L Foot').y).toBeLessThan(0.25);
     expect(result.rider!.contact!['ride-toy-footdown']!.groundL!).toBeLessThanOrEqual(CONTACT_LIMITS.ground); // on its toes
     expect(result.rider!.contact!['ride-toy-footdown']!.soleR).toBeLessThanOrEqual(CONTACT_LIMITS.sole);
+  });
+
+  /** Every bone's world position at time t of a clip. */
+  function bones(clip: string, t: number): Map<string, THREE.Vector3> {
+    const at = pose(clip, t);
+    const out = new Map<string, THREE.Vector3>();
+    gltf.scene.traverse((o) => {
+      if ((o as THREE.Bone).isBone) out.set(o.name, at(o.name));
+    });
+    return out;
+  }
+
+  it('mount starts standing on the ground on the bike\'s left, beside the left peg', () => {
+    const at = pose('mount-toy', 0);
+    expect(at('Bip01 L Foot').y).toBeLessThan(0.25);
+    expect(at('Bip01 R Foot').y).toBeLessThan(0.25);
+    expect(at('Bip01 Pelvis').x).toBeLessThan(RIG.points.pegLeft[0]);
+    expect(at('Bip01 Pelvis').y).toBeGreaterThan(0.8); // standing, not crouched
+    expect(result.rider!.moves!['mount-toy']!.groundM).toBeLessThanOrEqual(CONTACT_LIMITS.ground);
+  });
+
+  it("mount swings the right leg over the seat with the ankle at least 10 cm above it, and nothing of J goes into the bike", () => {
+    const m = result.rider!.moves!['mount-toy']!;
+    // (The toy's seat is short: his leg swings over behind it, so there may be no seat under the ankle at all.)
+    if (m.seatClearM !== null) expect(m.seatClearM).toBeGreaterThanOrEqual(0.1);
+    expect(m.penetration).toBeLessThanOrEqual(CONTACT_LIMITS.penetration);
+    // Half way through, the right ankle is up behind him over the bike's middle, higher than the seat.
+    const mid = pose('mount-toy', 1.25)('Bip01 R Foot');
+    expect(mid.y).toBeGreaterThan(RIG.points.seat[1]);
+    expect(Math.abs(mid.x)).toBeLessThan(0.08);
+    expect(mid.z).toBeGreaterThan(RIG.points.seat[2] + 0.3);
+  });
+
+  it('mount ends in the footdown pose, dismount starts there and ends standing where mount starts', () => {
+    expect(result.rider!.clips['mount-toy']!.durationSec).toBeCloseTo(2.4, 3);
+    expect(result.rider!.clips['dismount-toy']!.durationSec).toBeCloseTo(2.4, 3);
+    const pairs: [string, number, string, number][] = [
+      ['mount-toy', 2.4, 'ride-toy-footdown', 0],
+      ['dismount-toy', 0, 'ride-toy-footdown', 0],
+      ['dismount-toy', 2.4, 'mount-toy', 0],
+    ];
+    for (const [a, ta, b, tb] of pairs) {
+      const A = bones(a, ta);
+      const B = bones(b, tb);
+      for (const [name, p] of A) expect(p.distanceTo(B.get(name)!), `${a}@${ta} vs ${b}@${tb}: ${name}`).toBeLessThan(0.01);
+    }
+  });
+
+  it('crouch faces forward with both feet on the ground, under him (the clip file names its foot bones the other way round)', () => {
+    posed('crouch', 0.5, () => {
+      const at = pose('crouch', 0.5);
+      for (const s of ['L', 'R']) expect(at(`Bip01 ${s} Toe0`).z, s).toBeLessThan(at(`Bip01 ${s} Foot`).z); // toes ahead (−Z)
+      expect(at('Bip01 Pelvis').y).toBeLessThan(0.75); // down on his heels
+      expect(at('Bip01 Head').z).toBeLessThan(at('Bip01 Pelvis').z + 0.3); // facing forward, not leaning back
+      const mid = at('Bip01 L Foot').clone().add(at('Bip01 R Foot')).multiplyScalar(0.5);
+      expect(Math.hypot(mid.x, mid.z)).toBeLessThan(0.15);
+      const low = Math.min(...['boot_L', 'boot_R'].map((b) => new THREE.Box3().setFromObject(gltf.scene.getObjectByName(b)!).min.y));
+      expect(Math.abs(low)).toBeLessThan(0.02);
+    });
   });
 });

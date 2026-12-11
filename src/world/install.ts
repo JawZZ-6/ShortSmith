@@ -252,8 +252,9 @@ async function installRider(
 ): Promise<void> {
   const files = await fetchRider(slot, path.join(workspaceRoot(), 'world-cache', 'rocketbox'));
   const body = pick(files, /\/Export\/[^/]+\.fbx$/);
-  const idle = pick(files, /idle[^/]*\.fbx$/i);
+  const idle = pick(files, /(?<!crouch_)idle[^/]*\.fbx$/i);
   const walk = pick(files, /walk[^/]*\.fbx$/i);
+  const crouch = pick(files, /crouch[^/]*\.fbx$/i);
   if (!body || !idle || !walk) throw new Error(`The ${slot.id} slot does not pin a body, an idle and a walk file.`);
   const bikes: Record<string, BikeRig> = {};
   for (const id of await installedBikes()) bikes[id] = BikeRigSchema.parse(JSON.parse(await readFile(path.join(assetDir(id), 'rig.json'), 'utf8')));
@@ -269,7 +270,7 @@ async function installRider(
       headColor: pick(files, /_head_color\./),
       headNormal: pick(files, /_head_normal\./),
     },
-    anims: { idle, walk },
+    anims: { idle, walk, ...(crouch ? { crouch } : {}) },
     helmet: gearFile(slot.gear!.helmet),
     boots: gearFile(slot.gear!.boots),
     bikes,

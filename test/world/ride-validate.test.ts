@@ -17,7 +17,7 @@ async function asset(id: string, patch: Record<string, unknown>, rig = false) {
   if (rig) await writeFile(path.join(dir, 'rig.json'), JSON.stringify(GENERIC_RIG));
 }
 const credit = { title: 't', author: 'a', source: 'https://x', license: 'CC-BY-4.0' };
-const clips = ['idle', 'walk', ...['bike-naked', 'bike-racing'].flatMap((b) => ['neutral', 'tuck', 'footdown'].map((p) => `ride-${b}-${p}`))];
+const clips = ['idle', 'walk', ...['bike-naked', 'bike-racing'].flatMap((b) => [...['neutral', 'tuck', 'footdown'].map((p) => `ride-${b}-${p}`), `mount-${b}`, `dismount-${b}`])];
 beforeEach(async () => {
   ws = await setupWorkspace('ride');
   await asset('bike-naked', { canon: { slot: 'bike-naked', sourceSha: 'x', recipe: 'bike', recipeVersion: '1', credit } }, true);
@@ -40,6 +40,7 @@ function scene(rider: Obj, speed = [{ t: 0, kmh: 30 }], pathPts = [[0, 0, 0], [0
   });
 }
 const errs = async (s: unknown) => (await validateScene(await makeProject(s as never))).errors.map((e) => e.message).join('\n');
+const warns = async (s: unknown) => ((await validateScene(await makeProject(s as never))).warnings ?? []).map((e) => e.message).join('\n');
 
 describe('riding J on a bike', () => {
   it('a valid ride passes', async () => {
@@ -48,7 +49,7 @@ describe('riding J on a bike', () => {
 
   it("refuses another bike's clip and names the right ones", async () => {
     expect(await errs(scene({ animation: { clip: 'ride-bike-racing-neutral' } }))).toMatch(
-      /J rides moto with ride-bike-naked-neutral, ride-bike-naked-tuck or ride-bike-naked-footdown/,
+      /J rides moto with ride-bike-naked-neutral, ride-bike-naked-tuck, ride-bike-naked-footdown, mount-bike-naked or dismount-bike-naked/,
     );
   });
 
@@ -71,6 +72,26 @@ describe('riding J on a bike', () => {
     const s = scene({}) as { objects: { bike?: unknown }[] };
     s.objects[0]!.bike = { parked: true };
     expect(await errs(s)).toMatch(/J cannot ride moto while it is parked on its kickstand/);
+  });
+
+  it('J gets on and off only while the bike stands still', async () => {
+    const still = [{ t: 0, kmh: 0 }];
+    expect(await errs(scene({ animation: { clip: 'mount-bike-naked' } }, still))).not.toMatch(/gets on or off|J rides|J plays/);
+    expect(await errs(scene({ animation: { clip: 'mount-bike-naked', then: [{ clip: 'ride-bike-naked-neutral', at: 2.4 }] } }, [{ t: 0, kmh: 0 }, { t: 2.4, kmh: 0 }, { t: 4, kmh: 20 }]))).not.toMatch(/gets on or off/);
+    expect(await errs(scene({ animation: { clip: 'mount-bike-naked' } }, [{ t: 0, kmh: 0 }, { t: 1, kmh: 10 }]))).toMatch(
+      /J gets on or off moto only while it stands still, but it moves at .* km\/h at .*s during mount-bike-naked: give its speed 0 km\/h from 0s to 2.4s/,
+    );
+    // Getting off: same rule.
+    expect(await errs(scene({ attach: [{ to: 'moto', from: 0, until: 4 }], animation: { clip: 'ride-bike-naked-footdown', then: [{ clip: 'dismount-bike-naked', at: 1.5 }] } }))).toMatch(/only while it stands still.*dismount-bike-naked/);
+  });
+
+  it('warns when J starts getting on far from where the clip stands him', async () => {
+    const still = [{ t: 0, kmh: 0 }];
+    const far = scene({ transform: { position: [5, 0, 0] }, attach: [{ to: 'moto', from: 1 }], animation: { clip: 'idle', then: [{ clip: 'mount-bike-naked', at: 1 }] } }, still);
+    expect(await errs(far)).toBe('');
+    expect(await warns(far)).toMatch(/J is 5\.\d+ m from where mount-bike-naked starts him \(on moto's left, beside the left peg\) at 1s/);
+    const near = scene({ transform: { position: [GENERIC_RIG.points.pegLeft[0] - 0.3, 0, GENERIC_RIG.points.pegLeft[2]] }, attach: [{ to: 'moto', from: 1 }], animation: { clip: 'idle', then: [{ clip: 'mount-bike-naked', at: 1 }] } }, still);
+    expect(await warns(near)).not.toMatch(/from where mount/);
   });
 
   it("refuses anyone else on a J's-world bike", async () => {

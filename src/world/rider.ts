@@ -61,15 +61,28 @@ export const rideClip = (bikeSlot: string, pose: RidePose) => `ride-${bikeSlot}-
  */
 export const STYLE_POSES = ['hangoff-right', 'hangoff-left', 'leanout-right', 'leanout-left'] as const;
 
+/**
+ * Getting on and off (rider recipe 7): mount-<bike> starts with J standing on the bike's left and ends exactly in
+ * ride-<bike>-footdown; dismount-<bike> is the same, backwards. The bike holds J (attach) for the whole clip, standing
+ * still at a stop.
+ */
+export const MOVES = ['mount', 'dismount'] as const;
+export type Move = (typeof MOVES)[number];
+export const moveClip = (bikeSlot: string, move: Move) => `${move}-${bikeSlot}`;
+/** How long getting on or off takes (s). */
+export const MOVE_SEC = 2.4;
+
 /** Every clip the rider recipe makes for these installed bikes. */
 export function riderClipNames(bikeSlots: string[]): string[] {
-  return ['idle', 'walk', ...[...bikeSlots].sort().flatMap((s) => [...RIDE_POSES, ...STYLE_POSES].map((p) => `ride-${s}-${p}`))];
+  const slots = [...bikeSlots].sort();
+  return ['idle', 'walk', 'crouch', ...slots.flatMap((s) => [...RIDE_POSES, ...STYLE_POSES].map((p) => `ride-${s}-${p}`)), ...slots.flatMap((s) => MOVES.map((m) => moveClip(s, m)))];
 }
 
 /** What the rider recipe reads (its input JSON). */
 export interface RiderInput {
   textures: { bodyColor?: string; bodyNormal?: string; headColor?: string; headNormal?: string };
-  anims: { idle: string; walk: string };
+  /** crouch: Rocketbox's crouch (part 3; optional so older packs and the tests' toy run without it). */
+  anims: { idle: string; walk: string; crouch?: string };
   helmet: string;
   boots: string;
   bikes: Record<string, BikeRig>;
@@ -107,4 +120,18 @@ export interface RiderReport {
   bones: string[];
   /** Per riding clip (recipe 3). */
   contact?: Record<string, RiderContact>;
+  /** Per mount-<bike> clip (recipe 7), checked on every other frame (the dismount is the same frames). */
+  moves?: Record<string, MoveCheck>;
+}
+
+/** What getting on a bike measured (metres). */
+export interface MoveCheck {
+  /** Deepest any part of J goes into the bike over the clip. */
+  penetration: number;
+  /** Lowest the right ankle passes over the seat and tail as his leg swings over (null without a seat under it). */
+  seatClearM: number | null;
+  /** Most a standing boot is off the ground (or any boot below it). */
+  groundM: number;
+  /** Where his left foot stands at the start (bike space, x; − is the bike's left). */
+  standLeftX: number;
 }

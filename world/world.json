@@ -43,7 +43,8 @@
         { "path": "Assets/Avatars/Adults/Male_Adult_04/Textures/m006_head_color.tga", "sha256": "e889edd96192a396efec0bf0baed370fdff4a8d3b2efdc3809722eb19cd21941" },
         { "path": "Assets/Avatars/Adults/Male_Adult_04/Textures/m006_head_normal.tga", "sha256": "ca51b8fd271751dd5b58493038c0ac4496c3c51a986d69541723a680ccbcf91b" },
         { "path": "Assets/Animations/all_animations_max_motextr_static/m_idle_neutral_01.max.fbx", "sha256": "818cc185af21390575f7fbfdeb3012ba2ce5969fbcb220ea725a2617b339a6e2" },
-        { "path": "Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx", "sha256": "e6805ae6b6b49fe10f06c1b17b14ddde90d09b9fea689ac34793df252f44dcd0" }
+        { "path": "Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx", "sha256": "e6805ae6b6b49fe10f06c1b17b14ddde90d09b9fea689ac34793df252f44dcd0" },
+        { "path": "Assets/Animations/all_animations_max_motextr_static/m_crouch_idle.max.fbx", "sha256": "d3704294853eda39d566cb31b0e6a6c50bd3cc3c1bda9102c1156c1537c12eeb" }
       ] },
     { "id": "gear-helmet", "kind": "gear", "recipe": "gear",
       "source": "https://sketchfab.com/3d-models/alpinestars-supertech-r10-127805164dc54cf0bccd8cbf234951e3",

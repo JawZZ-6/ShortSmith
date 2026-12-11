@@ -61,7 +61,7 @@ describe('world manifest', () => {
     const j = m.slots.find((s) => s.id === 'j')!;
     expect(j.kind).toBe('rider');
     expect(j.license).toBe('MIT');
-    expect(j.files!.length).toBe(7);
+    expect(j.files!.length).toBe(8); // body, 4 textures, idle, walk, crouch (part 3)
     expect(j.gear).toEqual({ helmet: 'gear-helmet', boots: 'gear-boots' });
     for (const id of ['gear-helmet', 'gear-boots']) expect(m.slots.find((s) => s.id === id)!.recipe).toBe('gear');
   });

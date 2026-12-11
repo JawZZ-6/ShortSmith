@@ -184,6 +184,8 @@ describe('installWorld', () => {
       return { glb: path.join(outDir, 'model.glb'), rig: null, triangles: 70000, rider: { triangles: 70000, heightM: 1.78, clips, bones: ['Bip01 Pelvis', 'Bip01 Head'] } };
     };
     const fetchRider = async () => ({
+      // The crouch comes first: its name also says idle (m_crouch_idle), and must not be taken for the idle clip.
+      'Assets/Animations/all_animations_max_motextr_static/m_crouch_idle.max.fbx': '/c/crouch.fbx',
       'Assets/Avatars/Adults/Male_Adult_07/Export/Male_Adult_07.fbx': '/c/body.fbx',
       'Assets/Avatars/Adults/Male_Adult_07/Textures/m013_body_color.tga': '/c/bc.tga',
       'Assets/Animations/all_animations_max_motextr_static/m_idle_neutral_01.max.fbx': '/c/idle.fbx',
@@ -215,7 +217,7 @@ describe('installWorld', () => {
       const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
       expect(rep.installed).toEqual(['bike-naked', 'j']);
       expect(Object.keys(riderInputs[0]!.bikes as object)).toEqual(['bike-naked']);
-      expect(riderInputs[0]).toMatchObject({ helmet: path.join(inbox, 'helmet.glb'), boots: path.join(inbox, 'boot.glb'), heightM: 1.78, anims: { idle: '/c/idle.fbx', walk: '/c/walk.fbx' }, textures: { bodyColor: '/c/bc.tga' } });
+      expect(riderInputs[0]).toMatchObject({ helmet: path.join(inbox, 'helmet.glb'), boots: path.join(inbox, 'boot.glb'), heightM: 1.78, anims: { idle: '/c/idle.fbx', walk: '/c/walk.fbx', crouch: '/c/crouch.fbx' }, textures: { bodyColor: '/c/bc.tga' } });
       const { meta } = await readAsset('j');
       expect(meta.character).toMatchObject({ rig: 'rocketbox' });
       expect(Object.keys(meta.character!.clips)).toContain('ride-bike-naked-neutral');

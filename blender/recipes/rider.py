@@ -18,7 +18,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 
 def fail(msg):
@@ -422,7 +422,7 @@ def axis_turn(q_clip, q_j):
     return best
 
 
-def import_clip(path, name, in_place=False):
+def import_clip(path, name, in_place=False, centre=False):
     """Moves a Rocketbox clip onto J by copying every bone's world pose from the clip's own skeleton, frame by frame
     (the clip file's rest pose differs from the avatar's, so its local keys cannot be reused as they are). The clip's
     skeleton is placed with J's turn and scale; for a walk, its forward travel is taken out so J walks in place."""
@@ -457,6 +457,16 @@ def import_clip(path, name, in_place=False):
                     for fc in bag.fcurves:
                         for kp in fc.keyframe_points:
                             kp.interpolation = 'LINEAR'
+    if centre:
+        # A clip recorded away from its origin (the crouch sits 0.3 m forward): put its feet where J's rest feet are.
+        bpy.context.scene.frame_set(f0)
+        update()
+        feet = sum(((src.matrix_world @ src.pose.bones[PRE + f'{s_} Foot'].head) for s_ in ('L', 'R')), Vector()) / 2
+        rest = (bone_w('L Foot') + bone_w('R Foot')) / 2
+        d = feet - rest
+        d.z = 0
+        holder.location = holder.location - d
+        update()
     # Some bones of the clip's skeleton point another way than J's (the head is turned 180 degrees in the walk file):
     # copy those through a marker that carries the turn from the clip's bone to J's, so his head still faces forward.
     bpy.context.scene.frame_set(f0)
@@ -491,7 +501,8 @@ def import_clip(path, name, in_place=False):
 anims = CFG['anims']
 import_clip(anims['idle'], 'idle')
 import_clip(anims['walk'], 'walk', in_place=True)
-
+if anims.get('crouch'):
+    import_clip(anims['crouch'], 'crouch', centre=True)
 # --- Riding poses: IK onto each bike's points ------------------------------------------------------------------------
 REST = {pb.name: Matrix.Identity(4) for pb in ARM.pose.bones}
 
@@ -912,7 +923,25 @@ def penetration(slot, pick=None):
     return worst
 
 
-def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back=0.0):
+def grip_targets(rig):
+    """Hands on the grips: the middle knuckle just over each grip's axis; the wrist follows from the hand's grip frame.
+    Per side: (knuckle, wrist, knuckles direction, thumb direction, back of the hand)."""
+    pts = rig['points']
+    hands = {}
+    for s, side in (('L', 'Left'), ('R', 'Right')):
+        G = g(pts['grip' + side])
+        A = gltf_to_bl(rig.get('gripAxis' + side) or ([-1, 0, 0] if s == 'L' else [1, 0, 0])).normalized()
+        f, t, u = hand_goal(A)
+        rest_frame, k_off = HAND_REST[s]
+        knuckle = G + A * PALM_OUT + u * PALM_ABOVE
+        wrist = knuckle - (frame(f, t) @ rest_frame.inverted()) @ k_off
+        hands[s] = (knuckle, wrist, f, t, u)
+    return hands
+
+
+def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back=0.0, feet_at=None):
+    """A riding pose by IK. feet_at {'L'|'R': (ankle, foot rotation)} puts a foot somewhere else than its peg (or the
+    ground at a stop): getting on and off."""
     reset_pose()
     pts = rig['points']
     # Hips: first guess above the seat (same rule as pelvisTarget in src/world/rider.ts), settled onto it later.
@@ -937,16 +966,7 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back
     place_bone('Pelvis', seat)
     if style:
         roll_spine(style['roll'] * side_out(inside).x)
-    # Hands: the middle knuckle just over each grip's axis; the wrist follows from the hand's grip frame.
-    hands = {}
-    for s, side in (('L', 'Left'), ('R', 'Right')):
-        G = g(pts['grip' + side])
-        A = gltf_to_bl(rig.get('gripAxis' + side) or ([-1, 0, 0] if s == 'L' else [1, 0, 0])).normalized()
-        f, t, u = hand_goal(A)
-        rest_frame, k_off = HAND_REST[s]
-        knuckle = G + A * PALM_OUT + u * PALM_ABOVE
-        wrist = knuckle - (frame(f, t) @ rest_frame.inverted()) @ k_off
-        hands[s] = (knuckle, wrist, f, t, u)
+    hands = grip_targets(rig)
     feet = {}
     for s, side in (('L', 'Left'), ('R', 'Right')):
         want, d = foot_goal(s)
@@ -962,6 +982,8 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back
         reach = LEG_LEN * 0.985
         ank = want_ank if (want_ank - hip).length <= reach else hip + (want_ank - hip).normalized() * reach
         feet['L'] = (None, ank, None)
+    for s, (a, rot) in (feet_at or {}).items():
+        feet[s] = (None, a, rot)
     # Bend forward until both wrists are in reach (shoulders within 0.95 x arm length).
     bend = 0.0
     while bend < math.radians(70):
@@ -1004,7 +1026,7 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back
         grip_hand(s, f, t, -u)
         if feet[s][2] is not None:
             set_foot(s, feet[s][2])
-    if pose == 'footdown':
+    if pose == 'footdown' and 'L' not in (feet_at or {}):
         point_toe('L')
     contact = {}
     for s in ('L', 'R'):
@@ -1049,6 +1071,9 @@ def belly(pts):
     return (np.abs(pts[:, 0] - pel.x) < 0.12) & (pts[:, 1] > pel.y) & (pts[:, 2] > pel.z - 0.1) & (pts[:, 2] < pel.z + 0.3)
 
 
+LAST_FIT = {}  # what fit() settled on: the pelvis height change, the stop slide, the slide back, knees out, boots out
+
+
 def fit(slot, rig, pose):
     """Solves a riding pose, settles J onto the seat (at a stop: slides his hips over until the foot is down) and swings
     his knees out until nothing of him is inside the bike."""
@@ -1089,6 +1114,7 @@ def fit(slot, rig, pose):
             bpy.data.objects.remove(e, do_unlink=True)
         made, contact = solve(rig, pose, dz, best[1], slide, best[2], back)
         pen = penetration(slot)
+    LAST_FIT.update(dz=dz, slide=slide, back=back, knee=best[1], fo=best[2])
     gap = seat_gap(rig, slot)
     contact['seat'] = abs(gap + SEAT_SINK) if gap is not None else None
     if fd:
@@ -1101,6 +1127,422 @@ def fit(slot, rig, pose):
 # bike's screen and tank sit close: he gets down until he touches them, no further).
 TUCK = [25]
 TUCK_TRIES = (25, 20, 15, 10, 5)
+
+# --- Getting on and off ----------------------------------------------------------------------------------------------
+# mount-<bike>: J stands on the bike's left by the left peg, takes both grips, swings his right leg back and over the
+# seat, sits and ends exactly in ride-<bike>-footdown; dismount-<bike> is the same frames backwards. The bike stands as
+# the runtime holds it at a stop (leaned stopLeanDeg onto his left side, sunk by the rider sag), so the ground is tilted
+# in the bike's space and J, standing, is turned upright to the world. Keys solved by IK, in between eased
+# (Catmull-Rom through the keys) and baked at 30 fps; every other frame is checked against the bike.
+# stand, hands coming up over the tank, hands on the grips, leg back, leg over the seat, leg on the far side, settling,
+# sitting (footdown)
+MOVE_KEYS = (0.0, 0.22, 0.45, 0.85, 1.25, 1.6, 1.95, 2.4)
+GRIPS_KEY = 2            # his hands are on the grips from this key; his right foot leaves the ground after it
+LIFT_KEY = 4             # his left foot stays on the ground until this key, then steps to where it goes down at a stop
+MOVE_SEC = MOVE_KEYS[-1]
+LEG_CLEAR = 0.25         # right ankle above the highest point of the seat and tail it swings over (sole clears ~0.15 m)
+HIP_CLEAR = 0.25         # standing, his pelvis this far out from the bike's side
+STAND_WIDTH = 0.20       # his feet this far apart
+reset_pose()
+ANKLE_H = posed_w('L Foot').z - min((boot.matrix_world @ v.co).z for v in boot.data.vertices)
+PELVIS_OFF = posed_w('Pelvis') - (posed_w('L Foot') + posed_w('R Foot')) / 2
+IDLE0 = None
+
+
+def snapshot():
+    return {pb.name: pb.matrix_basis.copy() for pb in ARM.pose.bones}
+
+
+def apply_snapshot(snap):
+    for pb in ARM.pose.bones:
+        pb.matrix_basis = snap[pb.name].copy()
+    update()
+
+
+def idle_pose():
+    """J's pose on the first frame of his idle clip (arms relaxed at his sides)."""
+    reset_pose()
+    tr = ARM.animation_data.nla_tracks['idle']
+    tr.mute = False
+    bpy.context.scene.frame_set(int(tr.strips[0].frame_start))
+    snap = snapshot()
+    tr.mute = True
+    reset_pose()
+    return snap
+
+
+def world_up():
+    """The world's up in the bike's space at a stop (the bike leans STOP_LEAN to its left)."""
+    return Vector((math.sin(STOP_LEAN[0]), 0, math.cos(STOP_LEAN[0])))
+
+
+def tilt():
+    return Matrix.Rotation(STOP_LEAN[0], 3, 'Y')
+
+
+def ground_ankle(x, y):
+    """Where an ankle goes for a boot standing flat on the ground at (x, y)."""
+    return Vector((x, y, ground_z(x))) + world_up() * ANKLE_H
+
+
+def top_at(slot, rig, x, y):
+    """Height of the bike's top surface at (x, y) (Blender), from its model, else from the seat profile."""
+    tb = bike_tree(slot)
+    if tb is not None:
+        hit = tb[0].ray_cast(Vector((x, y, 3.0)), Vector((0, 0, -1)), 4.0)
+        return hit[0].z if hit[0] is not None else 0.0
+    h, (y0, y1) = seat_height(rig)
+    return float(h(y)) if y0 <= y <= y1 else 0.0
+
+
+def reach_grips(hands):
+    """Bends J forward and turns his chest towards the bike until both wrists are within reach of the grips."""
+    bend = roll = 0.0
+    while bend < math.radians(60):
+        if all((posed_w(f'{s} UpperArm') - hands[s][1]).length <= ARM_LEN * 0.95 for s in ('L', 'R')):
+            break
+        bend_spine(math.radians(2))
+        bend += math.radians(2)
+        if roll < math.radians(30):
+            roll_spine(math.radians(1.5))
+            roll += math.radians(1.5)
+    return bend
+
+
+def stand_key(slot, rig, ankles, shift=Vector(), grips=True, extra_bend=0.0, swing=None, hands_up=False):
+    """J standing upright (to the world) on his feet at `ankles` {'L', 'R'}; hands on the grips; `swing` lifts the right
+    ankle there instead (his right foot off the ground; its knee goes where it keeps out of the bike). Returns the IK
+    helpers to remove."""
+    pole = None
+    if swing is not None:
+        tries = []
+        for cand in SWING_POLES:
+            made = _stand(rig, ankles, shift, grips, extra_bend, swing, cand, hands_up)
+            pen = penetration(slot)
+            tries.append((pen[0] if pen else 0.0, SWING_POLES.index(cand)))
+            for e in made:
+                bpy.data.objects.remove(e, do_unlink=True)
+        pole = SWING_POLES[min(tries)[1]]
+    return _stand(rig, ankles, shift, grips, extra_bend, swing, pole, hands_up)
+
+
+# Where the swinging right knee may point (from the middle of hip and ankle): with the foot up behind him, a knee can
+# only point down, or down and out to his left, or down and forwards.
+# Hands on their way to the grips: lifted over the tank (from the grips: towards him, back, up).
+HANDS_UP = Vector((-0.12, -0.08, 0.22))
+SWING_POLES = [Vector((0, 0, -0.6)), Vector((-0.4, 0, -0.45)), Vector((0, 0.3, -0.5))]
+
+
+def _stand(rig, ankles, shift, grips, extra_bend, swing, pole, hands_up=False):
+    reset_pose()  # mutes the clips already made, so they cannot move him when the key is baked
+    apply_snapshot(IDLE0)
+    mid = (ankles['L'] + ankles['R']) / 2
+    place_bone('Pelvis', mid + tilt() @ PELVIS_OFF - world_up() * 0.03 + shift)
+    rotate_bone_world('Pelvis', tilt(), posed_w('Pelvis'))
+    made = []
+    hands = grip_targets(rig)
+    bend = reach_grips(hands) if grips else 0.0
+    if extra_bend:
+        bend_spine(extra_bend)
+        bend += extra_bend
+    # He looks ahead over the bars, not down at the tank: the head lifts back against the bend.
+    lift = min(max(bend - math.radians(10), 0.0), math.radians(50))
+    if lift:
+        hb = ARM.pose.bones[PRE + 'Head']
+        hp = ARM.matrix_world @ hb.head
+        hb.matrix = ARM.matrix_world.inverted() @ (Matrix.Translation(hp) @ Matrix.Rotation(lift, 4, Vector((1, 0, 0))) @ Matrix.Translation(-hp) @ (ARM.matrix_world @ hb.matrix))
+        update()
+    if grips:
+        for s in ('L', 'R'):
+            sh = posed_w(f'{s} UpperArm')
+            w = hands[s][1] + (HANDS_UP if hands_up else Vector())
+            # His right arm reaches across the tank from the bike's side: its elbow goes up and back, clear of the tank.
+            pole = side_out(s) * 0.4 + Vector((0, -0.1, -0.3)) if s == 'L' else side_out(s) * 0.1 + Vector((0, -0.2, 0.35))
+            made += ik(f'{s} Forearm', w, (sh + w) / 2 + pole)
+    for s in ('L', 'R'):
+        hip = posed_w(f'{s} Thigh')
+        if s == 'R' and swing is not None:
+            made += ik('R Calf', swing, (hip + swing) / 2 + pole)
+        else:
+            made += ik(f'{s} Calf', ankles[s], (hip + ankles[s]) / 2 + Vector((0, 0.6, 0)) + side_out(s) * 0.1)
+    update()
+    if grips and not hands_up:
+        for s in ('L', 'R'):
+            knuckle, wrist, f, t, u = hands[s]
+            grip_hand(s, f, t, -u)
+    for s in ('L', 'R'):
+        if not (s == 'R' and swing is not None):
+            set_foot(s, tilt() @ FOOT_REST[s][0])
+    return made
+
+
+def bake_key(made):
+    """The pose now (IK included) as plain bone transforms; removes the IK helpers."""
+    bpy.context.scene.frame_set(1)
+    act = bake_pose(1, 1)
+    snap = snapshot()
+    ARM.animation_data.action = None
+    bpy.data.actions.remove(act)
+    for e in made:
+        bpy.data.objects.remove(e, do_unlink=True)
+    return snap
+
+
+def half_width(slot, y0):
+    """How far the bike reaches out to its left where a man standing beside it at y0 has his legs, hips and chest."""
+    tb = bike_tree(slot)
+    if tb is None:
+        return 0.18
+    out = 0.0
+    for y in (y0 - 0.3, y0 - 0.15, y0, y0 + 0.15, y0 + 0.3, y0 + 0.45):
+        for z in (0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2):
+            hit = tb[0].ray_cast(Vector((-2.0, y, z)), Vector((1, 0, 0)), 4.0)
+            if hit[0] is not None:
+                out = max(out, -hit[0].x)
+    return out
+
+
+def mount_keys(slot, rig, fd_snap, fd_fit):
+    """The key poses of getting on, from standing beside the bike to footdown."""
+    pts = rig['points']
+    pl, pr = pts['pegLeft'], pts['pegRight']
+    down = gltf_to_bl([pl[0] - 0.10, 0, pl[2] - 0.05])  # where his left ankle goes at a stop
+    # He stands with his hips clear of the bike's side, his feet under them, by the left peg.
+    # (Upright to the world, he leans towards the bike in its space: his feet go that much further out.)
+    px = -(half_width(slot, down.y) + HIP_CLEAR) - (tilt() @ PELVIS_OFF).x
+    lx = px - STAND_WIDTH / 2
+    ank = {'L': ground_ankle(lx, down.y), 'R': ground_ankle(lx + STAND_WIDTH, down.y)}
+    keys = [bake_key(stand_key(slot, rig, ank, grips=False)), bake_key(stand_key(slot, rig, ank, hands_up=True)),
+            bake_key(stand_key(slot, rig, ank))]
+    # The right leg goes back and up, then across over the seat, high enough to clear its highest point, and down on
+    # the far side.
+    pel = posed_w('Pelvis')
+    by = pel.y - 0.85
+    xs = (-0.3, -0.2, -0.1, 0.0, 0.1, 0.2)
+    # Everything his leg sweeps over, from behind his hips to past where his foot goes.
+    top = max(top_at(slot, rig, x, pel.y - 0.3 - 0.1 * k) for x in xs for k in range(int((pel.y - 0.3 - (by - 0.15)) / 0.1) + 1))
+    hz = top + LEG_CLEAR
+    bend = math.radians(10)
+    keys.append(bake_key(stand_key(slot, rig, ank, extra_bend=bend, swing=Vector((lx + STAND_WIDTH, by, hz)))))
+    keys.append(bake_key(stand_key(slot, rig, ank, shift=Vector((0.05, 0, 0.04)), extra_bend=bend, swing=Vector((0.0, by, hz)))))
+    # Over: hips coming over the seat, right foot high on the far side, left foot leaving the ground for its spot at a
+    # stop; then down: hips just above the seat, right foot by its peg.
+    peg_r = g(pr)
+    want_r, _ = foot_goal('R')
+    l_rot = tilt() @ FOOT_REST['L'][0]
+    l_down = ground_ankle(down.x, down.y)
+    for dz, r_ank, share in ((0.12, Vector((peg_r.x + 0.25, by + 0.15, hz + 0.05)), 0.4),
+                             (0.04, Vector((peg_r.x + 0.12, peg_r.y - 0.05, peg_r.z + 0.15)), 0.8)):
+        l_ank = ank['L'].lerp(l_down, share) + world_up() * 0.06
+        made, _ = solve(rig, 'footdown', fd_fit['dz'] + dz, fd_fit['knee'], fd_fit['slide'], fd_fit['fo'], fd_fit['back'],
+                        feet_at={'L': (l_ank, l_rot), 'R': (r_ank, want_r)})
+        keys.append(bake_key(made))
+    keys.append(fd_snap)
+    return keys, ank
+
+
+def _decomp(m):
+    loc, rot, sc = m.decompose()
+    return loc, rot, sc
+
+
+def blend_keys(keys, times, t):
+    """The pose at time t: each bone's location, turn and scale through the keys (Catmull-Rom, still at both ends)."""
+    i = max(0, min(len(times) - 2, next((k for k in range(len(times) - 1) if t <= times[k + 1]), len(times) - 2)))
+    u = (t - times[i]) / (times[i + 1] - times[i])
+    out = {}
+    for name in keys[0]:
+        ds = [_decomp(k[name]) for k in keys]
+        idx = [max(0, i - 1), i, i + 1, min(len(keys) - 1, i + 2)]
+        P = [ds[j] for j in idx]
+        # A turn and its negative are the same turn: keep each next to the one before.
+        qs = [P[1][1].copy()]
+        q0 = P[0][1].copy()
+        if q0.dot(qs[0]) < 0:
+            q0.negate()
+        q2 = P[2][1].copy()
+        if q2.dot(qs[0]) < 0:
+            q2.negate()
+        q3 = P[3][1].copy()
+        if q3.dot(q2) < 0:
+            q3.negate()
+        Q = [q0, qs[0], q2, q3]
+
+        def cr(a, b, c, d, ends):
+            # Catmull-Rom with zero speed at the clip's first and last key.
+            m1 = (c - a) * 0.5 if i > 0 else b * 0
+            m2 = (d - b) * 0.5 if i + 1 < len(keys) - 1 else b * 0
+            u2, u3 = u * u, u * u * u
+            return b * (2 * u3 - 3 * u2 + 1) + m1 * (u3 - 2 * u2 + u) + c * (-2 * u3 + 3 * u2) + m2 * (u3 - u2)
+
+        loc = cr(*[p[0] for p in P], None)
+        qv = cr(*[Vector(q) for q in Q], None)
+        sc = cr(*[p[2] for p in P], None)
+        q = Quaternion(qv).normalized()
+        out[name] = Matrix.LocRotScale(loc, q, sc)
+    return out
+
+
+def seg_of(times, t):
+    """(segment index, place in it 0..1) of time t among key times."""
+    i = max(0, min(len(times) - 2, next((k for k in range(len(times) - 1) if t <= times[k + 1]), len(times) - 2)))
+    return i, (t - times[i]) / (times[i + 1] - times[i])
+
+
+def through(P, times, t):
+    """A point through the key points P at time t (Catmull-Rom, still at the first and last key)."""
+    i, u = seg_of(times, t)
+    a, b, c, d = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
+    m1 = (c - a) * 0.5 if i > 0 else b * 0
+    m2 = (d - b) * 0.5 if i + 1 < len(P) - 1 else b * 0
+    u2, u3 = u * u, u * u * u
+    return b * (2 * u3 - 3 * u2 + 1) + m1 * (u3 - 2 * u2 + u) + c * (-2 * u3 + 3 * u2) + m2 * (u3 - u2)
+
+
+def aim(bone, child, target):
+    """Turns a bone about its head so that its child's head goes towards target."""
+    h = posed_w(bone)
+    r = (posed_w(child) - h).rotation_difference(target - h)
+    rotate_bone_world(bone, r.to_matrix(), h)
+
+
+def limb(upper, lower, end, target, bend):
+    """Puts the head of `end` (wrist, ankle) at target with the middle joint (elbow, knee) bent towards `bend`: two-bone
+    IK worked out directly."""
+    H, K, A = posed_w(upper), posed_w(lower), posed_w(end)
+    l1, l2 = (K - H).length, (A - K).length
+    d = target - H
+    D = min(d.length, (l1 + l2) * 0.999)
+    u = d.normalized()
+    a = (l1 * l1 - l2 * l2 + D * D) / (2 * D)
+    mid = H + u * a + perp(bend, u) * math.sqrt(max(0.0, l1 * l1 - a * a))
+    aim(upper, lower, mid)
+    aim(lower, end, H + u * D)
+
+
+def two_bone(s, ankle, bend):
+    limb(f'{s} Thigh', f'{s} Calf', f'{s} Foot', ankle, bend)
+
+
+def hand_rot(s):
+    return (ARM.matrix_world @ ARM.pose.bones[PRE + f'{s} Hand'].matrix).to_quaternion()
+
+
+def arm_paths(keys):
+    """Each arm's wrist, elbow-bend direction and hand turn (world) at each key."""
+    out = {'L': ([], [], []), 'R': ([], [], [])}
+    for k in keys:
+        apply_snapshot(k)
+        for s in ('L', 'R'):
+            S, E, W = posed_w(f'{s} UpperArm'), posed_w(f'{s} Forearm'), posed_w(f'{s} Hand')
+            out[s][0].append(W.copy())
+            out[s][1].append(perp(E - S, W - S))
+            out[s][2].append(hand_rot(s))
+    return out
+
+
+def leg_paths(keys):
+    """Each leg's ankle and knee-bend direction at each key."""
+    out = {'L': ([], []), 'R': ([], [])}
+    for k in keys:
+        apply_snapshot(k)
+        for s in ('L', 'R'):
+            H, K, A = posed_w(f'{s} Thigh'), posed_w(f'{s} Calf'), posed_w(f'{s} Foot')
+            out[s][0].append(A.copy())
+            out[s][1].append(perp(K - H, A - H))
+    return out
+
+
+def make_moves(slot, rig, fd_snap, fd_fit):
+    """Bakes mount-<slot> and dismount-<slot>; checks every other frame against the bike; returns the checks."""
+    keys, ank = mount_keys(slot, rig, fd_snap, fd_fit)
+    reset_pose()
+    fps = bpy.context.scene.render.fps
+    n = int(round(MOVE_SEC * fps))
+    frames = [blend_keys(keys, MOVE_KEYS, f / fps) for f in range(n)] + [keys[-1]]
+    # The legs between the keys: each ankle along a smooth path through its key places (planted feet stay exactly put),
+    # the knee bent the way the keys bend it, so a leg swinging over the seat keeps its line instead of the turns
+    # between two keys taking the knee through the bike.
+    paths = leg_paths(keys)
+    arms = arm_paths(keys)
+    planted = {'L': MOVE_KEYS[LIFT_KEY], 'R': MOVE_KEYS[GRIPS_KEY]}
+    for f in range(1, n):
+        t = f / fps
+        apply_snapshot(frames[f])
+        for s in ('L', 'R'):
+            P, B = paths[s]
+            i, u = seg_of(MOVE_KEYS, t)
+            bend = B[i].lerp(B[i + 1], u)
+            if t <= planted[s]:
+                two_bone(s, ank[s], bend)
+                # Where his leg cannot reach down (rising as the other leg swings), he goes up on his toes.
+                for a_ in range(0, 61, 5):
+                    set_foot(s, tilt() @ Matrix.Rotation(-math.radians(a_), 3, 'X') @ FOOT_REST[s][0])
+                    if boot_low(s) <= 0.005:
+                        break
+            else:
+                two_bone(s, through(P, MOVE_KEYS, t), bend)
+        # Arms the same way: the wrists along their paths (on the grips once he holds them, whatever his body does), the
+        # hands turned as the keys turn them.
+        for s in ('L', 'R'):
+            P, B, Q = arms[s]
+            i, u = seg_of(MOVE_KEYS, t)
+            on = t >= MOVE_KEYS[GRIPS_KEY]
+            limb(f'{s} UpperArm', f'{s} Forearm', f'{s} Hand', P[GRIPS_KEY] if on else through(P, MOVE_KEYS, t), B[i].lerp(B[i + 1], u))
+            want = Q[GRIPS_KEY] if on else Q[i].slerp(Q[i + 1], u)
+            rotate_bone_world(f'{s} Hand', (want @ hand_rot(s).inverted()).to_matrix(), posed_w(f'{s} Hand'))
+        frames[f] = snapshot()
+    worst = (0.0, '', None, 0)
+    clear = None
+    ground = 0.0
+    for f, snap in enumerate(frames):
+        apply_snapshot(snap)
+        t = f / fps
+        # Boots never below the ground; the left one on it until he straddles, the right one until he lifts it.
+        for s, until in (('L', MOVE_KEYS[LIFT_KEY]), ('R', MOVE_KEYS[GRIPS_KEY])):
+            low = boot_low(s)
+            ground = max(ground, -low)
+            if t <= until or (s == 'L' and f == len(frames) - 1):
+                ground = max(ground, abs(low))
+        a = posed_w('R Foot')
+        h, (y0, y1) = seat_height(rig)
+        if abs(a.x) < 0.15 and y0 - 0.3 <= a.y <= y1 and t < MOVE_KEYS[6]:
+            c = a.z - top_at(slot, rig, a.x, a.y)
+            clear = c if clear is None else min(clear, c)
+        if f % 2 == 0 or f == len(frames) - 1:
+            pen = penetration(slot)
+            if pen and pen[0] > worst[0]:
+                worst = (pen[0], pen[1], pen[2], f)
+    bad = []
+    if worst[0] > LIMITS['penetration']:
+        bad.append(f'goes into the bike\'s {worst[1]} by {worst[0] * 100:.1f} cm at {worst[3] / fps:.2f} s')
+    if clear is not None and clear < 0.10:
+        bad.append(f'his right ankle passes only {clear * 100:.1f} cm over the seat')
+    if ground > LIMITS['ground']:
+        bad.append(f'a boot is {ground * 100:.1f} cm off the ground where it stands')
+    if bad:
+        fail(f'J does not get on {slot} cleanly: ' + ', '.join(bad))
+    for name, seq in ((f'mount-{slot}', frames), (f'dismount-{slot}', frames[::-1])):
+        ARM.animation_data.action = None
+        for tr in ARM.animation_data.nla_tracks:
+            tr.mute = True  # or the clip just made would play over the poses being keyed
+        for f, snap in enumerate(seq):
+            apply_snapshot(snap)
+            for pb in ARM.pose.bones:
+                pb.keyframe_insert('location', frame=f)
+                pb.keyframe_insert('rotation_quaternion', frame=f)
+                pb.keyframe_insert('scale', frame=f)
+        push(ARM.animation_data.action, name)
+        CLIPS[name] = {'durationSec': round((len(seq) - 1) / fps, 3)}
+    reset_pose()
+    return {'penetration': round(worst[0], 4), 'seatClearM': None if clear is None else round(clear, 4),
+            'groundM': round(ground, 4), 'standLeftX': round(ank['L'].x, 4)}
+
+
+for pb in ARM.pose.bones:
+    pb.rotation_mode = 'QUATERNION'
+IDLE0 = idle_pose()
+MOVES = {}
 
 CONTACT = {}
 for slot, rig in sorted(CFG['bikes'].items()):
@@ -1135,10 +1577,13 @@ for slot, rig in sorted(CFG['bikes'].items()):
             CONTACT[name]['bodyOffsetM'] = round(body_com().x, 4)
         bpy.context.scene.frame_set(1)
         act = bake_pose(1, 2)
+        if pose == 'footdown':
+            fd_snap, fd_fit = snapshot(), dict(LAST_FIT)
         push(act, name)
         CLIPS[name] = {'durationSec': round(1 / bpy.context.scene.render.fps, 3)}
         for e in made:
             bpy.data.objects.remove(e, do_unlink=True)
+    MOVES[f'mount-{slot}'] = make_moves(slot, rig, fd_snap, fd_fit)
 
 reset_pose()
 for tr in ARM.animation_data.nla_tracks:
@@ -1153,6 +1598,6 @@ bpy.ops.export_scene.gltf(filepath=out_glb, export_format='GLB', export_yup=True
                           export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True,
                           export_force_sampling=True)
 tri = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
-json.dump({'triangles': tri, 'heightM': round(HEIGHT, 4), 'clips': CLIPS, 'bones': [b.name for b in ARM.data.bones], 'contact': CONTACT},
+json.dump({'triangles': tri, 'heightM': round(HEIGHT, 4), 'clips': CLIPS, 'bones': [b.name for b in ARM.data.bones], 'contact': CONTACT, 'moves': MOVES},
           open(os.path.join(OUT, 'report.json'), 'w'))
 print('SHORTSMITH_EXPORTED')

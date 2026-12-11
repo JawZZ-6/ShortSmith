@@ -1,6 +1,6 @@
 rocketbox-male-07.fbx is Microsoft Rocketbox Male_Adult_07 (commit 0943055db6ec570bcef9f2c8b41c9e5467c808f9),
-and rocketbox-walk.fbx is its animation Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx
-(same commit), used as test fixtures under their MIT licence:
+rocketbox-walk.fbx is its animation Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx and
+rocketbox-crouch.fbx is Assets/Animations/all_animations_max_motextr_static/m_crouch_idle.max.fbx (same commit), used as test fixtures under their MIT licence:
 
 MIT License
 
