@@ -67,6 +67,13 @@ describe('frame checks', () => {
     expect(only(frameChecks(frame({}, [small]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(false);
   });
 
+  it('a textured subject whose surfaces still read flat is told how to show its texture, not to find a textured model', () => {
+    const [surf] = only(frameChecks(frame({}, [subject({ detail: 0.029, textured: true })]), { real: true, blackShare: 0 }), 'surface');
+    expect(surf.pass).toBe(false);
+    expect(surf.message).not.toMatch(/textured model/);
+    expect(surf.message).toMatch(/closer|cutaway|side light/);
+  });
+
   it('when the video has subjects, a frame showing none of them fails fill', () => {
     const [fill] = only(frameChecks(frame({ subjectShare: 0 }, []), { real: false, blackShare: 0, hasSubjects: true }), 'fill');
     expect(fill.pass).toBe(false);

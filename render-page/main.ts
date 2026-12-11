@@ -9,7 +9,7 @@ import type { MaterialSlot } from '../src/kit/build/materials.ts';
 import { applyKitMaterial, loadKitMaps } from './kit-materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
 import { setupLights, updateLights } from './lights.ts';
-import { applyReveals, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
+import { applyReveals, occlusionScale, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -17,6 +17,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -83,6 +84,36 @@ export interface LoadOptions {
 }
 
 let rt: Runtime | null = null;
+let aoPass: { pass: GTAOPass; strength: number } | null = null;
+
+/** GTAOPass with a fixed-seed denoise pattern (the stock one seeds from Math.random), so frames repeat exactly. */
+class SeededGTAOPass extends GTAOPass {
+  _generateNoise(size = 64): THREE.DataTexture {
+    let a = 0x9e3779b9;
+    const random = () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const simplex = new SimplexNoise({ random } as unknown as Math);
+    const data = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size; i++) {
+      for (let j = 0; j < size; j++) {
+        const k = (i * size + j) * 4;
+        data[k] = (simplex.noise(i, j) * 0.5 + 0.5) * 255;
+        data[k + 1] = (simplex.noise(i + size, j) * 0.5 + 0.5) * 255;
+        data[k + 2] = (simplex.noise(i, j + size) * 0.5 + 0.5) * 255;
+        data[k + 3] = (simplex.noise(i + size, j + size) * 0.5 + 0.5) * 255;
+      }
+    }
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+}
 
 /** Grain (seeded per frame index, so renders repeat exactly) and vignette, applied after tone mapping. */
 const FILM_SHADER = {
@@ -152,6 +183,7 @@ async function load(
   opts: LoadOptions = {},
 ): Promise<{ webglRenderer: string }> {
   resetKits();
+  aoPass = null;
   const { width, height } = scene.format;
   const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
   const outCanvas = document.getElementById('out') as HTMLCanvasElement;
@@ -297,9 +329,10 @@ async function load(
   composer.addPass(new RenderPass(three, camera));
   if ((scene.post?.ao ?? 0) > 0 && !opts.noBlur) {
     // Ambient occlusion: parts darken where they meet. Skipped in drafts, which favour speed.
-    const gtao = new GTAOPass(three, camera, width, height);
+    const gtao = new SeededGTAOPass(three, camera, width, height);
     gtao.output = GTAOPass.OUTPUT.Default;
     gtao.blendIntensity = scene.post!.ao!;
+    aoPass = { pass: gtao, strength: scene.post!.ao! };
     gtao.updateGtaoMaterial({ radius: 0.08, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 });
     composer.addPass(gtao);
   }
@@ -409,6 +442,10 @@ function applyState(t: number): FrameState {
   const { scene, camera, objects, ctx } = rt!;
   const state = evaluateScene(scene, t, ctx);
   updateReveals(t);
+  if (aoPass) {
+    aoPass.pass.blendIntensity = aoPass.strength * occlusionScale();
+    aoPass.pass.enabled = aoPass.pass.blendIntensity > 0;
+  }
   for (const [id, o] of objects) {
     const f = state.objects[id];
     o.root.position.fromArray(f.position);

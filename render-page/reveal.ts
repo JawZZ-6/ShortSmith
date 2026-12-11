@@ -274,3 +274,13 @@ export function applyReveals(): void {
     }
   }
 }
+
+/**
+ * How much ambient occlusion may show this frame, 0-1: the AO pass draws every mesh solid and unclipped, so it would
+ * shade a cut-open or see-through machine as if it were closed. It fades out while a cutaway or ghost is in.
+ */
+export function occlusionScale(): number {
+  let open = 0;
+  for (const a of active) if (a.reveal.type === 'cutaway' || a.reveal.type === 'ghost') open = Math.max(open, a.amount);
+  return 1 - open;
+}

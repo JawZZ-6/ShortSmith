@@ -189,9 +189,12 @@ function surface(hero: ObjectStats): Check {
     ...(pass
       ? {}
       : {
-          message:
-            `"${hero.id}" has flat, single-colour surfaces (toy-like): use the kit part or a textured model, with real materials ` +
-            '(casting grain, machining marks, wear)',
+          message: hero.textured
+            ? `"${hero.id}" is textured, but its surfaces still read smooth and flat from here: move closer, open it with a cutaway, ` +
+              'or use a harder side light so the casting grain and machining marks show (the draft kit engine\'s closed wide ' +
+              'shots stay flat until its detailed build)'
+            : `"${hero.id}" has flat, single-colour surfaces (toy-like): use the kit part or a textured model, with real materials ` +
+              '(casting grain, machining marks, wear)',
         }),
   };
 }
