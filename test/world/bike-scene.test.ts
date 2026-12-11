@@ -32,7 +32,11 @@ describe('bikes in a scene', () => {
     const s = scene({ path: [[0, 0, 0], [10, 0, 0]], speed: [{ t: 0, kmh: 36 }] });
     const f = evaluateScene(s, 0.5).objects.moto!;
     expect(f.position[0]).toBeCloseTo(5, 2);
-    expect(f.position[1]).toBeCloseTo(0, 3);
+    // Lower by J's weight on the suspension (the rider sag), at the middle of the wheelbase.
+    const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 0.5);
+    const rake = Math.acos(GENERIC_RIG.steerAxis.dir[1] / Math.hypot(...GENERIC_RIG.steerAxis.dir));
+    expect(st.rearCompression).toBeGreaterThan(0.01);
+    expect(f.position[1]).toBeCloseTo(-(st.rearCompression + st.forkCompression * Math.cos(rake)) / 2, 3);
     expect(fwd(f.quaternion).x).toBeCloseTo(1, 3);
   });
 
@@ -241,7 +245,8 @@ describe('leaned tyres roll on their crowns', () => {
     const rake = Math.acos(GENERIC_RIG.steerAxis.dir[1] / Math.hypot(...GENERIC_RIG.steerAxis.dir));
     const drop = (st.rearCompression + st.forkCompression * Math.cos(rake)) / 2;
     expect(c.y).toBeCloseTo(crownT - drop * Math.cos(st.lean), 2);
-    expect(Math.hypot(c.x - st.position[0], c.z - st.position[2])).toBeLessThan(0.01);
+    // Right over the path, but for the squat and rider sag (along the leaned bike's up).
+    expect(Math.hypot(c.x - st.position[0], c.z - st.position[2])).toBeCloseTo(drop * Math.sin(st.lean), 2);
     // And the bike's middle sits to the outside of the path (left of a right-hander) by about t·sin(lean) (plus the squat's share).
     const side = Math.hypot(pose.position[0] - st.position[0], pose.position[2] - st.position[2]);
     expect(side).toBeCloseTo((crownT + drop) * Math.sin(st.lean), 2);

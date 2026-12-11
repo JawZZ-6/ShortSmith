@@ -89,6 +89,8 @@ export interface RiderContact {
   seat?: number | null;
   /** Style poses: how far his body's middle sits off the bike's centreline, m (+ right; a rough centre of mass). */
   bodyOffsetM?: number;
+  /** The tuck: how many degrees further forward than riding he got before touching the screen or tank. */
+  tuckDeg?: number;
   /** At a stop: how far the down boot's lowest point is above the ground. */
   groundL?: number;
   penetration: number | null;

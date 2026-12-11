@@ -94,6 +94,7 @@ describe('riding physics', () => {
 
   it('a 10% road slope pitches the bike 5.7° nose up', () => {
     const b: BikeMotion = { path: [[0, 0, 0], [0, 10, -100]], speed: [{ t: 0, kmh: 40 }] };
-    expect(deg(bikeState(GENERIC_RIG, b, 3).pitch)).toBeCloseTo(-5.71, 1);
+    const flat: BikeMotion = { path: [[0, 0, 0], [0, 0, -100]], speed: [{ t: 0, kmh: 40 }] };
+    expect(deg(bikeState(GENERIC_RIG, b, 3).pitch - bikeState(GENERIC_RIG, flat, 3).pitch)).toBeCloseTo(-5.71, 1);
   });
 });

@@ -68,7 +68,8 @@ const Box = z.tuple([Vec3, Vec3]).refine(([a, b]) => a.every((v, i) => v <= b[i]
 export const PART_NAMES = ['wheelFront', 'wheelRear', 'forkSlider', 'steer', 'swingarm', 'leverBrake', 'leverClutch', 'kickstand', 'chain'] as const;
 export const POINT_NAMES = ['seat', 'gripLeft', 'gripRight', 'pegLeft', 'pegRight'] as const;
 /** What a split box can name: a moving part, a rider contact point, or "axis" (pieces along the steering axis). */
-const SPLIT_LABELS: readonly string[] = [...PART_NAMES, ...POINT_NAMES, 'axis'];
+/** Split labels: a part, a rider point, the steering axis, or "logo" (a badge moulded into a part: deleted). */
+const SPLIT_LABELS: readonly string[] = [...PART_NAMES, ...POINT_NAMES, 'axis', 'logo'];
 
 /** Which nodes of a downloaded bike are which moving parts (regexes on node names, case-insensitive). */
 export const BikeMapSchema = z.strictObject({
@@ -110,7 +111,7 @@ export const BikeMapSchema = z.strictObject({
         node: z.string().min(1),
         boxes: z.record(z.string(), z.array(Box).min(1)).superRefine((b, ctx) => {
           for (const k of Object.keys(b)) {
-            if (!SPLIT_LABELS.includes(k)) ctx.addIssue({ code: 'custom', message: `split box "${k}" is not a part, a rider point or "axis" (${SPLIT_LABELS.join(', ')})` });
+            if (!SPLIT_LABELS.includes(k)) ctx.addIssue({ code: 'custom', message: `split box "${k}" is not a part, a rider point, "axis" or "logo" (${SPLIT_LABELS.join(', ')})` });
           }
         }),
       }),
@@ -118,7 +119,8 @@ export const BikeMapSchema = z.strictObject({
     .optional(),
   /**
    * Logos printed in a texture: the rectangle [u0, v0, u1, v1] (fractions of the image, from its top-left) of the
-   * named material's base-colour image is filled with the colour around it. Normal and roughness maps are left.
+   * named material's images (base colour, and the gloss, normal and other maps it uses: logos are often in those too) is
+   * filled with the colour around it.
    */
   logoPaint: z
     .array(
@@ -126,6 +128,21 @@ export const BikeMapSchema = z.strictObject({
         material: z.string().min(1),
         uv: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]).refine(([a, b, c, d]) => a < c && b < d, 'uv is [u0, v0, u1, v1] with u0 < u1 and v0 < v1'),
       }),
+    )
+    .optional(),
+  /**
+   * Faces of a node whose centre is inside a box take another of the model's materials: fills the letter-shaped holes
+   * cut into a panel (the paint behind them shows the maker's name), with the panel's own material.
+   */
+  faceMaterial: z.array(z.strictObject({ node: z.string().min(1), boxes: z.array(Box).min(1), material: z.string().min(1) })).optional(),
+  /**
+   * Plain paint and finish for the model's materials (downloads often lose their colours, or say "mirror" for
+   * everything): colour (#rrggbb), metallic and roughness (0-1), each optional. A material not in the model fails.
+   */
+  materials: z
+    .record(
+      z.string(),
+      z.strictObject({ color: colour.optional(), metallic: z.number().min(0).max(1).optional(), roughness: z.number().min(0).max(1).optional() }),
     )
     .optional(),
   /**

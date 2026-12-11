@@ -76,8 +76,22 @@ describe('bike motion', () => {
     expect(s.forkCompression).toBeGreaterThan(0);
     expect(s.forkCompression).toBeLessThanOrEqual(rig.forkTravelM);
     expect(s.pitch).toBeGreaterThan(0);
+    // Cruising, the fork only carries J's weight (the rider sag) and stays there.
     const cruise = bikeState(rig, { ...bike, speed: [{ t: 0, kmh: 36 }] }, 1);
-    expect(cruise.forkCompression).toBe(0);
+    expect(cruise.forkCompression).toBeCloseTo(bikeState(rig, { ...bike, speed: [{ t: 0, kmh: 36 }] }, 3).forkCompression, 6);
+    expect(s.forkCompression).toBeGreaterThan(cruise.forkCompression + 0.02);
+    expect(s.pitch).toBeGreaterThan(cruise.pitch);
+  });
+
+  it("J's weight sinks the suspension by the bike's rider sag; parked, it stands as drawn", () => {
+    const sagRig = { ...rig, physics: { ...rig.physics, riderSagFrontM: 0.07, riderSagRearM: 0.1 } };
+    const straight = { path: [[0, 0, 0], [0, 0, -100]] as [number, number, number][], speed: [{ t: 0, kmh: 36 }] };
+    const ridden = bikeState(sagRig, straight, 0);
+    expect(ridden.rearCompression).toBeCloseTo(0.1, 6); // from the first frame: no settling bounce
+    expect(bikeState(sagRig, straight, 2).rearCompression).toBeCloseTo(0.1, 6);
+    const parked = bikeState(sagRig, { path: [[0, 0, 0], [0, 0, -1]], speed: [{ t: 0, kmh: 0 }], parked: true }, 1);
+    expect(parked.rearCompression).toBeCloseTo(0, 6);
+    expect(parked.forkCompression).toBeCloseTo(0, 6);
   });
 
   it('accelerating squats the rear: nose up', () => {

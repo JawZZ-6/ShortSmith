@@ -168,23 +168,15 @@ for entry in MAP.get('split') or []:
             fail(f'the split box "{label}" on "{entry["node"]}" caught no piece: check its corners (glTF axes of the download)')
 
 
-# 1c. Logos printed in textures: fill the rectangle with the colour around it, in the base-colour image only.
-def base_image(mat):
+# 1c. Logos printed in textures: fill the rectangle with the colour around it, in every image the material uses (the
+# Stark Varg's signature is in its base colour and again in its gloss map).
+def material_images(mat):
     if not mat or not mat.node_tree:
-        return None
-    for n in mat.node_tree.nodes:
-        if n.type == 'BSDF_PRINCIPLED':
-            inp = n.inputs['Base Color']
-            if inp.is_linked and inp.links[0].from_node.type == 'TEX_IMAGE':
-                return inp.links[0].from_node.image
-    return None
+        return []
+    return list({n.image.name: n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}.values())
 
 
-for lp in MAP.get('logoPaint') or []:
-    mat = bpy.data.materials.get(lp['material'])
-    img = base_image(mat)
-    if img is None:
-        fail(f'logoPaint: the material "{lp["material"]}" has no base-colour image')
+def paint_rect(img, lp):
     w, h = img.size
     px = np.empty(w * h * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
@@ -203,8 +195,64 @@ for lp in MAP.get('logoPaint') or []:
     img.pack()
 
 
-# 2. Logos go first.
-for o in [o for o in meshes if matches(o, MAP.get('logos', []))]:
+for lp in MAP.get('logoPaint') or []:
+    imgs = material_images(bpy.data.materials.get(lp['material']))
+    if not imgs:
+        fail(f'logoPaint: the material "{lp["material"]}" has no image')
+    for img in imgs:
+        paint_rect(img, lp)
+
+
+# 1d. Faces inside a box take another material of the model (letter-shaped holes in a panel get the panel's material).
+for fm in MAP.get('faceMaterial') or []:
+    mat = bpy.data.materials.get(fm['material'])
+    if mat is None:
+        fail(f'faceMaterial: the model has no material "{fm["material"]}"')
+    hit = 0
+    for o in [o for o in meshes if matches(o, [fm['node']])]:
+        if not o.data.materials:
+            o.data.materials.append(None)  # the faces outside the boxes keep having no material
+        if mat.name not in [m.name for m in o.data.materials if m]:
+            o.data.materials.append(mat)
+        idx = [m.name if m else '' for m in o.data.materials].index(mat.name)
+        for poly in o.data.polygons:
+            c = poly.center
+            g = (c.x, c.z, -c.y)  # Blender -> glTF axes (the transforms are baked)
+            if any(all(b[0][i] <= g[i] <= b[1][i] for i in range(3)) for b in fm['boxes']):
+                poly.material_index = idx
+                hit += 1
+    if hit == 0:
+        fail(f'faceMaterial: no face of "{fm["node"]}" is inside its boxes: check their corners (glTF axes of the download)')
+
+
+# 1e. Plain paint and finish for named materials.
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+for name, fin in (MAP.get('materials') or {}).items():
+    mat = bpy.data.materials.get(name)
+    if mat is None or not mat.node_tree:
+        fail(f'materials: the model has no material "{name}"')
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if bsdf is None:
+        fail(f'materials: "{name}" is not a plain (principled) material')
+    if 'color' in fin:
+        inp = bsdf.inputs['Base Color']
+        for link in list(inp.links):
+            mat.node_tree.links.remove(link)
+        h = fin['color']
+        inp.default_value = [srgb_to_linear(int(h[i:i + 2], 16) / 255) for i in (1, 3, 5)] + [1.0]
+    for key, socket in (('metallic', 'Metallic'), ('roughness', 'Roughness')):
+        if key in fin:
+            inp = bsdf.inputs[socket]
+            for link in list(inp.links):
+                mat.node_tree.links.remove(link)
+            inp.default_value = fin[key]
+
+
+# 2. Logos go first (with the badges split out of bigger parts as <node>@logo).
+for o in [o for o in meshes if matches(o, MAP.get('logos', []) + ['@logo$'])]:
     meshes.remove(o)
     bpy.data.objects.remove(o, do_unlink=True)
 

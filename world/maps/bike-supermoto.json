@@ -91,10 +91,10 @@
     {
       "material": "Body",
       "uv": [
-        0.1,
-        0.395,
-        0.26,
-        0.46
+        0.09,
+        0.385,
+        0.28,
+        0.475
       ]
     }
   ],
@@ -125,13 +125,16 @@
     "tyreCrownRearM": 0.07,
     "cogHeightM": 0.72,
     "frontWeightShare": 0.48,
+    "riderSagFrontM": 0.07,
+    "riderSagRearM": 0.1,
     "mu": 1.1,
     "riderStyle": "leanout",
     "sources": [
       "Stark Varg SM (starkfuture.com/products/stark-varg-sm; cyclenews.com 2025/10): wheelbase 1471 mm, rake 26.1 deg, travel 290/303 mm, tyres 120/70-17 + 140/70-17, up to 60 kW (80 hp) motor; spec table 249 lb (113 kg), marketing copy 274 lb: the table figure is used",
       "tyre crown = half the tread width (120 and 140 mm tyres)",
       "estimate: bike + rider centre of mass 0.72 m high (tall supermoto, rider sits higher), 48% on the front wheel, grip 1.1; supermoto lean-out riding style",
-      "estimate: steering lock 40 deg either side (off-road-derived chassis)"
+      "estimate: steering lock 40 deg either side (off-road-derived chassis)",
+      "estimate: rider sag 70 mm front, 100 mm rear past the model as drawn (off-road setup: rider sag about a third of travel; the model's seat 965 mm sits above the spec 935 mm, so it is drawn near full extension)"
     ]
   }
 }

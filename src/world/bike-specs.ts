@@ -23,6 +23,14 @@ export const BikeSpecsSchema = z.strictObject({
   trailM: z.number().min(0.03).max(0.2).optional(),
   forkTravelM: z.number().min(0.05).max(0.4),
   rearTravelM: z.number().min(0.05).max(0.4),
+  /**
+   * How much further the suspension sinks with J aboard than the model as drawn (rider sag): fork compression along the
+   * fork, and rear wheel travel, m. The chassis (and J with it) sits that much lower; a parked bike without him does not.
+   */
+  riderSagFrontM: z.number().min(0).max(0.15),
+  riderSagRearM: z.number().min(0).max(0.15),
+  /** How far the bike tips onto J's left foot when he stops (a tall bike tips further for his foot to reach), degrees. */
+  stopLeanDeg: z.number().min(3).max(20).default(8),
   /** Tyre grip (dry road, sport tyres about 1.1). */
   mu: z.number().min(0.3).max(1.6).default(1.1),
   /** How the rider rides it in corners unless a scene says otherwise. */
@@ -44,6 +52,9 @@ export const TYPICAL_SPECS: BikeSpecs = {
   rakeDeg: 24,
   forkTravelM: 0.12,
   rearTravelM: 0.13,
+  riderSagFrontM: 0.025,
+  riderSagRearM: 0.02,
+  stopLeanDeg: 8,
   mu: 1.1,
   riderStyle: 'inline',
   sources: ['typical mid-size road bike (estimate)'],

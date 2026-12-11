@@ -1,4 +1,3 @@
-import { RIDER_OFFSETS } from './rider.ts';
 import type { BikeRig } from './rig.ts';
 import { resolveSpecs, type BikeSpecs } from './bike-specs.ts';
 import { atEnd, bikeDistance, curvature, curveOf, gradient, meanCurvature, speedAt, type BikeMotion } from './bike-path.ts';
@@ -18,7 +17,8 @@ import { atEnd, bikeDistance, curvature, curveOf, gradient, meanCurvature, speed
  * - Suspension: load transfer under braking and acceleration and the extra load in a corner (1/cos φ), each end a
  *   spring-damper (1.8 Hz, damping ratio 0.35) inside its travel; chain-drive anti-squat keeps the rear nearly level
  *   when accelerating. A slope pitches the whole bike.
- * - Below 0.5 m/s a bike cannot balance: it leans RIDER_OFFSETS.stopLeanDeg onto the rider's left foot (unless parked).
+ * - Below 0.5 m/s a bike cannot balance: it leans its stopLeanDeg onto the rider's left foot (unless parked).
+ * - J's weight sinks the suspension by the bike's rider sag (from the model as drawn); a parked bike stands unladen.
  */
 
 export const SIM_HZ = 240;
@@ -69,7 +69,8 @@ export interface PhysicsSample {
   steer: number;
   steerClamped: boolean;
   countersteer: number;
-  /** Fork compression along the fork and rear wheel travel (vertical), m; + compressed, − extended, from static sag. */
+  /** Fork compression along the fork and rear wheel travel (vertical), m, from the model as drawn: + compressed (the
+   * rider sag while J is aboard, plus braking dive, squat, cornering load), − extended. */
   front: number;
   rear: number;
   latG: number;
@@ -112,7 +113,10 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
   const lock = (rig.steerLockDeg * Math.PI) / 180;
   const max = ((b.maxLeanDeg ?? rig.maxLeanDeg) * Math.PI) / 180;
   const styleLean = Math.atan(((specs.riderMassKg * STYLE_OFFSET[style]) / M) / h);
-  const stop = (RIDER_OFFSETS.stopLeanDeg * Math.PI) / 180;
+  const stop = (specs.stopLeanDeg * Math.PI) / 180;
+  // J's weight sinks the suspension by the rider sag (not on a parked bike: he is off it).
+  const sagF = b.parked ? 0 : specs.riderSagFrontM;
+  const sagR = b.parked ? 0 : specs.riderSagRearM;
   const fTravel = rig.forkTravelM;
   const rTravel = specs.rearTravelM;
   const w0 = 2 * Math.PI * SUSP_HZ;
@@ -131,9 +135,9 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
   const out: PhysicsSample[] = [];
   let lean = 0;
   let omega = 0;
-  let xf = 0;
+  let xf = sagF;
   let vf = 0;
-  let xr = 0;
+  let xr = sagR;
   let vr = 0;
 
   function step(i: number): PhysicsSample {
@@ -169,12 +173,12 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
     const along = clamp((a1 - a0) / (t + dt - Math.max(0, t - dt)), -2 * G, 2 * G);
     const g = along / G;
     const corner = 1 / Math.cos(Math.min(Math.abs(lean), 1.2)) - 1;
-    const fT = -g * DIVE_AT_1G * fTravel + corner * SAG * fTravel;
-    const rT = (g < 0 ? g * REAR_LIFT_AT_1G : g * REAR_SQUAT_AT_1G) * rTravel + corner * SAG * rTravel;
+    const fT = sagF - g * DIVE_AT_1G * fTravel + corner * SAG * fTravel;
+    const rT = sagR + (g < 0 ? g * REAR_LIFT_AT_1G : g * REAR_SQUAT_AT_1G) * rTravel + corner * SAG * rTravel;
     vf += (w0 * w0 * (fT - xf) - 2 * SUSP_ZETA * w0 * vf) * dt;
-    xf = clamp(xf + vf * dt, -SAG * fTravel, (1 - SAG) * fTravel);
+    xf = clamp(xf + vf * dt, sagF - SAG * fTravel, Math.min(fTravel, sagF + (1 - SAG) * fTravel));
     vr += (w0 * w0 * (rT - xr) - 2 * SUSP_ZETA * w0 * vr) * dt;
-    xr = clamp(xr + vr * dt, -SAG * rTravel, (1 - SAG) * rTravel);
+    xr = clamp(xr + vr * dt, sagR - SAG * rTravel, Math.min(rTravel, sagR + (1 - SAG) * rTravel));
     return {
       lean,
       rollRate: omega,

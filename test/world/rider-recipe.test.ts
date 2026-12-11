@@ -326,6 +326,8 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     const t = pose('ride-toy-tuck')('Bip01 Head');
     expect(t.y).toBeLessThan(n.y - 0.05);
     expect(t.z).toBeLessThan(n.z); // forward is -Z
+    // He gets down as far as the bike lets him (25° more than riding, less where he would go into its screen or tank).
+    expect([25, 20, 15, 10, 5]).toContain(result.rider!.contact!['ride-toy-tuck']!.tuckDeg);
   });
 
   it('footdown puts the left foot down and keeps the right on its peg', () => {

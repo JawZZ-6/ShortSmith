@@ -9,7 +9,7 @@
       "source": "https://sketchfab.com/3d-models/2010-suzuki-gsx-r-750-4e89148cf5d24374afc4ef6fe4002af0",
       "title": "2010 Suzuki GSX-R 750", "author": "Res1n", "license": "CC-BY-4.0",
       "sha256": "a47634bad87d062daff54fa29671db6e288933e176d7caaf87124384695b1d37",
-      "note": "Grouped by material: the map splits the fork, swingarm, chain and pegs out by box. No kickstand in the model." },
+      "note": "Grouped by material: the map splits the fork, swingarm, chain and pegs out by box. No kickstand in the model. Its paint came without colours (white mirror chrome): the map paints it plain blue over black, and deletes the badges (and the belly pan, which has the maker's name cut through it: the paint behind shows instead)." },
     { "id": "bike-supermoto", "kind": "bike", "recipe": "bike", "map": "maps/bike-supermoto.json",
       "source": "https://sketchfab.com/3d-models/stark-varg-sm-bab4fe6d066342eeb96611f37c616311",
       "title": "Stark Varg SM", "author": "Hari Yojuta", "license": "CC-BY-4.0",

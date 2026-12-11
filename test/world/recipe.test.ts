@@ -162,23 +162,30 @@ const FUSED_MAP = BikeMapSchema.parse({
         wheelFront: [[[0.8, 0.4, -0.3], [2.1, 1.8, 0.3]]],
         wheelRear: [[[-2.1, 0.4, -0.3], [-0.8, 1.8, 0.3]]],
         swingarm: [[[-1.2, 0.9, -0.3], [-0.3, 1.3, 0.3]]],
+        logo: [[[0.1, 1.5, 0.15], [0.3, 1.7, 0.35]]],
       },
     },
   ],
   logos: ['^logo'],
   logoPaint: [{ material: 'Tank', uv: [0.25, 0.25, 0.5, 0.5] }],
+  faceMaterial: [{ node: '^seat', boxes: [[[-1, 2, -0.3], [-0.5, 2.2, 0.3]]], material: 'Tank' }],
+  materials: { Paint: { color: '#1e4b9a', metallic: 0.35, roughness: 0.28 } },
   points: { seat: ['^seat'], gripLeft: ['^grips'], gripRight: ['^grips'], pegLeft: ['^peg'], pegRight: ['^peg'] },
   physics: { forkTravelM: 0.29 },
 });
 
-/** The base-colour PNG of a material inside a GLB. */
-async function materialImage(glb: string, material: string): Promise<Buffer> {
+async function glbJson(glb: string) {
   const buf = await readFile(glb);
   const jsonLen = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  return { buf, jsonLen, json: JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) };
+}
+
+/** The base-colour (or metallic-roughness) PNG of a material inside a GLB. */
+async function materialImage(glb: string, material: string, slot: 'baseColorTexture' | 'metallicRoughnessTexture' = 'baseColorTexture'): Promise<Buffer> {
+  const { buf, jsonLen, json } = await glbJson(glb);
   const bin = buf.subarray(20 + jsonLen + 8);
   const mat = json.materials.find((m: { name: string }) => m.name === material);
-  const tex = json.textures[mat.pbrMetallicRoughness.baseColorTexture.index];
+  const tex = json.textures[mat.pbrMetallicRoughness[slot].index];
   const bv = json.bufferViews[json.images[tex.source].bufferView];
   return Buffer.from(bin.subarray(bv.byteOffset ?? 0, (bv.byteOffset ?? 0) + bv.byteLength));
 }
@@ -230,6 +237,42 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe on a model gr
     expect(Math.abs(g - b)).toBeLessThan(10);
     expect(img.at(50, 50)).toEqual(img.at(5, 5));
   });
+
+  it('logo paint also clears the logo from the material\'s other maps (its gloss map here)', async () => {
+    const img = pngPixels(await materialImage(result.glb, 'Tank', 'metallicRoughnessTexture'));
+    expect(img.at(20, 20)).toEqual(img.at(5, 5));
+    expect(img.at(31, 31)).toEqual(img.at(5, 5));
+  });
+
+  it('a badge split out of a part as "logo" is deleted', () => {
+    const names: string[] = [];
+    scene.traverse((o) => names.push(o.name));
+    expect(names.some((n) => /@logo/.test(n))).toBe(false);
+    expect(names).toContain('body_Paint_0');
+  });
+
+  it('materials get the map\'s plain paint and finish', async () => {
+    const { json } = await glbJson(result.glb);
+    const paint = json.materials.find((m: { name: string }) => m.name === 'Paint').pbrMetallicRoughness;
+    const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    [0x1e, 0x4b, 0x9a].forEach((c, i) => expect(paint.baseColorFactor[i]).toBeCloseTo(lin(c / 255), 3));
+    expect(paint.metallicFactor).toBeCloseTo(0.35, 3);
+    expect(paint.roughnessFactor).toBeCloseTo(0.28, 3);
+  });
+
+  it('faces inside a faceMaterial box take that material, the rest keep theirs', async () => {
+    const { json } = await glbJson(result.glb);
+    const seat = json.nodes.find((n: { name: string }) => /^seat/.test(n.name));
+    const mats = json.meshes[seat.mesh].primitives.map((p: { material?: number }) => (p.material === undefined ? null : json.materials[p.material].name));
+    expect(mats).toContain('Tank');
+    expect(mats.length).toBe(2);
+  });
+
+  it('a faceMaterial box that holds no face, or names a missing material, fails', async () => {
+    const off = { ...FUSED_MAP, faceMaterial: [{ node: '^seat', boxes: [[[5, 5, 5], [6, 6, 6]]] as [[number, number, number], [number, number, number]][], material: 'Tank' }] };
+    await expect(runRecipe('bike', FUSED, off, out, { exe })).rejects.toThrow(/faceMaterial: no face of "\^seat" is inside its boxes/);
+    await expect(runRecipe('bike', FUSED, { ...FUSED_MAP, materials: { Chrome: { roughness: 0.2 } } }, out, { exe })).rejects.toThrow(/materials: the model has no material "Chrome"/);
+  }, 240_000);
 
   it('a split box that catches no piece fails naming the box', async () => {
     const bad = { ...FUSED_MAP, split: [{ node: '^body_Paint', boxes: { ...FUSED_MAP.split![0]!.boxes, kickstand: [[[5, 5, 5], [6, 6, 6]]] as [[number, number, number], [number, number, number]][] } }] };

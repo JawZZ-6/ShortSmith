@@ -135,12 +135,15 @@
     "tyreCrownRearM": 0.09,
     "cogHeightM": 0.62,
     "frontWeightShare": 0.5,
+    "riderSagFrontM": 0.025,
+    "riderSagRearM": 0.02,
     "mu": 1.1,
     "riderStyle": "inline",
     "sources": [
       "Yamaha MT-09 2021: 189 kg wet, 87.5 kW, rake 25 deg, trail 109 mm, travel 130/122 mm, tyres 120/70ZR17 + 180/55ZR17 (motorcyclespecs.co.za/model/yamaha/yamaha_mt-09_21.html)",
       "tyre crown = half the tread width (120 and 180 mm tyres)",
-      "estimate: bike + rider centre of mass 0.62 m high, 50% on the front wheel, grip 1.1 (dry road, sport tyres)"
+      "estimate: bike + rider centre of mass 0.62 m high, 50% on the front wheel, grip 1.1 (dry road, sport tyres)",
+      "estimate: rider sag 25 mm front, 20 mm rear past the model as drawn (road setup: rider sag 30-35 mm, the bike's own sag 10-15 mm; the model's seat sits at the spec height, so it is drawn at its own sag)"
     ]
   }
 }

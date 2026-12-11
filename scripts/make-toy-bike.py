@@ -2,7 +2,8 @@
 # carry Sketchfab-style names, facing glTF +X, lifted 0.5 m off the ground, with a logo plane the recipe must delete.
 # With --fused it builds toy-fused.glb instead, shaped like a download grouped by material: both wheels, the frame and
 # the swingarm in one mesh ('body_Paint_0'), the fork tubes named Object_N under a parent node 'Forks_9', and a tank
-# texture with a red logo square at uv [0.25, 0.25, 0.5, 0.5] (from the image's top-left).
+# texture with a red logo square at uv [0.25, 0.25, 0.5, 0.5] (from the image's top-left), the same square bright in
+# its roughness map, a mirror-white 'Paint' material on body_Paint_0 and a badge cube inside it.
 # Run: blender --background --factory-startup --python scripts/make-toy-bike.py -- <out.glb> [--fused]
 import sys, math, bpy
 
@@ -76,11 +77,23 @@ named('logo_Decal_0')
 if FUSED:
     objs = bpy.data.objects
     bpy.ops.object.select_all(action='DESELECT')
-    for n in ('front tire surface_Rubber_0', 'front rim_Aluminum_0', 'rear tire surface_Rubber_0', 'rear rim_Aluminum_0', 'frame_Paint_0', 'swingarm_Aluminum_0'):
+    # A badge moulded into the frame mesh (its own loose piece, glTF centre (0.2, 1.6, 0.25)): split out as a logo.
+    bpy.ops.mesh.primitive_cube_add(size=0.05, location=(0.2, -0.25, 1.6))
+    named('badge')
+    for n in ('front tire surface_Rubber_0', 'front rim_Aluminum_0', 'rear tire surface_Rubber_0', 'rear rim_Aluminum_0', 'frame_Paint_0', 'swingarm_Aluminum_0', 'badge'):
         objs[n].select_set(True)
     bpy.context.view_layer.objects.active = objs['frame_Paint_0']
     bpy.ops.object.join()
     named('body_Paint_0')
+    # Its paint came out as a white mirror (as the Gixxer's did): the map repaints it.
+    paint = bpy.data.materials.new('Paint')
+    paint.use_nodes = True
+    bsdf = paint.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Base Color'].default_value = (1, 1, 1, 1)
+    bsdf.inputs['Metallic'].default_value = 1.0
+    bsdf.inputs['Roughness'].default_value = 0.0
+    objs['body_Paint_0'].data.materials.clear()
+    objs['body_Paint_0'].data.materials.append(paint)
     forks = bpy.data.objects.new('Forks_9', None)
     bpy.context.collection.objects.link(forks)
     for i, n in enumerate(('fork_tube_L_Chrome_0', 'fork_tube.002_Chrome_0')):
@@ -102,6 +115,19 @@ if FUSED:
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = img
     mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    # The same logo again in its gloss (roughness) map, as the Stark Varg has its signature in two maps.
+    gloss = bpy.data.images.new('tank_gloss', 64, 64)
+    gp = []
+    for row in range(64):
+        for col in range(64):
+            top = 63 - row
+            gp += [1.0, 1.0, 1.0, 1.0] if (16 <= col < 32 and 16 <= top < 32) else [0.5, 0.5, 0.5, 1.0]
+    gloss.pixels = gp
+    gloss.colorspace_settings.name = 'Non-Color'
+    gloss.pack()
+    gt = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    gt.image = gloss
+    mat.node_tree.links.new(gt.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Roughness'])
     objs['tank_Paint_0'].data.materials.clear()
     objs['tank_Paint_0'].data.materials.append(mat)
 

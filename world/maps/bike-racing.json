@@ -181,11 +181,43 @@
               -0.225
             ]
           ]
+        ],
+        "logo": [
+          [
+            [
+              0.17,
+              0.95,
+              0.19
+            ],
+            [
+              0.23,
+              1.02,
+              0.23
+            ]
+          ],
+          [
+            [
+              0.17,
+              0.95,
+              -0.23
+            ],
+            [
+              0.23,
+              1.02,
+              -0.19
+            ]
+          ]
         ]
       }
     }
   ],
-  "logos": [],
+  "logos": [
+    "^Object_11$",
+    "^Object_28$",
+    "^Object_29$",
+    "^Object_34$",
+    "^Object_54$"
+  ],
   "points": {
     "seat": [
       "^Object_43$"
@@ -214,13 +246,80 @@
     "tyreCrownRearM": 0.09,
     "cogHeightM": 0.6,
     "frontWeightShare": 0.52,
+    "riderSagFrontM": 0.025,
+    "riderSagRearM": 0.02,
     "mu": 1.15,
     "riderStyle": "hangoff",
     "sources": [
       "Suzuki GSX-R750 2010: 198 kg wet, 110.3 kW, rake 23.8 deg, trail 97 mm, travel 120/130 mm, tyres 120/70ZR17 + 180/55ZR17 (motorcyclespecs.co.za/model/suzuki/suzuki_gsxr750 10.htm)",
       "tyre crown = half the tread width (120 and 180 mm tyres)",
       "estimate: bike + rider centre of mass 0.60 m high, 52% on the front wheel (sport bike, rider forward), grip 1.15 (dry road, sport tyres); hang-off riding style",
-      "estimate: steering lock 28 deg either side (sport bikes turn less than nakeds)"
+      "estimate: steering lock 28 deg either side (sport bikes turn less than nakeds)",
+      "estimate: rider sag 25 mm front, 20 mm rear past the model as drawn (sport setup: rider sag 30-35 mm, the bike's own sag 10-15 mm; the model's seat 814 mm sits at the spec 810 mm)"
     ]
+  },
+  "materials": {
+    "Car_Paint_-_Red.001": {
+      "color": "#1e4b9a",
+      "metallic": 0.35,
+      "roughness": 0.28
+    },
+    "Car_Paint_-_Black": {
+      "color": "#121316",
+      "metallic": 0.3,
+      "roughness": 0.32
+    },
+    "renan__spec": {
+      "metallic": 0.6,
+      "roughness": 0.35
+    },
+    "renan": {
+      "metallic": 0.5,
+      "roughness": 0.4
+    },
+    "aluminium__spec": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "Material": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "Matte__FFCCCCCC": {
+      "metallic": 0.8,
+      "roughness": 0.45
+    },
+    "Matte__FFCCCCCC__env_50": {
+      "metallic": 0.8,
+      "roughness": 0.35
+    },
+    "Echape": {
+      "metallic": 1,
+      "roughness": 0.25
+    },
+    "metalpipegold__spec": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "dourado__spec": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "Matte__FFAAAAAA__env_29_spec": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "Matte__FFAAAAAA__env_11_spec": {
+      "metallic": 1,
+      "roughness": 0.3
+    },
+    "Matte__FF292929": {
+      "metallic": 0.2,
+      "roughness": 0.5
+    },
+    "Material.001": {
+      "metallic": 0.0,
+      "roughness": 0.6
+    }
   }
 }

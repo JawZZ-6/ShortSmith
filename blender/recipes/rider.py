@@ -10,6 +10,7 @@
 #
 # Run: blender --background --factory-startup --python rider.py -- <body.fbx> <input.json> <out dir>
 
+import bisect
 import json
 import math
 import os
@@ -514,13 +515,21 @@ def place_bone(name, world_pos):
     update()
 
 
+# How a forward lean splits over the spine, from the bottom: a rider leans mostly low in the back, the chest follows. With
+# an even split his chest folded over while his lower back stayed nearly upright, and a 70 degree "bend" put his
+# shoulders only about 35 degrees forward: too short for clip-ons. (Turning the pelvis instead pushed the flesh of his
+# hips into the seat.)
+BEND_SHARE = (('Spine', 0.6), ('Spine1', 0.25), ('Spine2', 0.15))
+
+
 def bend_spine(angle):
+    """Leans J forward by `angle` (his chest turns by the whole angle), shared out as in BEND_SHARE."""
     lateral = Vector((1, 0, 0))
-    for n in ('Spine', 'Spine1', 'Spine2'):
+    for n, share in BEND_SHARE:
         pb = ARM.pose.bones[PRE + n]
         head = ARM.matrix_world @ pb.head
         w = ARM.matrix_world @ pb.matrix
-        r = Matrix.Translation(head) @ Matrix.Rotation(-angle / 3, 4, lateral) @ Matrix.Translation(-head)  # top towards +Y (forward)
+        r = Matrix.Translation(head) @ Matrix.Rotation(-angle * share, 4, lateral) @ Matrix.Translation(-head)  # top towards +Y (forward)
         pb.matrix = ARM.matrix_world.inverted() @ (r @ w)
         update()
 
@@ -715,13 +724,31 @@ def set_foot(s, want):
     rotate_bone_world(f'{s} Foot', want @ now.inverted(), posed_w(f'{s} Foot'))
 
 
-STOP_LEAN = math.radians(OFF['stopLeanDeg'])
+# How far the bike tips onto J's left foot at a stop: the bike's own figure (physics.stopLeanDeg in its map: a tall bike
+# tips further for his foot to reach the ground), else the usual one. Set per bike below.
+STOP_LEAN = [math.radians(OFF['stopLeanDeg'])]
+
+
+# How far the chassis sits lower with J aboard than the model as drawn, where his left foot goes down (the rider sag: the
+# runtime lowers the chassis, and him with it, by the same figures). Set per bike below.
+SAG_DROP = [0.0]
+
+
+def sag_drop(rig):
+    """The chassis drop at the left peg from the bike's rider sag: the rear drops by its sag, the front by its fork sag
+    (along the raked fork), in between along the wheelbase."""
+    ph = rig.get('physics') or {}
+    f = (ph.get('riderSagFrontM') or 0.0) * math.cos(math.radians(ph.get('rakeDeg') or 24))
+    r = ph.get('riderSagRearM') or 0.0
+    L = rig['wheelbaseM']
+    share = min(1.0, max(0.0, (L / 2 - rig['points']['pegLeft'][2]) / L))  # 0 at the rear axle, 1 at the front
+    return r + (f - r) * share
 
 
 def ground_z(x):
     """Height of the ground in the bike's space at a stop: the bike leans STOP_LEAN onto J's left foot (about the tyres'
-    contact line), so on the left the ground comes up to meet him."""
-    return -x * math.tan(STOP_LEAN)
+    contact line), so on the left the ground comes up to meet him; and his weight sinks the chassis by the rider sag."""
+    return SAG_DROP[0] - x * math.tan(STOP_LEAN[0])
 
 
 def boot_low(s):
@@ -831,6 +858,13 @@ def bike_tree(slot):
             continue
         me = o.data.copy()
         me.transform(o.matrix_world)
+        # Downloads are often drawn double-sided with some faces turned inside out (the Stark Varg's side plates): the
+        # inside test reads the face normals, so turn each piece's faces to point out first.
+        one = bmesh.new()
+        one.from_mesh(me)
+        bmesh.ops.recalc_face_normals(one, faces=one.faces)
+        one.to_mesh(me)
+        one.free()
         n0 = len(bm.faces)
         bm.from_mesh(me)
         names.append((n0, o.name))
@@ -844,26 +878,41 @@ def bike_tree(slot):
     return BIKE_TREES[slot]
 
 
-def penetration(slot):
-    """How deep J's body goes into the bike (metres) and where: (depth, bike part, J's point)."""
+def penetration(slot, pick=None):
+    """How deep J's body goes into the bike (metres) and where: (depth, bike part, J's point). pick(points) -> mask limits
+    it to some of his body."""
     tb = bike_tree(slot)
     if tb is None:
         return None
     tree, names = tb
     worst = (0.0, '', None)
     pts = body_points()
-    for p in pts[~crotch(pts)]:
+    m = ~crotch(pts)
+    if pick is not None:
+        m &= pick(pts)
+    starts = [nm[0] for nm in names]
+
+    def part_of(face):
+        return names[bisect.bisect_right(starts, face) - 1][1]
+
+    for p in pts[m]:
         v = Vector(p)
         loc, nrm, idx, dist = tree.find_nearest(v, 0.08)
-        if loc is None or (v - loc).dot(nrm) >= 0:
+        if loc is None or dist <= worst[0] or dist < 1e-6 or (v - loc).dot(nrm) >= 0:
             continue
-        if dist > worst[0]:
-            part = max((nm for nm in names if nm[0] <= idx), key=lambda nm: nm[0])[1]
-            worst = (dist, part, v)
+        # The normal says inside; a point really inside a part also finds that part again going on deeper (away from the
+        # nearest surface). Next to the open end of a thin part (a footpeg's end) the normal can lie: the ray then
+        # leaves into the air.
+        d = (v - loc) / dist
+        hit = tree.ray_cast(v + d * 1e-4, d, 0.6)
+        part = part_of(idx)
+        if hit[0] is None or part_of(hit[2]) != part:
+            continue
+        worst = (dist, part, v)
     return worst
 
 
-def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
+def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0, back=0.0):
     reset_pose()
     pts = rig['points']
     # Hips: first guess above the seat (same rule as pelvisTarget in src/world/rider.ts), settled onto it later.
@@ -881,7 +930,7 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
         grip_z = (pts['gripLeft'][2] + pts['gripRight'][2]) / 2
         hz = min(sp[2] + OFF['hipRangeM'][1], max(sp[2] + OFF['hipRangeM'][0], grip_z + OFF['hipToGripM']))
         seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], sp[1] + OFF['pelvis'][1], hz])
-    seat = seat + Vector((0, 0, pelvis_dz))
+    seat = seat + Vector((0, -back, pelvis_dz))
     style, inside = style_of(pose)
     if style:
         seat = seat + side_out(inside) * style['shift']
@@ -921,8 +970,8 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
         bend_spine(math.radians(2))
         bend += math.radians(2)
     if pose == 'tuck':
-        bend_spine(math.radians(25))
-        bend += math.radians(25)
+        bend_spine(math.radians(TUCK[0]))
+        bend += math.radians(TUCK[0])
     if style and style['bend']:
         bend_spine(style['bend'])
         bend += style['bend']
@@ -968,10 +1017,10 @@ def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
     return made, contact
 
 
-def settle(slot, rig, pose, knee_out=0.6, slide=0.12):
+def settle(slot, rig, pose, knee_out=0.6, slide=0.12, back=0.0):
     """Solves the pose with the pelvis raised or lowered (bisection, within 15 cm) until J's seat rests on the seat."""
     def at(dz):
-        m, c = solve(rig, pose, dz, knee_out, slide)
+        m, c = solve(rig, pose, dz, knee_out, slide, back=back)
         gap = seat_gap(rig, slot)
         return m, c, (None if gap is None else gap + SEAT_SINK)
 
@@ -994,20 +1043,36 @@ def settle(slot, rig, pose, knee_out=0.6, slide=0.12):
     return made, contact, dz
 
 
+def belly(pts):
+    """Which points of J are the front of his body below the chest (belly, groin): near his middle, ahead of his hips."""
+    pel = posed_w('Pelvis')
+    return (np.abs(pts[:, 0] - pel.x) < 0.12) & (pts[:, 1] > pel.y) & (pts[:, 2] > pel.z - 0.1) & (pts[:, 2] < pel.z + 0.3)
+
+
 def fit(slot, rig, pose):
     """Solves a riding pose, settles J onto the seat (at a stop: slides his hips over until the foot is down) and swings
     his knees out until nothing of him is inside the bike."""
     fd = pose == 'footdown'
     slide = 0.12
     made, contact, dz = settle(slot, rig, pose)
-    while fd and boot_low('L') > 0.01 and slide < 0.15:
+    while fd and boot_low('L') > 0.01 and slide < 0.21:  # up to one cheek off the seat (a tall supermoto needs it)
         slide += 0.03
         for e in made:
             bpy.data.objects.remove(e, do_unlink=True)
         made, contact, dz = settle(slot, rig, pose, slide=slide)
+    # His belly against the back of the tank (a sport bike's seat ends at the tank and he leans far forward): he sits
+    # back on the seat, a centimetre at a time, until he only touches it.
+    back = 0.0
+    pen = penetration(slot, belly)
+    while pen and pen[0] > 0.01 and back < 0.08:
+        back += 0.01
+        for e in made:
+            bpy.data.objects.remove(e, do_unlink=True)
+        made, contact, dz = settle(slot, rig, pose, slide=slide, back=back)
+        pen = penetration(slot, belly)
+    pen = penetration(slot)
     # Nothing of him inside the bike: knees further out, the boot further out along its peg (its heel clear of the peg
     # bracket), keeping the best try.
-    pen = penetration(slot)
     tried = [((pen[0] if pen else 0.0), 0.6, 0.0)]
     for fo in (0.0, 0.015, 0.03):
         for k in (0.6, 1.0, 1.6, 2.4):
@@ -1015,14 +1080,14 @@ def fit(slot, rig, pose):
                 continue
             for e in made:
                 bpy.data.objects.remove(e, do_unlink=True)
-            made, contact = solve(rig, pose, dz, k, slide, fo)
+            made, contact = solve(rig, pose, dz, k, slide, fo, back)
             pen = penetration(slot)
             tried.append((pen[0], k, fo))
     best = min(tried)
     if pen is not None and best[1:] != tried[-1][1:]:
         for e in made:
             bpy.data.objects.remove(e, do_unlink=True)
-        made, contact = solve(rig, pose, dz, best[1], slide, best[2])
+        made, contact = solve(rig, pose, dz, best[1], slide, best[2], back)
         pen = penetration(slot)
     gap = seat_gap(rig, slot)
     contact['seat'] = abs(gap + SEAT_SINK) if gap is not None else None
@@ -1032,19 +1097,39 @@ def fit(slot, rig, pose):
     return made, contact, pen
 
 
+# The tuck: this much further forward than riding, or less where his helmet or chest would go into the bike (a sport
+# bike's screen and tank sit close: he gets down until he touches them, no further).
+TUCK = [25]
+TUCK_TRIES = (25, 20, 15, 10, 5)
+
 CONTACT = {}
 for slot, rig in sorted(CFG['bikes'].items()):
+    STOP_LEAN[0] = math.radians((rig.get('physics') or {}).get('stopLeanDeg') or OFF['stopLeanDeg'])
+    SAG_DROP[0] = sag_drop(rig)
     for pose in ['neutral', 'tuck', 'footdown'] + STYLE_POSES:
-        made, contact, pen = fit(slot, rig, pose)
+        for TUCK[0] in (TUCK_TRIES if pose == 'tuck' else TUCK_TRIES[:1]):
+            made, contact, pen = fit(slot, rig, pose)
+            if pose != 'tuck' or not contact['penetration'] or contact['penetration'] <= LIMITS['penetration'] or TUCK[0] == TUCK_TRIES[-1]:
+                break
+            for e in made:
+                bpy.data.objects.remove(e, do_unlink=True)
         name = f'ride-{slot}-{pose}'
         bad = []
         for k, v in contact.items():
             lim = LIMITS[k.rstrip('LR')] if k != 'seat' else LIMITS['seat']
             if v is not None and v > lim:
-                bad.append(f'{k} {v * 100:.1f} cm off' if k != 'penetration' else f'J goes into the bike\'s {pen[1]} by {v * 100:.1f} cm')
+                if k == 'penetration':
+                    bad.append(f'J goes into the bike\'s {pen[1]} by {v * 100:.1f} cm')
+                elif k == 'groundL':
+                    bad.append(f'at a stop his left boot stays {v * 100:.1f} cm above the ground (a tall seat: give the bike\'s map a '
+                               f'bigger physics.stopLeanDeg, now {math.degrees(STOP_LEAN[0]):.0f})')
+                else:
+                    bad.append(f'{k} {v * 100:.1f} cm off')
         if bad:
             fail(f'J does not sit right on {slot} in the {pose} pose: ' + ', '.join(bad))
         CONTACT[name] = {k: (round(v, 4) if v is not None else None) for k, v in contact.items()}
+        if pose == 'tuck':
+            CONTACT[name]['tuckDeg'] = TUCK[0]
         if pose in STYLE_POSES:
             # How far his centre of mass sits off the bike's centreline (+ his right).
             CONTACT[name]['bodyOffsetM'] = round(body_com().x, 4)
