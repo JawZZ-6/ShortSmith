@@ -4,7 +4,7 @@ import { projectDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
 import { assetIdOf, type Scene } from '../scene/schema.ts';
 
-const LICENSE_NAMES: Record<string, string> = { 'CC-BY-4.0': 'CC BY 4.0', 'CC0-1.0': 'CC0 1.0' };
+const LICENSE_NAMES: Record<string, string> = { 'CC-BY-4.0': 'CC BY 4.0', 'CC0-1.0': 'CC0 1.0', MIT: 'the MIT licence' };
 
 /** Credits for the J's-world (canon) models and any other CC BY models a scene uses, ready to paste into the video description; "" if none. */
 export async function creditsText(scene: Scene): Promise<string> {
@@ -14,7 +14,7 @@ export async function creditsText(scene: Scene): Promise<string> {
     const { meta } = await readAsset(id).catch(() => ({ meta: null }));
     const c = meta?.canon?.credit;
     if (c) {
-      blocks.push(`"${c.title}" by ${c.author}\n${c.source}\nLicensed under ${LICENSE_NAMES[c.license] ?? c.license}`);
+      for (const x of [c, ...(meta!.canon!.gear ?? [])]) blocks.push(`"${x.title}" by ${x.author}\n${x.source}\nLicensed under ${LICENSE_NAMES[x.license] ?? x.license}`);
       continue;
     }
     // Any other CC BY model (e.g. Poly Pizza stores 'CC-BY-4.0: "Title" by Author (url)').

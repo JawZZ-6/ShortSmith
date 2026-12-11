@@ -268,6 +268,25 @@ the chassis noses down and the fork dives when it brakes.
 - Make the path long enough for the ride, or end with a 0 km/h key: a bike that runs out of path stops dead there, and validate_scene warns. Steering turns at most about 35°: a hairpin at walking pace, not a 3 m right angle at speed.
 - Credits: the final render writes `out/credits.txt` for every CC BY model in the scene (J's world and others); tell the user to paste it into the description.
 
+## J on his bike
+
+J (`lib:j`) is the channel's rider: always in his helmet and riding gear, face never shown. On a bike he is held by the
+bike object and plays the riding clip fitted to that bike, which already puts him on its seat, hands on its grips, feet
+on its pegs; he leans and moves with the bike.
+
+```json
+{ "id": "j", "asset": "lib:j", "transform": { "position": [0, 0, 0] },
+  "attach": [{ "to": "naked", "from": 0 }],
+  "animation": { "clip": "ride-bike-naked-neutral", "then": [{ "clip": "ride-bike-naked-footdown", "at": 5.5 }] } }
+```
+
+- Clips: `ride-<bike slot>-neutral` (riding), `-tuck` (fast, low behind the bars), `-footdown` (stopped: only at 0 km/h).
+  Off the bike: `idle`, `walk` (has a stride: use `matchSpeed` with a path motion).
+- No node, offset or rotation on the hold, and no clip of another bike: validate_scene refuses them.
+- His hands stay on the grips only while the bars turn less than about 8°: slow, tight turns warn. Ride wide turns.
+- Getting on and off the bike is not animated yet: cut to him already seated, or show him walking up and cut.
+- No other rider, bike or garage in a J episode.
+
 ## Machines from the kit
 
 How-it-works videos show machines built by the part kit (see the assets skill: `kit_list`, `asset_build_kit`). A kit machine is an object with `"kit"` instead of `"asset"`; the scene renders the build on this computer (building it on first use).

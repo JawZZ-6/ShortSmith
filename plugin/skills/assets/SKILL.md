@@ -72,6 +72,10 @@ by slot name (`lib:bike-naked`, `lib:garage`, ...; see `world_status`). Never se
 substitute bike, rider or garage. If a slot is missing, run `world_status` and tell the user which Sketchfab download it
 needs and where to put it; then `world_install`.
 
+J himself (`lib:j`) is built by `world_install` from a Microsoft Rocketbox body (downloaded by the plugin) plus the
+helmet and boots downloads; he is refitted automatically when a bike is installed after him (`world_status` shows him
+out of date: run `world_install` again).
+
 ## Where assets come from, in this order (within the style's look, above)
 
 **Machines first come from the part kit.** Any engine (and, as the kit grows, clutch, gearbox, chain drive, brakes, suspension) is built by the kit from real measurements, never searched for, downloaded or built from code: call `kit_list`, plan it as a `kit` item (`kitType`, optional `kitParams`), and build it with `asset_build_kit`. Kit machines are "engineered": they fit photoreal looks. Parts are generic and unbranded: no maker names, logos or model numbers in the plan, the prompt or on screen. `kit_list` gives each type's parameters with units and limits; change one only for a reason the script names ("a 250 cc engine": raise bore and stroke). A whole bike in a wide comes from the normal sources below, but never fit kit parts onto a downloaded bike: the parts would not line up with its frame, and up close it reads as fake. Cut from the bike to the kit engine on its own instead.

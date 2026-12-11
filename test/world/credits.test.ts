@@ -67,4 +67,25 @@ describe('credits for canon assets', () => {
     expect(text).toContain('Licensed under CC BY 4.0');
     expect(text).not.toMatch(/box/i);
   });
+
+  it('credits J: the Rocketbox avatar under MIT, and the helmet and boots he wears', async () => {
+    const dir = path.join(ws.home, 'library', 'j');
+    await cp(path.join(ws.home, 'library', 'box-01'), dir, { recursive: true });
+    const meta = JSON.parse(await readFile(path.join(dir, 'meta.json'), 'utf8'));
+    Object.assign(meta, {
+      id: 'j', license: 'MIT',
+      canon: {
+        slot: 'j', sourceSha: 'c', recipe: 'rider', recipeVersion: '1', bikes: [],
+        credit: { title: 'Microsoft Rocketbox avatar Male_Adult_07', author: 'Microsoft', source: 'https://github.com/microsoft/Microsoft-Rocketbox', license: 'MIT' },
+        gear: [{ title: 'Alpinestars Supertech R10', author: 'Gratisphile', source: 'https://sketchfab.com/3d-models/helmet-1', license: 'CC-BY-4.0' }],
+      },
+    });
+    await writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
+    const text = await creditsText(scene(['lib:j']));
+    expect(text).toContain('"Microsoft Rocketbox avatar Male_Adult_07" by Microsoft');
+    expect(text).toContain('Licensed under the MIT licence');
+    expect(text).toContain('"Alpinestars Supertech R10" by Gratisphile');
+    expect(text).toContain('https://sketchfab.com/3d-models/helmet-1');
+  });
 });
+
