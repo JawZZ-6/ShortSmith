@@ -155,7 +155,7 @@ export type BikeMap = z.infer<typeof BikeMapSchema>;
 
 const View = z.strictObject({ eye: Vec3, look: Vec3, fovDeg: z.number().min(15).max(90) });
 export const SPOT_IDS = ['bay-1', 'bay-2', 'bay-3', 'workbench', 'tool-wall', 'door'] as const;
-const SpotSchema = z.strictObject({
+export const SpotSchema = z.strictObject({
   /** Where it is on the floor (y 0) and which way something placed there faces (0 = -Z, + turns left). */
   at: Vec3,
   headingDeg: z.number().min(-360).max(360),

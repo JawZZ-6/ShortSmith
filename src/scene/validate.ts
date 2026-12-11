@@ -8,6 +8,7 @@ import { BikeRigSchema, type BikeRig } from '../world/rig.ts';
 import { mechanismErrors, mechanismWarnings } from './mechanism-lint.ts';
 import { assetWarnings } from './asset-lint.ts';
 import { access, readFile, stat } from 'node:fs/promises';
+import { loadSpots, resolveGarageRefs, type Spots } from '../world/spots.ts';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
@@ -100,6 +101,9 @@ async function parseSceneFile(projectId: string): Promise<ParseResult> {
   } catch (err) {
     return { scene: null, errors: [{ path: '', message: `scene.json is not valid JSON: ${(err as Error).message}` }] };
   }
+  // Garage spots and views become plain positions and held shots before anything else reads the scene.
+  const garageErrors = resolveGarageRefs(json, await garageSpots());
+  if (garageErrors.length) return { scene: null, errors: garageErrors };
   let warnings: ValidationError[] = [];
   let style;
   try {
@@ -113,6 +117,16 @@ async function parseSceneFile(projectId: string): Promise<ParseResult> {
     return { scene: null, errors: parsed.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })) };
   }
   return { scene: parsed.data, errors: [], warnings };
+}
+
+/** The installed garage's spots, or null when the garage is not installed. */
+async function garageSpots(): Promise<Spots | null> {
+  try {
+    const { modelPath } = await readAsset('garage');
+    return await loadSpots(path.dirname(modelPath));
+  } catch {
+    return null;
+  }
 }
 
 async function crossCheck(projectId: string, scene: Scene): Promise<ValidationError[]> {
