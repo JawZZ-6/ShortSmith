@@ -71,7 +71,7 @@ A manifest in the repo, `world/world.json`, lists every slot of J's world:
 
 | Slot | What it is | Needs |
 |---|---|---|
-| `j` | J: a Rocketbox body plus helmet, elbow and knee guards, boots | Rocketbox skeleton |
+| `j` | J: a Rocketbox body plus helmet and boots (no guards) | Rocketbox skeleton |
 | `bike-naked` | a modern naked/streetfighter bike | separate or separable wheels, fork, swingarm |
 | `bike-racing` | a road-legal sport bike with a full fairing | same |
 | `bike-supermoto` | an electric supermoto (Stark Varg SM, chosen 2026-12-11) | same, plus long-travel suspension |
@@ -137,17 +137,19 @@ No free, rigged, realistic rider in full gear exists on Sketchfab (searched 2026
 - **Body:** a realistic rigged man from the Microsoft Rocketbox library (MIT licence, on GitHub, so the plugin
   downloads it itself). One avatar wearing a jacket and jeans; the recipe darkens them into riding gear and gives
   his hands a dark leather glove material.
-- **Gear from Sketchfab:** a full-face helmet (visor dark), elbow and knee guards, and riding boots. The recipe fixes
-  each piece to its bone (helmet to the head, guards to forearms and shins, boots to the feet), sized to fit, so it
-  moves with him. Rigid pieces on bones are safe prep; no cloth fitting.
+- **Gear from Sketchfab:** a full-face helmet (the Alpinestars Supertech R10, chosen 2026-12-11; visor dark) and
+  riding boots. **No elbow or knee guards** (the person, 2026-12-11: no proper free assets exist). The recipe fixes
+  each piece to its bone (helmet to the head, boots to the feet), sized to fit, so it moves with him. Rigid pieces on
+  bones are safe prep; no cloth fitting. The helmet's own paint (with its logos) is replaced by one solid colour, J's
+  helmet colour, which removes every graphic at once; normal and roughness detail stay.
 
-The recipe sets his height, checks the skeleton, and attaches a **pose set** taken from Rocketbox's own 417 free
-animations, topped up from CC0 libraries (for example Quaternius) where a riding pose is missing:
+The recipe sets his height, checks the skeleton, and attaches a **pose set**:
 
-- **Riding:** seated neutral, tuck, lean into a corner, standing on the pegs (supermoto), foot down at a stop,
-  looking over the shoulder.
-- **Getting on and off:** mount, dismount, push the bike, put the kickstand down.
-- **In the garage:** stand, walk, crouch by a wheel, kneel, hold a tool, point, wipe hands, lift the bike onto the stand.
+- **Riding poses are fitted to each bike, not downloaded** (decided while planning part 2: Rocketbox has no riding
+  animations and a library pose would not match our bikes). For every installed bike the recipe solves J's limbs with
+  Blender's IK onto that bike's seat, grip and peg points: seated neutral, tuck, and foot down at a stop. J is
+  reinstalled when a bike is added.
+- **On foot:** Rocketbox's own animations (stand, walk, crouch); more later (kneel, point, push the bike).
 
 On a bike, J's hips lock to the bike's seat point, hands to the grips and feet to the pegs, using the existing
 attachment system, so he leans and bumps with the bike and never floats. Each bike's rig file stores its own seat,
