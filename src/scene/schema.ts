@@ -445,6 +445,8 @@ export const SceneSchema = z.strictObject({
       shutter: z.number().min(0).max(360).optional(),
       /** Sub-frame samples averaged for motion blur. */
       motionBlurSamples: z.number().int().min(1).max(16).optional(),
+      /** Ambient occlusion 0-1: parts darken where they meet and in crevices (skipped in drafts). */
+      ao: z.number().min(0).max(1).optional(),
       dof: z
         .strictObject({
           /** An object id, or focus keys: at each key's time focus eases to its target over `pull` seconds (a focus pull). */

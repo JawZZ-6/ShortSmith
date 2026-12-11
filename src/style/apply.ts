@@ -57,6 +57,7 @@ export function applyStyle(raw: unknown, style: Style): { scene: unknown; warnin
   if (style.post.contrast !== 1) fill(post, 'contrast', style.post.contrast);
   fill(post, 'shutter', style.post.shutter);
   fill(post, 'motionBlurSamples', style.post.motionBlurSamples);
+  if (style.post.ao > 0) fill(post, 'ao', style.post.ao);
   if (!hadPost && Object.keys(post).length === 0) delete scene.post;
 
   // Camera

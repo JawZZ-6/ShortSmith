@@ -16,6 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -293,6 +294,14 @@ async function load(
   composer.setPixelRatio(1);
   composer.setSize(width, height);
   composer.addPass(new RenderPass(three, camera));
+  if ((scene.post?.ao ?? 0) > 0 && !opts.noBlur) {
+    // Ambient occlusion: parts darken where they meet. Skipped in drafts, which favour speed.
+    const gtao = new GTAOPass(three, camera, width, height);
+    gtao.output = GTAOPass.OUTPUT.Default;
+    gtao.blendIntensity = scene.post!.ao!;
+    gtao.updateGtaoMaterial({ radius: 0.08, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 });
+    composer.addPass(gtao);
+  }
   let bokeh: BokehPass | undefined;
   if (scene.post?.dof) {
     bokeh = new BokehPass(three, camera, { focus: 5, aperture: scene.post.dof.aperture, maxblur: scene.post.dof.maxblur });

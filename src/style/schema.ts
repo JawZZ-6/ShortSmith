@@ -51,6 +51,8 @@ export const StyleSchema = z.strictObject({
       /** Motion-blur shutter angle in degrees (0 = off, 180 = film). */
       shutter: z.number().min(0).max(360).default(0),
       motionBlurSamples: z.number().int().min(1).max(16).default(6),
+      /** Ambient occlusion strength 0-1 (crevices darken); 0 = off. */
+      ao: z.number().min(0).max(1).default(0),
     })
     .prefault({}),
   captions: z

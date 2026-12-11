@@ -116,3 +116,13 @@ describe('style presets', () => {
     }
   });
 });
+
+describe('ambient occlusion from the style', () => {
+  it('fills post.ao from the style and keeps an author\'s own value, zero included', () => {
+    const style = StyleSchema.parse({ name: 'ao', post: { ao: 0.8 } });
+    const filled = applyStyle({ objects: [], camera: [] }, style).scene as { post: { ao?: number } };
+    expect(filled.post.ao).toBe(0.8);
+    const own = applyStyle({ objects: [], camera: [], post: { ao: 0 } }, style).scene as { post: { ao?: number } };
+    expect(own.post.ao).toBe(0);
+  });
+});
