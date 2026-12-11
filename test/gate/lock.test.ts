@@ -106,6 +106,8 @@ describe('the gate lock', () => {
 
   it("an override covers only the scene it was given for", async () => {
     const id = await project();
+    await report(id);
+    await review(id, both(id, answers(false, ['attached'])));
     const res = await mcp.call('gate_override', { id, what: 'scene', userWords: 'use it anyway, it is fine for a test' });
     expect(res.isError, res.text).toBe(false);
     await assertGatePassed(id, 'scene');
@@ -130,6 +132,35 @@ describe('the gate lock', () => {
     expect((await review(id, both(id, answers(false)))).isError).toBe(true);
     await markDraft(id, 'assets', 'h-assets-2');
     expect((await loadProject(id)).gate?.failedRounds).toBe(0);
+  });
+
+  it('the rounds reset only when the assets or storyboard really change', async () => {
+    const id = await project();
+    await report(id);
+    await review(id, both(id, answers(false, ['attached'])));
+    await markDraft(id, 'assets', 'h-assets');
+    expect((await loadProject(id)).gate?.failedRounds).toBe(1);
+    await markDraft(id, 'assets', 'h-assets-new');
+    expect((await loadProject(id)).gate?.failedRounds).toBe(0);
+  });
+
+  it('a scene override needs a failed round first', async () => {
+    const id = await project();
+    const early = await mcp.call('gate_override', { id, what: 'scene', userWords: 'use it anyway' });
+    expect(early.isError).toBe(true);
+    expect(early.text).toMatch(/only after the gate has failed/);
+    await report(id);
+    await review(id, both(id, answers(false, ['attached'])));
+    expect((await mcp.call('gate_override', { id, what: 'scene', userWords: 'use it anyway' })).isError).toBe(false);
+  });
+
+  it('two scorecards at once cannot squeeze in a fourth round', async () => {
+    const id = await project();
+    await report(id);
+    for (let k = 0; k < MAX_ROUNDS - 1; k++) await review(id, both(id, answers(false, ['attached'])));
+    const both2 = await Promise.all([review(id, both(id, answers(false, ['attached']))), review(id, both(id, answers(false, ['attached'])))]);
+    expect(both2.filter((r) => r.isError).length).toBe(1);
+    expect((await loadProject(id)).gate?.failedRounds).toBe(MAX_ROUNDS);
   });
 
   it('a failing measured report counts as a failed round even with all yes', async () => {

@@ -1,4 +1,7 @@
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { updateMeta } from '../../src/library/write.ts';
 import { readProjectAssets } from '../../src/assets/project-assets.ts';
 import { KIT_TYPES } from '../../src/kit/registry.ts';
 import { approveStep, loadProject, markDraft } from '../../src/project/state.ts';
@@ -71,6 +74,19 @@ describe('honest stop at the plan', () => {
     expect(res.warnings.join(' ')).toMatch(/workshop/);
     const ws2 = await project('workshop');
     expect((await save(ws2, [KIT])).json().warnings).toBeUndefined();
+  });
+
+  it('a hand-built machine from the library or a code-built import is stopped too', async () => {
+    const id = await project('workshop');
+    await updateMeta('box-01', { name: 'Motorcycle carburetor', source: 'procedural', look: 'code-built' });
+    const reuse = await save(id, [KIT, { name: 'the carburetor', action: 'reuse', assetId: 'box-01', offStyle: 'reusing the earlier build of it' }]);
+    expect(reuse.isError).toBe(true);
+    expect(reuse.text).toMatch(/cannot be made real yet/);
+    const file = path.join(ws.home, 'carb.glb');
+    await writeFile(file, 'x');
+    const imp = await save(id, [KIT, { name: 'carburetor', action: 'import', path: file, look: 'code-built', offStyle: 'the only carb model I have' }]);
+    expect(imp.isError).toBe(true);
+    expect(imp.text).toMatch(/cannot be made real yet/);
   });
 
   it("the person's override lets the refused plan save, and says so", async () => {

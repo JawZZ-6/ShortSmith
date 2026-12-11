@@ -5,23 +5,24 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { projectDir } from '../../src/config.ts';
 import { openRenderer } from '../../src/render/browser.ts';
 import { validateScene } from '../../src/scene/validate.ts';
+import { frameChecks } from '../../src/gate/checks.ts';
 import { engineScene } from '../helpers/kit.ts';
 import { makeProject, setupWorkspace } from '../helpers/workspace.ts';
 
 const FRAME = { shot: 's1', from: 0, to: 2, type: 'frame', object: 'engine', fill: 0.7 };
 
-async function engineBox(extra: Record<string, unknown> = {}, words?: unknown) {
+async function engineStats(extra: Record<string, unknown> = {}, words?: unknown) {
   const scene = engineScene({ camera: [FRAME], ...extra });
   const id = await makeProject(scene, 'frame-shot');
   if (words) await writeFile(path.join(projectDir(id), 'words.json'), JSON.stringify(words));
   const r = await openRenderer(id);
   try {
-    const s = await r.measure(30, ['engine']);
-    return s.subjects[0].box;
+    return await r.measure(30, ['engine']);
   } finally {
     await r.close();
   }
 }
+const engineBox = async (extra: Record<string, unknown> = {}, words?: unknown) => (await engineStats(extra, words)).subjects[0].box;
 
 describe('frame shots', () => {
   let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -43,6 +44,18 @@ describe('frame shots', () => {
     expect(y1).toBeLessThan(0.7 - 0.02);
     expect(y0).toBeGreaterThan(0.05);
     expect(y1 - y0).toBeGreaterThan(0.45);
+  });
+
+  it('a default frame shot passes the gate fill check with lower or upper captions', async () => {
+    const words = { words: [{ text: 'piston', start: 0, end: 2 }] };
+    for (const placement of ['lower', 'upper']) {
+      const stats = await engineStats(
+        { camera: [{ shot: 's1', from: 0, to: 2, type: 'frame', object: 'engine' }], captions: { style: 'bold-center', source: 'words.json', placement } },
+        words,
+      );
+      const [fill] = frameChecks(stats, { real: false, blackShare: 0, hasSubjects: true }).filter((c) => c.name === 'fill');
+      expect(fill.pass, `${placement}: ${fill.message}`).toBe(true);
+    }
   });
 
   it('refuses a frame shot of an unknown object', async () => {

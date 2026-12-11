@@ -49,6 +49,20 @@ export const LIVING_REFUSAL =
  * Refuses a model Codex would build itself when it is alive: its subject is creature or person, or its name or tags name
  * an animal or a person (a "monkey" planned as subject "prop" is still a monkey).
  */
+/** True when the item is a model Codex built itself: authored now, reused from an earlier build, or a code-built import. */
+async function handBuilt(it: { action: string; assetId?: string; path?: string; look?: string }): Promise<boolean> {
+  if (it.action === 'author' || it.action === 'procedural') return true;
+  if (it.action === 'reuse' && it.assetId) {
+    const meta = (await readAsset(it.assetId).catch(() => null))?.meta;
+    return !!meta && !meta.kit && (meta.source === 'procedural' || lookOf(meta) === 'code-built');
+  }
+  if (it.action === 'import') {
+    if (it.look === 'code-built') return true;
+    return !!it.path && existsSync(it.path) && scriptWritten(await sourceFacts(it.path));
+  }
+  return false;
+}
+
 export function assertNotAlive(where: string, name: string, tags: string[], subject?: string, prefix = ''): void {
   if (subject === 'creature' || subject === 'person') throw new Error(`${where}: ${prefix}${LIVING_REFUSAL}`);
   const word = livingWord(name, tags);
@@ -107,8 +121,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         const priced: PlanItem[] = [];
         for (const [i, it] of items.entries()) {
           const where = `items[${i}] ("${it.name}")`;
-          const handBuiltMachine =
-            real && (it.action === 'author' || it.action === 'procedural') && (it.subject === 'machine' || machineWord(it.name) !== null);
+          const handBuiltMachine = real && (await handBuilt(it)) && (it.subject === 'machine' || machineWord(it.name) !== null);
           if (handBuiltMachine && !override) {
             await updateGate(id, (g) => {
               g.refusedPlan = submitted;

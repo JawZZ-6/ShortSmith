@@ -11,7 +11,8 @@ const style = (name: string, fidelity: 'photoreal' | 'stylized' | 'any') => Styl
 describe('machine words', () => {
   it('finds the machine a name is about', () => {
     expect(machineWord('Motorcycle float-bowl carburetor cutaway')).toBe('carburetor');
-    expect(machineWord('EFI control unit', ['ecu'])).toBe('ecu');
+    expect(machineWord('control unit', ['ecu'])).toBe('ecu');
+    expect(machineWord('EFI control unit', ['ecu'])).toBe('efi');
     expect(machineWord('Twin brake calipers')).toBe('brake');
     expect(machineWord('throttle body and injector')).toBe('throttle body');
   });
@@ -23,11 +24,34 @@ describe('machine words', () => {
   });
 });
 
+describe('review fixes: machine words', () => {
+  it('a prop word wins only as the head of the name', () => {
+    expect(machineWord('Carburettor on a display stand')).toBe('carburettor');
+    expect(machineWord('Throttle body with pressure gauge')).toBe('throttle body');
+    expect(machineWord('Carburetor bench model')).toBe('carburetor');
+    expect(machineWord('Paddock stand for the engine')).toBeNull();
+    expect(machineWord('torque wrenches')).toBeNull();
+  });
+  it('knows EFI, throttle, crankcase and spark plug', () => {
+    expect(machineWord('EFI unit')).toBe('efi');
+    expect(machineWord('Fuel injection throttle')).toBe('throttle');
+    expect(machineWord('split crankcase')).toBe('crankcase');
+    expect(machineWord('the spark plug')).toBe('spark plug');
+  });
+  it('everyday words do not make a playful video real', () => {
+    const warm = style('warm-film', 'any');
+    for (const name of ['Wooden fork', 'Sourdough starter jar', 'Heart valve model', 'Bicycle chain', 'Flying disc', 'toy engine'])
+      expect(isRealVideo(warm, { items: [{ name, action: 'procedural', subject: 'prop', estUsd: 0 }] }), name).toBe(false);
+    // The failed draft: a machine part planned as a machine, in clean-studio.
+    expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'Motorcycle float-bowl carburetor cutaway', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(true);
+  });
+});
+
 describe('real videos', () => {
   it('photoreal looks, kit items and machine subjects make a video real', () => {
     expect(isRealVideo(style('workshop', 'photoreal'), null)).toBe(true);
     expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'the engine', action: 'kit', kitType: 'engine-4t-single', estUsd: 0 }] })).toBe(true);
-    expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'the carburettor', action: 'procedural', estUsd: 0 }] })).toBe(true);
+    expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'the carburettor', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(true);
     expect(isRealVideo(null, { items: [{ name: 'motorbike clutch', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(true);
     // A robot or gadget is subject "machine" too, but it does not make a playful video a real one.
     expect(isRealVideo(null, { items: [{ name: 'robot', action: 'author', subject: 'machine', estUsd: 0 }] })).toBe(false);

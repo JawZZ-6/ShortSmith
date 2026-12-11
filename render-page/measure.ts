@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Box, FrameStats, ObjectStats } from '../src/gate/types.ts';
+import { restGap, type RestBox } from '../src/gate/rest.ts';
 
 export interface MeasureInput {
   three: THREE.Scene;
@@ -56,6 +57,12 @@ function frameLuma(canvas: HTMLCanvasElement, width: number, height: number): Fl
   const out = new Float32Array(width * height);
   for (let i = 0; i < out.length; i++) out[i] = luma(px[4 * i], px[4 * i + 1], px[4 * i + 2]);
   return out;
+}
+
+/** The subject number an ID-pass pixel holds (1..count), or 0 for background, including any stray value past count. */
+export function decodeId(r: number, g: number, count: number): number {
+  const v = r | (g << 8);
+  return v <= count ? v : 0;
 }
 
 /** Renders the ID pass; returns per pixel (row 0 at the top) 0 for background or 1 + the subject's index. */
@@ -115,7 +122,7 @@ function idPass(inp: MeasureInput, width: number, height: number): Uint16Array {
       const src = (height - 1 - y) * width;
       for (let x = 0; x < width; x++) {
         const p = (src + x) * 4;
-        ids[y * width + x] = buf[p] | (buf[p + 1] << 8);
+        ids[y * width + x] = decodeId(buf[p], buf[p + 1], inp.subjects.length);
       }
     }
     return ids;
@@ -160,22 +167,21 @@ function textured(root: THREE.Object3D): boolean {
 const _box = new THREE.Box3();
 const _other = new THREE.Box3();
 
-/** Gap between the object's lowest point and the highest thing under it (the ground or another object's top). */
+const toRest = (b: THREE.Box3): RestBox => ({ minX: b.min.x, maxX: b.max.x, minY: b.min.y, maxY: b.max.y, minZ: b.min.z, maxZ: b.max.z });
+
+/** Gap between the object's lowest point and what holds it up (see src/gate/rest.ts). */
 function bottomGap(root: THREE.Object3D, inp: MeasureInput): number {
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
   if (_box.isEmpty()) return 0;
-  const bottom = _box.min.y;
-  let support = inp.groundY;
+  const others: RestBox[] = [];
   for (const o of inp.supports) {
     if (o === root || !o.visible) continue;
     o.updateMatrixWorld(true);
     _other.setFromObject(o);
-    if (_other.isEmpty()) continue;
-    const overlaps = _other.min.x < _box.max.x && _other.max.x > _box.min.x && _other.min.z < _box.max.z && _other.max.z > _box.min.z;
-    if (overlaps && _other.max.y <= bottom + 0.02) support = Math.max(support, _other.max.y);
+    if (!_other.isEmpty()) others.push(toRest(_other));
   }
-  return Math.max(0, bottom - support);
+  return restGap(toRest(_box), others, inp.groundY);
 }
 
 const percentile = (sorted: Float32Array, q: number) => sorted[Math.floor(q * (sorted.length - 1))];

@@ -59,9 +59,25 @@ describe('frame checks', () => {
   it('a tall subject filling half the frame height passes fill with a little less area (a frame shot above the captions)', () => {
     const tall = subject({ share: 0.22, box: [0.2, 0.08, 0.8, 0.65] });
     expect(only(frameChecks(frame({}, [tall]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(true);
+    // The example's cutaway frame shot above lower captions: 17% of the frame, 52% of its height (half the casing cut away).
+    const cutaway = subject({ share: 0.17, box: [0.25, 0.09, 0.82, 0.61] });
+    expect(only(frameChecks(frame({}, [cutaway]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(true);
     // The failed draft's frames: under 20% of the frame and about 40% of its height.
     const small = subject({ share: 0.197, box: [0.02, 0.23, 0.94, 0.62] });
     expect(only(frameChecks(frame({}, [small]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(false);
+  });
+
+  it('when the video has subjects, a frame showing none of them fails fill', () => {
+    const [fill] = only(frameChecks(frame({ subjectShare: 0 }, []), { real: false, blackShare: 0, hasSubjects: true }), 'fill');
+    expect(fill.pass).toBe(false);
+    expect(fill.value).toBe(0);
+    expect(fill.message).toMatch(/none of the video's subjects is on screen/);
+  });
+
+  it('the tall rule needs one subject standing tall, not small parts spread from top to bottom', () => {
+    const top = subject({ id: 'cap', share: 0.11, box: [0.3, 0.1, 0.7, 0.3] });
+    const low = subject({ id: 'base', share: 0.11, box: [0.3, 0.45, 0.7, 0.62] });
+    expect(only(frameChecks(frame({}, [top, low]), { real: false, blackShare: 0 }), 'fill')[0].pass).toBe(false);
   });
 
   it('a frame with no subject passes fill as "no subject" and skips the subject checks', () => {

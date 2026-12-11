@@ -31,11 +31,11 @@ export const THRESHOLDS = {
   fillHeight: 0.4,
   /**
    * A subject standing this tall passes with tallShare of the area instead: a frame shot above lower captions gets about
-   * 57% of the height and 21-24% of the area on the kit engine (measured 2026-12-11), while the failed draft's frames
-   * stood about 40% tall.
+   * 57% of the height and 21-24% of the area on the kit engine, 17-19% with its casing cut away (measured 2026-12-11),
+   * while the failed draft's frames stood about 40% tall.
    */
   tallHeight: 0.5,
-  tallShare: 0.2,
+  tallShare: 0.15,
   floatGapM: 0.02,
   /** Subject vs background mean luma. */
   contrast: 0.12,
@@ -63,14 +63,25 @@ function heroOf(stats: FrameStats, heroId?: string): ObjectStats | undefined {
   return named ?? [...stats.subjects].sort((a, b) => b.share - a.share)[0];
 }
 
-function fill(stats: FrameStats, hero: ObjectStats | undefined): Check {
+function fill(stats: FrameStats, hero: ObjectStats | undefined, hasSubjects: boolean): Check {
   const limit = THRESHOLDS.fillShare;
+  if (!hero && hasSubjects) {
+    return {
+      name: 'fill',
+      pass: false,
+      value: 0,
+      limit,
+      message: "none of the video's subjects is on screen: aim the camera at what this moment is about, or use a \"frame\" shot",
+    };
+  }
   if (!hero) return { name: 'fill', pass: true, value: 0, limit, message: 'no subject' };
   const top = Math.min(...stats.subjects.map((s) => s.box[1]));
   const bottom = Math.max(...stats.subjects.map((s) => s.box[3]));
   const height = bottom - top;
   const share = stats.subjectShare;
-  const pass = (share >= limit && height >= THRESHOLDS.fillHeight) || (height >= THRESHOLDS.tallHeight && share >= THRESHOLDS.tallShare);
+  // The tall rule is for one subject standing tall (a frame shot above the captions), not small parts spread out.
+  const heroHeight = hero.box[3] - hero.box[1];
+  const pass = (share >= limit && height >= THRESHOLDS.fillHeight) || (heroHeight >= THRESHOLDS.tallHeight && share >= THRESHOLDS.tallShare);
   const check: Check = { name: 'fill', pass, value: share, limit, object: hero.id };
   if (!pass) {
     const what = stats.subjects.length > 1 ? `the subjects cover ${pct(share)} of the frame ("${hero.id}" ${pct(hero.share)})` : `"${hero.id}" covers ${pct(share)} of the frame`;
@@ -197,10 +208,13 @@ function detail(hero: ObjectStats): Check {
   return { name: 'detail', pass, value: hero.triangles, limit: close ? need : 0, object: hero.id, ...(message ? { message } : {}) };
 }
 
-/** Checks one measured frame. heroId: the subject the shot is about (default: the biggest on screen). */
-export function frameChecks(stats: FrameStats, opts: { real: boolean; blackShare: number; heroId?: string }): Check[] {
+/**
+ * Checks one measured frame. heroId: the subject the shot is about (default: the biggest on screen). hasSubjects: the
+ * video has subjects, so a frame showing none of them fails fill.
+ */
+export function frameChecks(stats: FrameStats, opts: { real: boolean; blackShare: number; heroId?: string; hasSubjects?: boolean }): Check[] {
   const hero = heroOf(stats, opts.heroId);
-  const checks: Check[] = [fill(stats, hero), ...stats.subjects.map(floating)];
+  const checks: Check[] = [fill(stats, hero, opts.hasSubjects ?? false), ...stats.subjects.map(floating)];
   if (hero) checks.push(...contrast(stats, hero));
   checks.push(captions(stats), voidCheck(opts.blackShare));
   if (opts.real && hero) checks.push(surface(hero), detail(hero));

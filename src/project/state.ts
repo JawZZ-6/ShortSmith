@@ -149,7 +149,7 @@ async function markDraftUnlocked(id: string, step: Step, inputHash: string, inpu
   const now = new Date().toISOString();
   state.steps[step] = { ...cur, status: 'draft', inputHash, inputs, updatedAt: now };
   // Going back to the assets or the storyboard gives the gate a fresh set of fix rounds.
-  if ((step === 'assets' || step === 'storyboard') && state.gate) state.gate.failedRounds = 0;
+  if ((step === 'assets' || step === 'storyboard') && state.gate && cur.inputHash !== inputHash) state.gate.failedRounds = 0;
   if (cur.approvedHash !== undefined && cur.approvedHash !== inputHash) {
     for (const later of STEPS.slice(STEPS.indexOf(step) + 1)) {
       if (state.steps[later].status !== 'pending') state.steps[later] = { ...state.steps[later], status: 'stale', updatedAt: now };

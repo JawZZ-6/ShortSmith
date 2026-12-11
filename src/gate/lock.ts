@@ -105,6 +105,8 @@ export async function reviewFrames(
   const references = await referenceStills(id);
   if (pass) return { pass, roundsLeft: MAX_ROUNDS - (state.gate?.failedRounds ?? 0), message: 'The gate passed: show the frames to the user and ask about the scene.', references, failing };
   const gate = await updateGate(id, (g) => {
+    // Checked again under the lock: two scorecards sent at once must not squeeze in an extra round.
+    if (g.failedRounds >= MAX_ROUNDS) throw new Error(STOP_MESSAGE);
     g.failedRounds += 1;
   });
   const roundsLeft = Math.max(0, MAX_ROUNDS - gate.failedRounds);
@@ -145,8 +147,15 @@ export async function assertGatePassed(id: string, step: 'scene' | 'render'): Pr
 /** Records the person's override (their words, verbatim) for the current scene or the last refused plan. */
 export async function overrideGate(id: string, what: 'scene' | 'plan', words: string): Promise<{ hash: string }> {
   let hash: string;
-  if (what === 'scene') hash = await sceneHash(id);
-  else {
+  if (what === 'scene') {
+    if (((await loadProject(id)).gate?.failedRounds ?? 0) < 1) {
+      throw new Error(
+        'A scene override is allowed only after the gate has failed at least one round: run preview_frames and review_frames first, ' +
+          'and fix what they find. The person can still override after a failed round, in their own words.',
+      );
+    }
+    hash = await sceneHash(id);
+  } else {
     const refused = (await loadProject(id)).gate?.refusedPlan;
     if (!refused) throw new Error('No asset plan was refused, so there is nothing to override.');
     hash = refused;

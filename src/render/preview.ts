@@ -58,7 +58,7 @@ export async function previewFrames(projectId: string, times: number[]): Promise
       const file = path.join(dir, `t${t}.png`);
       await writeFile(file, png);
       files.push(file);
-      const checks = frameChecks(stats, { real, blackShare: await blackShare(file).catch(() => 0) });
+      const checks = frameChecks(stats, { real, blackShare: await blackShare(file).catch(() => 0), hasSubjects: subjects.length > 0 });
       frames.push({ time: t, file, sha256: createHash('sha256').update(png).digest('hex'), checks, pass: checks.every((c) => c.pass) });
       const captions = renderer.scene.captions;
       const captionY = captions ? CAPTION_Y[captions.placement ?? 'lower'] : undefined;

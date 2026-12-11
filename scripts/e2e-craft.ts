@@ -187,8 +187,20 @@ const scene = {
 const saved = await call<{ ok: boolean; errors?: unknown[] }>('save_scene', { id, scene });
 if (!saved.ok) throw new Error('scene did not validate');
 const mid = (a: number, b: number) => Math.round(((a + b) / 2) * 10) / 10;
-await call('preview_frames', { id, times: [1.2, c1 - 0.5, mid(c1, c2), c2 - 0.4, c2 + 1.5, end - 0.6] });
-// This run checks the pipeline, not the look: the quality gate is let through the way the person would, in words.
+const previews = await call<{ files: string[] }>('preview_frames', { id, times: [1.2, c1 - 0.5, mid(c1, c2), c2 - 0.4, c2 + 1.5, end - 0.6] });
+// This run checks the pipeline, not the look. An override needs one failed round first, so score one honest "no",
+// then let the gate through the way the person would, in words.
+const seen = (evidence: string) => ({ yes: true, evidence });
+const gateAnswers = {
+  attached: seen('every object rests on the ground or is held'),
+  framing: { yes: false, evidence: 'pipeline test frames, not composed for a viewer', fix: 'compose the shots for a real video' },
+  story: seen('the frame shows what the narration names'),
+  // Asked only when the video aims to look real.
+  real: seen('pipeline test: realism is not what this run checks'),
+  reference: seen('pipeline test: no reference stills to compare'),
+  materials: seen('pipeline test: materials are not what this run checks'),
+};
+await call('review_frames', { id, frames: previews.files.map((file) => ({ file, answers: gateAnswers })) });
 await call('gate_override', { id, what: 'scene', userWords: 'e2e test' });
 await approve(id, 'scene');
 

@@ -349,7 +349,7 @@ Caption options: `"captions": { ..., "placement": "lower" | "center" | "upper", 
 | crane (rise / descend) | crane | `target`, `fromHeight`, `toHeight`, `distance` (on +Z side), `ease` |
 | frame (fill the frame with one object) | frame | `object`, `fill` (0.3-0.95 of the frame's height, default 0.7), `angle` (degrees about Y, 0 = from +Z, default 25), `elevation` (degrees up, default 12), `clearCaptions` (default true), `fov` (default 30), `push` |
 
-**Use `"frame"` for any shot about one object.** The server places the camera from the model's real shape so it fills the tall frame (at most 90% of its width), centred, and with `clearCaptions` in the free band above or below the captions. You choose only the side and the height to look from. It is the easiest way to pass the gate's fill check; hand-placed cameras are for wides and moves.
+**Use `"frame"` for any shot about one object.** The server places the camera from the model's real shape so it fills the tall frame (at most 90% of its width), centred, and with `clearCaptions` in the free band above or below the captions. You choose only the side and the height to look from. It is the easiest way to pass the gate's fill check; hand-placed cameras are for wides and moves. Frame shots need `"placement": "lower"` or `"upper"` captions: centre captions leave only a third of the frame free, too little to pass fill. Look from the side (`angle` 20 or more): a dead-front view of a machine is a flat silhouette and covers too little of the frame.
 
 Every held shot gets a `push` (or `handheld` 0.2-0.4): a frozen camera reads as a slideshow, and `validate_scene` warns when more than about a third of the video is frozen or when two frozen shots cut into each other.
 

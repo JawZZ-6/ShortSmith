@@ -31,6 +31,7 @@ import { CAPTION_FONT_FAMILY, PLACEMENT_Y, captionBox, drawCaptions, groupWords,
 import { fitFrame } from '../src/runtime/frame-shot.ts';
 import { measureFrame } from './measure.ts';
 import type { FrameStats } from '../src/gate/types.ts';
+import { pathLifts } from '../src/gate/rest.ts';
 
 interface LoadedObject {
   root: THREE.Object3D;
@@ -622,7 +623,7 @@ function framing(t: number): { id: string; x0: number; x1: number; y0: number; y
 
 /** Floating is by design while held, simulated, declared floating, bobbing, or lifted along a path. */
 function exemptFromFloating(id: string, t: number): boolean {
-  const { scene, objects } = rt!;
+  const { scene } = rt!;
   const o = scene.objects.find((x) => x.id === id);
   if (!o) return true;
   if (o.floats) return true;
@@ -630,7 +631,7 @@ function exemptFromFloating(id: string, t: number): boolean {
   if (scene.physics?.bodies.some((b) => b.object === id)) return true;
   for (const m of o.motion ?? []) {
     if (m.type === 'bob') return true;
-    if (m.type === 'path' && (objects.get(id)?.root.position.y ?? 0) > m.points[0][1] + 0.005) return true;
+    if (m.type === 'path' && pathLifts(m.points)) return true;
   }
   return false;
 }

@@ -14,7 +14,7 @@ export const MACHINE_WORDS = [
   'carburettor', 'carburetor', 'carb', 'injector', 'throttle body', 'intake', 'manifold', 'ecu', 'engine', 'cylinder',
   'piston', 'crankshaft', 'camshaft', 'valve', 'gearbox', 'transmission', 'clutch', 'sprocket', 'chain', 'brake',
   'caliper', 'disc', 'fork', 'shock', 'suspension', 'radiator', 'exhaust', 'muffler', 'turbo', 'pump', 'alternator',
-  'starter', 'motor', 'wheel hub',
+  'starter', 'motor', 'wheel hub', 'efi', 'throttle', 'crankcase', 'spark plug',
 ];
 
 /** Supporting props: allowed to be hand-built, and they win over a machine word ("paddock stand for the engine"). */
@@ -34,14 +34,26 @@ function find(toks: string[], phrase: string): number {
   return -1;
 }
 
-/** The machine word a model's name or tags use (the earliest in the text), or null; a prop word means null. */
+const LINK_WORDS = new Set(['for', 'of', 'with', 'on', 'in', 'and', 'at', 'beside', 'next', 'to', 'under', 'over', 'from', 'by', 'inside']);
+
+/** The head of a name: its words before the first linking word ("paddock stand" in "paddock stand for the engine"). */
+function head(toks: string[]): string[] {
+  const i = toks.findIndex((t) => LINK_WORDS.has(t));
+  return i < 0 ? toks : toks.slice(0, i);
+}
+
+/**
+ * The machine word a model's name or tags use (the earliest in the text, the longer phrase on a tie), or null. A prop
+ * word wins only as the head noun: "paddock stand for the engine" is a prop, "carburettor on a display stand" is not.
+ */
 export function machineWord(name: string, tags: string[] = []): string | null {
+  const h = head(tokens(name));
+  if (h.length && PROP_WORDS.some((w) => find(h, w) >= 0 && find(h, w) + w.split(' ').length === h.length)) return null;
   const toks = tokens([name, ...tags].join(' '));
-  if (PROP_WORDS.some((w) => find(toks, w) >= 0)) return null;
   let best: { at: number; word: string } | null = null;
   for (const w of MACHINE_WORDS) {
     const at = find(toks, w);
-    if (at >= 0 && (!best || at < best.at)) best = { at, word: w };
+    if (at >= 0 && (!best || at < best.at || (at === best.at && w.length > best.word.length))) best = { at, word: w };
   }
   return best?.word ?? null;
 }
@@ -49,15 +61,15 @@ export function machineWord(name: string, tags: string[] = []): string | null {
 type PlanLike = { items: PlanItem[] } | null;
 
 /**
- * A real video: a photoreal look, or the plan has a kit machine, or (in any look but a stylized one, where a toy engine
- * is just a toy) an item named after a machine part. The subject field alone does not count: robots and gadgets in a
- * playful video are subject "machine" too.
+ * A real video: a photoreal look, or the plan has a kit machine, or (in any look but a stylized one) an item planned as a
+ * machine (subject "machine") whose name is a machine part, like the failed carb-vs-EFI draft. Everyday words alone
+ * ("wooden fork", "bicycle chain") and robots or gadgets alone do not make a playful video real.
  */
 export function isRealVideo(style: Style | null, plan: PlanLike): boolean {
   if (style?.art.fidelity === 'photoreal') return true;
   if (plan?.items.some((it) => it.action === 'kit')) return true;
   if (style?.art.fidelity === 'stylized') return false;
-  return !!plan?.items.some((it) => machineWord(it.name) !== null);
+  return !!plan?.items.some((it) => it.subject === 'machine' && machineWord(it.name) !== null);
 }
 
 /** Objects the gate judges: models and kit machines, minus ground models, HDRIs and built-in worlds and effects. */
