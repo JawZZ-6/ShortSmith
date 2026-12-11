@@ -1,0 +1,214 @@
+{
+  "wheelbaseM": 1.39,
+  "wheelbaseSource": "Suzuki GSX-R750 2010 spec sheet: 1390 mm (motorcyclespecs.co.za/model/suzuki/suzuki_gsxr750 10.htm)",
+  "maxLeanDeg": 55,
+  "steerLockDeg": 28,
+  "forward": "+X",
+  "up": "+Y",
+  "axis": [
+    "@axis$"
+  ],
+  "parts": {
+    "wheelFront": [
+      "^Object_(38|39|40|41)$"
+    ],
+    "wheelRear": [
+      "^Object_(45|46|47|48)$"
+    ],
+    "forkSlider": [
+      "^Object_5[234]$",
+      "^Object_50@forkSlider$"
+    ],
+    "steer": [
+      "^Object_5[0-8]"
+    ],
+    "swingarm": [
+      "@swingarm$"
+    ],
+    "chain": [
+      "@chain$"
+    ]
+  },
+  "split": [
+    {
+      "node": "^Object_6$",
+      "boxes": {
+        "swingarm": [
+          [
+            [
+              -0.95,
+              0.25,
+              -0.25
+            ],
+            [
+              -0.45,
+              0.62,
+              0.25
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "node": "^Object_12$",
+      "boxes": {
+        "swingarm": [
+          [
+            [
+              -0.9,
+              0.27,
+              -0.2
+            ],
+            [
+              -0.8,
+              0.32,
+              0.2
+            ]
+          ]
+        ],
+        "chain": [
+          [
+            [
+              -0.96,
+              0.24,
+              -0.125
+            ],
+            [
+              -0.1,
+              0.56,
+              -0.085
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "node": "^Object_50$",
+      "boxes": {
+        "forkSlider": [
+          [
+            [
+              0.4,
+              0.0,
+              -0.3
+            ],
+            [
+              1.1,
+              0.7,
+              0.3
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "node": "^Object_51$",
+      "boxes": {
+        "axis": [
+          [
+            [
+              0.5,
+              0.78,
+              -0.14
+            ],
+            [
+              0.58,
+              0.86,
+              0.14
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "node": "^Object_58$",
+      "boxes": {
+        "steer": [
+          [
+            [
+              0.42,
+              0.88,
+              -0.45
+            ],
+            [
+              0.46,
+              0.925,
+              0.45
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "node": "^Object_13$",
+      "boxes": {
+        "pegRight": [
+          [
+            [
+              -0.42,
+              0.43,
+              0.235
+            ],
+            [
+              -0.36,
+              0.48,
+              0.32
+            ]
+          ]
+        ],
+        "pegLeft": [
+          [
+            [
+              -0.4,
+              0.44,
+              -0.28
+            ],
+            [
+              -0.34,
+              0.48,
+              -0.225
+            ]
+          ]
+        ]
+      }
+    }
+  ],
+  "logos": [],
+  "points": {
+    "seat": [
+      "^Object_43$"
+    ],
+    "gripLeft": [
+      "^Object_58$"
+    ],
+    "gripRight": [
+      "^Object_58$"
+    ],
+    "pegLeft": [
+      "@pegLeft$"
+    ],
+    "pegRight": [
+      "@pegRight$"
+    ]
+  },
+  "physics": {
+    "massKg": 198,
+    "powerKw": 110.3,
+    "rakeDeg": 23.8,
+    "trailM": 0.097,
+    "forkTravelM": 0.12,
+    "rearTravelM": 0.13,
+    "tyreCrownFrontM": 0.06,
+    "tyreCrownRearM": 0.09,
+    "cogHeightM": 0.6,
+    "frontWeightShare": 0.52,
+    "mu": 1.15,
+    "riderStyle": "hangoff",
+    "sources": [
+      "Suzuki GSX-R750 2010: 198 kg wet, 110.3 kW, rake 23.8 deg, trail 97 mm, travel 120/130 mm, tyres 120/70ZR17 + 180/55ZR17 (motorcyclespecs.co.za/model/suzuki/suzuki_gsxr750 10.htm)",
+      "tyre crown = half the tread width (120 and 180 mm tyres)",
+      "estimate: bike + rider centre of mass 0.60 m high, 52% on the front wheel (sport bike, rider forward), grip 1.15 (dry road, sport tyres); hang-off riding style",
+      "estimate: steering lock 28 deg either side (sport bikes turn less than nakeds)"
+    ]
+  }
+}

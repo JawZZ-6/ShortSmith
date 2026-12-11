@@ -1,0 +1,137 @@
+{
+  "wheelbaseM": 1.471,
+  "wheelbaseSource": "Stark Varg SM spec sheet: 57.9 in / 1471 mm (starkfuture.com/products/stark-varg-sm)",
+  "maxLeanDeg": 52,
+  "steerLockDeg": 40,
+  "forward": "-Z",
+  "up": "+Y",
+  "axis": [
+    "^Object_26$"
+  ],
+  "parts": {
+    "wheelFront": [
+      "^Wheel-F_40$",
+      "^F-Dic_6$",
+      "^F-Hub_7$",
+      "^Spoke\\.001_8$"
+    ],
+    "wheelRear": [
+      "^Wheel-R_36$",
+      "^R-Wheel_37$",
+      "^Sprocket\\.001_35$"
+    ],
+    "forkSlider": [
+      "^Object_26$",
+      "^Object_27$",
+      "^Forks-Gaurd_10$",
+      "^F-Caliper_3$",
+      "^Object_24@forkSlider$"
+    ],
+    "steer": [
+      "^Forks_9$",
+      "^Triple-Clamp_39$",
+      "^Handel_14$",
+      "^Grip_12$",
+      "^Liver&Gaurd_17$",
+      "^Phone_20$",
+      "^High-Fender_15$",
+      "^Fb-Cable_5$"
+    ],
+    "swingarm": [
+      "^Swingarm_38$",
+      "^R-Caliper_21$",
+      "^Link1_34$",
+      "^Link-2_33$"
+    ],
+    "chain": [
+      "^Chain_2$"
+    ]
+  },
+  "split": [
+    {
+      "node": "^Object_24$",
+      "boxes": {
+        "forkSlider": [
+          [
+            [
+              -0.3,
+              0.5,
+              -1.6
+            ],
+            [
+              0.3,
+              1.25,
+              -0.5
+            ]
+          ]
+        ]
+      }
+    }
+  ],
+  "logos": [],
+  "logoPaint": [
+    {
+      "material": "Forks",
+      "uv": [
+        0.29,
+        0.425,
+        0.69,
+        0.575
+      ]
+    },
+    {
+      "material": "Inatke",
+      "uv": [
+        0.355,
+        0.385,
+        0.505,
+        0.54
+      ]
+    },
+    {
+      "material": "Body",
+      "uv": [
+        0.1,
+        0.395,
+        0.26,
+        0.46
+      ]
+    }
+  ],
+  "points": {
+    "seat": [
+      "^Seat_26$"
+    ],
+    "gripLeft": [
+      "^Object_48$"
+    ],
+    "gripRight": [
+      "^Object_48$"
+    ],
+    "pegLeft": [
+      "^Footpegs_29$"
+    ],
+    "pegRight": [
+      "^Footpegs_29$"
+    ]
+  },
+  "physics": {
+    "massKg": 113,
+    "powerKw": 60,
+    "rakeDeg": 26.1,
+    "forkTravelM": 0.29,
+    "rearTravelM": 0.303,
+    "tyreCrownFrontM": 0.06,
+    "tyreCrownRearM": 0.07,
+    "cogHeightM": 0.72,
+    "frontWeightShare": 0.48,
+    "mu": 1.1,
+    "riderStyle": "leanout",
+    "sources": [
+      "Stark Varg SM (starkfuture.com/products/stark-varg-sm; cyclenews.com 2025/10): wheelbase 1471 mm, rake 26.1 deg, travel 290/303 mm, tyres 120/70-17 + 140/70-17, up to 60 kW (80 hp) motor; spec table 249 lb (113 kg), marketing copy 274 lb: the table figure is used",
+      "tyre crown = half the tread width (120 and 140 mm tyres)",
+      "estimate: bike + rider centre of mass 0.72 m high (tall supermoto, rider sits higher), 48% on the front wheel, grip 1.1; supermoto lean-out riding style",
+      "estimate: steering lock 40 deg either side (off-road-derived chassis)"
+    ]
+  }
+}

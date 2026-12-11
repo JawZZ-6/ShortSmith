@@ -61,6 +61,14 @@ export type WorldManifest = z.infer<typeof WorldManifestSchema>;
 
 const patterns = z.array(z.string().min(1)).min(1);
 const axis = z.enum(['+X', '-X', '+Y', '-Y', '+Z', '-Z']);
+const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
+/** An axis-aligned box [min, max] in the downloaded model's glTF axes and units (before the recipe scales it). */
+const Box = z.tuple([Vec3, Vec3]).refine(([a, b]) => a.every((v, i) => v <= b[i]!), 'a box is [min, max] with min below max on every axis');
+
+export const PART_NAMES = ['wheelFront', 'wheelRear', 'forkSlider', 'steer', 'swingarm', 'leverBrake', 'leverClutch', 'kickstand', 'chain'] as const;
+export const POINT_NAMES = ['seat', 'gripLeft', 'gripRight', 'pegLeft', 'pegRight'] as const;
+/** What a split box can name: a moving part, a rider contact point, or "axis" (pieces along the steering axis). */
+const SPLIT_LABELS: readonly string[] = [...PART_NAMES, ...POINT_NAMES, 'axis'];
 
 /** Which nodes of a downloaded bike are which moving parts (regexes on node names, case-insensitive). */
 export const BikeMapSchema = z.strictObject({
@@ -89,6 +97,37 @@ export const BikeMapSchema = z.strictObject({
   logos: z.array(z.string().min(1)).default([]),
   /** Rider contact points: the centre of the matched nodes' bounds. */
   points: z.strictObject({ seat: patterns, gripLeft: patterns, gripRight: patterns, pegLeft: patterns, pegRight: patterns }),
+  /** Steering lock either side (degrees), when the bike's own differs from the typical 35°. */
+  steerLockDeg: z.number().min(15).max(50).optional(),
+  /**
+   * Nodes that hold several parts in one mesh (models grouped by material): each loose piece of a matched node whose
+   * centre is inside a box is renamed <node>@<label>, so the parts and points patterns can pick it ("@swingarm$").
+   * Pieces in no box keep the node's name. A box that catches nothing, or a piece in two labels' boxes, fails the prep.
+   */
+  split: z
+    .array(
+      z.strictObject({
+        node: z.string().min(1),
+        boxes: z.record(z.string(), z.array(Box).min(1)).superRefine((b, ctx) => {
+          for (const k of Object.keys(b)) {
+            if (!SPLIT_LABELS.includes(k)) ctx.addIssue({ code: 'custom', message: `split box "${k}" is not a part, a rider point or "axis" (${SPLIT_LABELS.join(', ')})` });
+          }
+        }),
+      }),
+    )
+    .optional(),
+  /**
+   * Logos printed in a texture: the rectangle [u0, v0, u1, v1] (fractions of the image, from its top-left) of the
+   * named material's base-colour image is filled with the colour around it. Normal and roughness maps are left.
+   */
+  logoPaint: z
+    .array(
+      z.strictObject({
+        material: z.string().min(1),
+        uv: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]).refine(([a, b, c, d]) => a < c && b < d, 'uv is [u0, v0, u1, v1] with u0 < u1 and v0 < v1'),
+      }),
+    )
+    .optional(),
   /**
    * The real bike's figures for the riding physics (mass, power, rake, travel, tyre widths...), each cited in "sources"
    * (spec sheet, or "estimate" for figures a spec sheet does not give). Copied into rig.json; gaps get typical values.
@@ -97,8 +136,40 @@ export const BikeMapSchema = z.strictObject({
 });
 export type BikeMap = z.infer<typeof BikeMapSchema>;
 
+const View = z.strictObject({ eye: Vec3, look: Vec3, fovDeg: z.number().min(15).max(90) });
+export const SPOT_IDS = ['bay-1', 'bay-2', 'bay-3', 'workbench', 'tool-wall', 'door'] as const;
+const SpotSchema = z.strictObject({
+  /** Where it is on the floor (y 0) and which way something placed there faces (0 = -Z, + turns left). */
+  at: Vec3,
+  headingDeg: z.number().min(-360).max(360),
+  /** Footprint [width, length], metres. */
+  size: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+  views: z.strictObject({ wide: View, close: View, low: View }),
+});
+
+/** A set (the garage): its floor, repaints and the named spots and camera views scenes use. */
+export const SetMapSchema = z.strictObject({
+  /** The floor nodes: the recipe puts their top at y 0 and their footprint's middle at the origin. */
+  floor: patterns,
+  /** Logo nodes, deleted by the recipe. */
+  logos: z.array(z.string().min(1)).default([]),
+  /** Materials whose printed labels or posters are painted one plain colour (their base-colour image is dropped). */
+  repaint: z.record(z.string(), colour).default({}),
+  /** Spots in the downloaded model's glTF axes (metres); the recipe moves them with the model into spots.json. */
+  spots: z.record(z.string(), SpotSchema).refine((s) => SPOT_IDS.every((id) => id in s), { message: `the garage needs the spots ${SPOT_IDS.join(', ')}` }),
+  note: z.string().optional(),
+});
+export type SetMap = z.infer<typeof SetMapSchema>;
+export type Spot = z.infer<typeof SpotSchema>;
+
 export function loadManifest(file = path.join(WORLD_DIR, 'world.json')): WorldManifest {
   return WorldManifestSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+}
+
+/** The slot's set map (the garage). */
+export function loadSetMap(slot: WorldSlot, dir = WORLD_DIR): SetMap {
+  if (!slot.map) throw new Error(`Slot "${slot.id}" has no map file.`);
+  return SetMapSchema.parse(JSON.parse(readFileSync(path.join(dir, slot.map), 'utf8')));
 }
 
 /** The slot's bike map. Throws a plain message when the slot has none or the file is not written yet. */

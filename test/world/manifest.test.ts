@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BikeMapSchema, loadManifest, WorldSlotSchema } from '../../src/world/manifest.ts';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { BikeMapSchema, loadManifest, loadMap, loadSetMap, SetMapSchema, WORLD_DIR, WorldSlotSchema } from '../../src/world/manifest.ts';
 
 const slot = {
   id: 'bike-naked',
@@ -71,3 +73,37 @@ describe('world manifest', () => {
   });
 });
 
+
+describe('part 3 maps', () => {
+  it('parses the racing, supermoto and garage maps', () => {
+    const m = loadManifest();
+    for (const id of ['bike-racing', 'bike-supermoto']) expect(() => loadMap(m.slots.find((s) => s.id === id)!)).not.toThrow();
+    const g = loadSetMap(m.slots.find((s) => s.id === 'garage')!);
+    expect(Object.keys(g.spots).sort()).toEqual(['bay-1', 'bay-2', 'bay-3', 'door', 'tool-wall', 'workbench']);
+  });
+
+  it('a split box must name a real part or rider point', () => {
+    const r = BikeMapSchema.safeParse({ ...map, split: [{ node: '^body', boxes: { wheelMiddle: [[[0, 0, 0], [1, 1, 1]]] } }] });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error?.issues)).toMatch(/wheelMiddle/);
+  });
+
+  it('a split box needs its min below its max', () => {
+    const r = BikeMapSchema.safeParse({ ...map, split: [{ node: '^body', boxes: { swingarm: [[[1, 0, 0], [0, 1, 1]]] } }] });
+    expect(r.success).toBe(false);
+  });
+
+  it('logoPaint uv is inside 0-1 and not empty', () => {
+    expect(BikeMapSchema.safeParse({ ...map, logoPaint: [{ material: 'Body', uv: [0.1, 0.2, 1.2, 0.3] }] }).success).toBe(false);
+    expect(BikeMapSchema.safeParse({ ...map, logoPaint: [{ material: 'Body', uv: [0.4, 0.2, 0.3, 0.3] }] }).success).toBe(false);
+    expect(BikeMapSchema.safeParse({ ...map, logoPaint: [{ material: 'Body', uv: [0.1, 0.2, 0.3, 0.3] }] }).success).toBe(true);
+  });
+
+  it('garage map needs all six spot ids', () => {
+    const g = JSON.parse(readFileSync(path.join(WORLD_DIR, 'maps/garage.json'), 'utf8'));
+    const { door: _d, ...five } = g.spots;
+    const r = SetMapSchema.safeParse({ ...g, spots: five });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error?.issues)).toMatch(/door/);
+  });
+});
