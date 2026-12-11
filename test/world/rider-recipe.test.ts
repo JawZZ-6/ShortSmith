@@ -15,7 +15,7 @@ const W = path.join(FIXTURES, 'world');
 const RIG = GENERIC_RIG;
 const INPUT: RiderInput = {
   textures: {},
-  anims: { idle: path.join(W, 'toy-anim-idle.fbx'), walk: path.join(W, 'toy-anim-walk.fbx') },
+  anims: { idle: path.join(W, 'toy-anim-idle.fbx'), walk: path.join(W, 'rocketbox-walk.fbx') },
   helmet: path.join(W, 'toy-helmet.glb'),
   boots: path.join(W, 'toy-boot.glb'),
   bikes: { toy: RIG },
@@ -32,6 +32,7 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
   let out: string;
   let result: Awaited<ReturnType<typeof runRecipe>>;
   let gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] };
+  let headRest: THREE.Quaternion;
   beforeAll(async () => {
     out = await mkdtemp(path.join(tmpdir(), 'rider é '));
     result = await runRecipe('rider', path.join(W, 'rocketbox-male-07.fbx'), INPUT, out, { exe });
@@ -39,6 +40,7 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     gltf = await new Promise((res, rej) => new GLTFLoader().parse(ab, '', res as never, rej));
     gltf.scene.updateMatrixWorld(true);
+    headRest = gltf.scene.getObjectByName('Bip01_Head')!.getWorldQuaternion(new THREE.Quaternion());
   }, 300_000);
   afterAll(async () => {
     if (out) await rm(out, { recursive: true, force: true });
@@ -61,6 +63,71 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
       if (!v) throw new Error(`no node ${bone}`);
       return v;
     };
+  }
+
+  /** World points (skinned in the current pose) of every mesh under `root`, optionally only those of matching materials. */
+  function worldPoints(root: THREE.Object3D, mat?: RegExp): THREE.Vector3[] {
+    const pts: THREE.Vector3[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.update();
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const g = m.geometry;
+      const groups = g.groups.length ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.attributes.position!.count, materialIndex: 0 }];
+      const seen = new Set<number>();
+      for (const grp of groups) {
+        if (mat && !mat.test(mats[grp.materialIndex ?? 0]!.name)) continue;
+        for (let i = grp.start; i < grp.start + grp.count; i++) {
+          const vi = g.index ? g.index.getX(i) : i;
+          if (seen.has(vi)) continue;
+          seen.add(vi);
+          pts.push(m.getVertexPosition(vi, new THREE.Vector3()).applyMatrix4(m.matrixWorld));
+        }
+      }
+    });
+    return pts;
+  }
+
+  /** Runs fn with the scene posed at time t of a clip. */
+  function posed<T>(clip: string, t: number, fn: () => T): T {
+    const mixer = new THREE.AnimationMixer(gltf.scene);
+    mixer.clipAction(gltf.animations.find((a) => a.name === clip)!).play();
+    mixer.setTime(t);
+    gltf.scene.updateMatrixWorld(true);
+    try {
+      return fn();
+    } finally {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(gltf.scene);
+    }
+  }
+
+  for (const clip of ['idle', 'walk', 'ride-toy-neutral']) {
+    it(`helmet sits upright on the head in ${clip}: eyes inside, visor in front at eye level, a real helmet's size`, () => {
+      posed(clip, 0, () => {
+        const helmet = gltf.scene.getObjectByName('helmet')!;
+        const box = new THREE.Box3().setFromPoints(worldPoints(helmet));
+        const glass = worldPoints(helmet, /helmet_visor/);
+        const g = glass.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(glass.length);
+        const eyes = gltf.scene.getObjectByName('Bip01_LEye')!.getWorldPosition(new THREE.Vector3()).add(gltf.scene.getObjectByName('Bip01_REye')!.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+        const head = gltf.scene.getObjectByName('Bip01_Head')!;
+        // J faces -Z: the visor is in front of his eyes and at their height, whatever the clip does with his head.
+        const fwd = new THREE.Vector3(0, 0, -1);
+        const turn = head.getWorldQuaternion(new THREE.Quaternion()).multiply(headRest.clone().invert());
+        if (clip !== 'ride-toy-neutral') expect((2 * Math.acos(Math.min(1, Math.abs(turn.w))) * 180) / Math.PI).toBeLessThan(45);
+        expect(box.containsPoint(eyes)).toBe(true);
+        expect(g.clone().sub(eyes).dot(fwd)).toBeGreaterThan(0.03);
+        const up = new THREE.Vector3(0, 1, 0);
+        expect(Math.abs(g.clone().sub(eyes).dot(up))).toBeLessThan(0.06);
+        const size = box.getSize(new THREE.Vector3());
+        expect(Math.max(size.x, size.y, size.z)).toBeLessThan(0.34);
+        // Nothing of his head pokes out of it (above its bottom edge), give or take a centimetre.
+        const head3 = worldPoints(gltf.scene, /head/i).filter((v) => v.y > box.min.y + 0.05);
+        const out = head3.filter((v) => !box.clone().expandByScalar(0.01).containsPoint(v));
+        expect(out.length).toBe(0);
+      });
+    });
   }
 
   it('height is 1.78 m and the clips are named for the bike', () => {
@@ -105,6 +172,20 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(Math.abs(paint.color.r - want.r) + Math.abs(paint.color.g - want.g) + Math.abs(paint.color.b - want.b)).toBeLessThan(0.03);
   });
 
+  it('no skin shows under the helmet: his head and neck wear a dark balaclava', () => {
+    const heads: THREE.MeshStandardMaterial[] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) if (/head/i.test(mat.name)) heads.push(mat);
+    });
+    expect(heads.length).toBeGreaterThan(0);
+    for (const h of heads) {
+      expect(h.map).toBeNull();
+      expect(Math.max(h.color.r, h.color.g, h.color.b)).toBeLessThan(0.06);
+    }
+  });
+
   it('two boots on the feet, standing on the ground', () => {
     for (const [boot, foot] of [['boot_L', 'Bip01_L_Foot'], ['boot_R', 'Bip01_R_Foot']] as const) {
       let p: THREE.Object3D | null = gltf.scene.getObjectByName(boot)!;
@@ -128,10 +209,13 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
   });
 
   it('walk is in place and has a stride', () => {
+    // The real Rocketbox walk (m_walk_neutral_01): one cycle that travels forward in the file.
+    const end = result.rider!.clips.walk!.durationSec - 0.001;
     const a = pose('walk', 0)('Bip01 Pelvis');
-    const b = pose('walk', 0.99)('Bip01 Pelvis');
+    const b = pose('walk', end)('Bip01 Pelvis');
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.05);
-    expect(result.rider!.clips.walk!.strideM).toBeCloseTo(1.4 * (1.78 / 1.81), 1);
+    expect(result.rider!.clips.walk!.strideM).toBeGreaterThan(0.8);
+    expect(result.rider!.clips.walk!.strideM).toBeLessThan(2);
   });
 
   it('riding pose fits the toy bike', () => {

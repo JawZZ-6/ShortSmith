@@ -9,7 +9,7 @@ import type { RiderInput, RiderReport } from './rider.ts';
 export type RecipeKind = 'bike' | 'static' | 'rider';
 
 /** Bump when a recipe's output changes, so world_status reports installed copies as out of date. */
-export const RECIPE_VERSION: Record<RecipeKind, string> = { bike: '1', static: '1', rider: '1' };
+export const RECIPE_VERSION: Record<RecipeKind, string> = { bike: '1', static: '1', rider: '2' };
 
 export const RECIPE_DIR = path.join(ROOT, 'blender', 'recipes');
 

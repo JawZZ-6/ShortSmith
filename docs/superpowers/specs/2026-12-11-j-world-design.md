@@ -135,21 +135,26 @@ No free, rigged, realistic rider in full gear exists on Sketchfab (searched 2026
 (chosen by the person 2026-12-11):
 
 - **Body:** a realistic rigged man from the Microsoft Rocketbox library (MIT licence, on GitHub, so the plugin
-  downloads it itself). One avatar wearing a jacket and jeans; the recipe darkens them into riding gear and gives
-  his hands a dark leather glove material.
+  downloads it itself). Male_Adult_04, who wears a black leather jacket over a hoodie and work trousers (changed
+  2026-12-11 from Male_Adult_07, whose suit read as a business suit). The recipe darkens his clothes into riding gear,
+  gives his hands a dark leather glove material and turns his head and neck into a dark balaclava, so no skin shows
+  under the helmet.
 - **Gear from Sketchfab:** a full-face helmet (the Alpinestars Supertech R10, chosen 2026-12-11; visor dark) and
   riding boots. **No elbow or knee guards** (the person, 2026-12-11: no proper free assets exist). The recipe fixes
   each piece to its bone (helmet to the head, boots to the feet), sized to fit, so it moves with him. Rigid pieces on
   bones are safe prep; no cloth fitting. The helmet's own paint (with its logos) is replaced by one solid colour, J's
-  helmet colour, which removes every graphic at once; normal and roughness detail stay.
+  helmet colour, which removes every graphic at once; normal and roughness detail stay. The helmet is sized to a real
+  full-face helmet (a little wider than the head, at most 32 cm front to back).
 
 The recipe sets his height, checks the skeleton, and attaches a **pose set**:
 
 - **Riding poses are fitted to each bike, not downloaded** (decided while planning part 2: Rocketbox has no riding
   animations and a library pose would not match our bikes). For every installed bike the recipe solves J's limbs with
-  Blender's IK onto that bike's seat, grip and peg points: seated neutral, tuck, and foot down at a stop. J is
-  reinstalled when a bike is added.
-- **On foot:** Rocketbox's own animations (stand, walk, crouch); more later (kneel, point, push the bike).
+  Blender's IK onto that bike's seat, grip and peg points: seated neutral, tuck, and foot down at a stop, with his head
+  lifted to look up the road. J is reinstalled when a bike is added, removed or reinstalled, or his gear changes.
+- **On foot:** Rocketbox's own animations (stand, walk); more later (crouch, kneel, point, push the bike). Clip bones
+  whose axes point the other way round from J's (the head and face bones in Rocketbox clips) are turned back when the
+  clip is moved onto him, so his head faces forward.
 
 On a bike, J's hips lock to the bike's seat point, hands to the grips and feet to the pegs, using the existing
 attachment system, so he leans and bumps with the bike and never floats. Each bike's rig file stores its own seat,

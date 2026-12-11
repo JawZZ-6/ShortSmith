@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later  (runs inside Blender, whose Python API is GPL)
 #
 # Rider prep recipe (J's world design 2026-12-11, section 4). Prep only: it imports a Microsoft Rocketbox man, turns him
-# to face glTF -Z, scales him to J's height, darkens his clothes into a riding suit (hands become gloves), puts the
-# downloaded helmet on his head bone (repainted one solid colour, which removes its logos) and the downloaded boot on
-# each foot bone (the second boot is a mirrored copy), deletes the faces those pieces hide, moves Rocketbox clips onto
-# him (idle, walk in place with its stride measured, crouch) and solves a riding pose per installed bike with IK onto the
-# bike's seat, grip and peg points (neutral, tuck, foot down), baked so his origin is the bike's origin.
+# to face glTF -Z, scales him to J's height, darkens his clothes into a riding suit (hands become gloves, head and neck
+# a balaclava), puts the downloaded helmet on his head bone (repainted one solid colour, which removes its logos) and the
+# downloaded boot on each foot bone (the second boot is a mirrored copy), deletes the faces those pieces hide, moves
+# Rocketbox clips onto him (idle, and walk in place with its stride measured) and solves a riding pose per installed bike
+# with IK onto the bike's seat, grip and peg points (neutral, tuck, foot down), baked so his origin is the bike's origin.
 # It never adds geometry. Writes model.glb and report.json.
 #
 # Run: blender --background --factory-startup --python rider.py -- <body.fbx> <input.json> <out dir>
@@ -189,7 +189,8 @@ for o in BODY_MESHES:
         if not m:
             continue
         if 'head' in m.name.lower():
-            pbr(m, load_image(TEX.get('headColor')), load_image(TEX.get('headNormal')), base=(0.55, 0.42, 0.36), rough=0.55)
+            # J's face is never shown: what the helmet leaves (chin, neck) is a dark balaclava, keeping the head's shape.
+            pbr(m, None, load_image(TEX.get('headNormal')), base=(0.03, 0.03, 0.034), rough=0.85)
         else:
             pbr(m, body_color, load_image(TEX.get('bodyNormal')), base=(0.05, 0.05, 0.055), rough=0.7)
 
@@ -271,7 +272,8 @@ if glass:
         transform_mesh(o, Matrix.Translation(hc) @ Matrix.Rotation(hyaw, 4, 'Z') @ Matrix.Translation(-hc))
 hlo, hhi = box(obj_points(helmet_parts))
 hlo_h, hhi_h = box(head_pts := [p for o in BODY_MESHES for p in mat_verts(o, ['head']) if p.z > HEIGHT - 0.30])
-s = (hhi_h.x - hlo_h.x) * 1.45 / (hhi.x - hlo.x)
+# A real full-face helmet: a little wider than the head (ears included), and no longer than 32 cm front to back.
+s = min((hhi_h.x - hlo_h.x) * 1.35 / (hhi.x - hlo.x), 0.32 / (hhi.y - hlo.y))
 target = (hlo_h + hhi_h) / 2 + Vector((0, 0, 0.02))
 src_c = (hlo + hhi) / 2
 for o in helmet_parts:
@@ -381,6 +383,45 @@ def bake_pose(f0, f1):
     return ARM.animation_data.action
 
 
+def rot_of(m):
+    return m.to_3x3().normalized().to_quaternion()
+
+
+def _cube_turns():
+    """The half turns that map the axes onto the axes (a bone's axes, named another way)."""
+    import itertools
+    out = []
+    for perm in itertools.permutations(range(3)):
+        for signs in itertools.product((1, -1), repeat=3):
+            m = Matrix.Identity(3)
+            for r in range(3):
+                for c_ in range(3):
+                    m[r][c_] = signs[r] if perm[r] == c_ else 0
+            q = m.to_quaternion()
+            # Only half turns: a bone whose axes are named the other way round (head, face and toe bones in Rocketbox
+            # clips); a quarter turn would also catch fingers that are simply curled differently.
+            if abs(m.determinant() - 1) < 1e-6 and abs(q.w) < 1e-6:
+                out.append(q)
+    return out
+
+
+TURNS = _cube_turns()
+
+
+def axis_turn(q_clip, q_j):
+    """The turn from a clip bone's axes to J's bone's axes when they differ by an axis renaming (a half turn, give or
+    take 35 degrees of pose difference); None when the bone already points the same way."""
+    off = q_clip.inverted() @ q_j
+
+    def ang(q):  # the smallest angle of a turn (q and -q are the same turn)
+        return 2 * math.acos(min(1.0, abs(q.w)))
+
+    best = min(TURNS, key=lambda t: ang(off.rotation_difference(t)))
+    if ang(off.rotation_difference(best)) > math.radians(35):
+        return None
+    return best
+
+
 def import_clip(path, name, in_place=False):
     """Moves a Rocketbox clip onto J by copying every bone's world pose from the clip's own skeleton, frame by frame
     (the clip file's rest pose differs from the avatar's, so its local keys cannot be reused as they are). The clip's
@@ -416,10 +457,27 @@ def import_clip(path, name, in_place=False):
                     for fc in bag.fcurves:
                         for kp in fc.keyframe_points:
                             kp.interpolation = 'LINEAR'
+    # Some bones of the clip's skeleton point another way than J's (the head is turned 180 degrees in the walk file):
+    # copy those through a marker that carries the turn from the clip's bone to J's, so his head still faces forward.
+    bpy.context.scene.frame_set(f0)
+    update()
     for pb in ARM.pose.bones:
         c = pb.constraints.new('COPY_TRANSFORMS')
-        c.target = src
-        c.subtarget = pb.name
+        sb = src.data.bones.get(pb.name)
+        turn = axis_turn(rot_of(src.matrix_world @ sb.matrix_local), rot_of(ARM.matrix_world @ pb.bone.matrix_local)) if sb else None
+        if turn is None:
+            c.target = src
+            c.subtarget = pb.name
+            continue
+        mk = bpy.data.objects.new('clip_turn', None)
+        bpy.context.collection.objects.link(mk)
+        mk.parent = src
+        mk.parent_type = 'BONE'
+        mk.parent_bone = pb.name
+        update()
+        mk.matrix_world = src.matrix_world @ src.pose.bones[pb.name].matrix @ turn.to_matrix().to_4x4()
+        new_o.append(mk)
+        c.target = mk
     baked = bake_pose(f0, f1)
     for o in new_o + [holder]:
         bpy.data.objects.remove(o, do_unlink=True)
@@ -579,6 +637,14 @@ def solve(rig, pose):
         bend += math.radians(2)
     if pose == 'tuck':
         bend_spine(math.radians(25))
+        bend += math.radians(25)
+    # A rider looks up the road: lift the head back against the bend, leaving it a little bowed.
+    lift = min(max(bend - math.radians(10), 0.0), math.radians(60))
+    hb = ARM.pose.bones[PRE + 'Head']
+    hp = ARM.matrix_world @ hb.head
+    r = Matrix.Translation(hp) @ Matrix.Rotation(lift, 4, Vector((1, 0, 0))) @ Matrix.Translation(-hp)
+    hb.matrix = ARM.matrix_world.inverted() @ (r @ (ARM.matrix_world @ hb.matrix))
+    update()
     made = []
     for s, side in (('L', 'Left'), ('R', 'Right')):
         sh = posed_w(f'{s} UpperArm')
