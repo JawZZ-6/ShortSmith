@@ -8,6 +8,7 @@ import { projectDir, videosDir } from '../config.ts';
 import { STEPS, approveStep, assertApprovable, createProject, loadProject, type Step } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
 import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
+import { assertGatePassed } from '../gate/lock.ts';
 import { toolResult } from './util.ts';
 import { finalRenderApprovesItself, stepNeedsForm } from '../project/checkpoints.ts';
 import { assertDraftCurrent, assertUpstreamUnchanged } from '../project/inputs.ts';
@@ -32,6 +33,7 @@ async function approveTool(server: McpServer, opts: ServerOptions, id: string, s
     assertApprovable(state, step);
     await assertDraftCurrent(state, step);
     await assertUpstreamUnchanged(state, step);
+    if (step === 'scene') await assertGatePassed(id, 'scene');
     const shown = state.steps[step].inputHash;
     if (opts.approval === 'client') {
       // The client is configured to make the user approve this very tool call.

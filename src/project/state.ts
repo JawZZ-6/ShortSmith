@@ -28,6 +28,24 @@ export interface ProjectState {
   budgetUsd?: number;
   /** First half of the assets checkpoint: the asset plan the user approved (hash of assets.json's plan). */
   assetPlan?: { status: 'draft' | 'approved'; hash: string; approvedHash?: string };
+  /** The quality gate (design 2026-12-10 quality gate §3): failed review rounds and the person's overrides. */
+  gate?: GateState;
+}
+
+export interface GateOverride {
+  at: string;
+  /** scene: the scene hash it unlocks; plan: the hash of the refused plan items. */
+  what: 'scene' | 'plan';
+  hash: string;
+  /** The person's own words in chat, verbatim. */
+  words: string;
+}
+
+export interface GateState {
+  failedRounds: number;
+  overrides: GateOverride[];
+  /** Hash of the last plan save_asset_plan refused for a hand-built machine (what a plan override covers). */
+  refusedPlan?: string;
 }
 
 export class StepOrderError extends Error {
@@ -130,6 +148,8 @@ async function markDraftUnlocked(id: string, step: Step, inputHash: string, inpu
   const cur = state.steps[step];
   const now = new Date().toISOString();
   state.steps[step] = { ...cur, status: 'draft', inputHash, inputs, updatedAt: now };
+  // Going back to the assets or the storyboard gives the gate a fresh set of fix rounds.
+  if ((step === 'assets' || step === 'storyboard') && state.gate) state.gate.failedRounds = 0;
   if (cur.approvedHash !== undefined && cur.approvedHash !== inputHash) {
     for (const later of STEPS.slice(STEPS.indexOf(step) + 1)) {
       if (state.steps[later].status !== 'pending') state.steps[later] = { ...state.steps[later], status: 'stale', updatedAt: now };
@@ -175,4 +195,16 @@ async function approveStepUnlocked(id: string, step: Step, expectedHash?: string
   }
   await saveState(state);
   return state;
+}
+
+/** Changes the gate record under the project lock; returns the new gate state. */
+export async function updateGate(id: string, fn: (gate: GateState) => void): Promise<GateState> {
+  return withLock(`state:${id}`, async () => {
+    const state = await loadProject(id);
+    const gate: GateState = state.gate ?? { failedRounds: 0, overrides: [] };
+    fn(gate);
+    state.gate = gate;
+    await saveState(state);
+    return gate;
+  });
 }

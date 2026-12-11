@@ -38,3 +38,21 @@ export async function writeJson(file: string, value: unknown): Promise<void> {
 
 export const readQuality = (id: string) => readJson<QualityReport>(path.join(previewsDir(id), 'quality.json'));
 export const writeQuality = (id: string, r: QualityReport) => writeJson(path.join(previewsDir(id), 'quality.json'), r);
+
+export interface Answer {
+  yes: boolean;
+  /** What is on screen that backs the answer. */
+  evidence: string;
+  /** For a "no": what will change. */
+  fix?: string;
+}
+
+export interface Scorecard {
+  sceneHash: string;
+  frames: { file: string; sha256: string; answers: Record<string, Answer> }[];
+  pass: boolean;
+  createdAt: string;
+}
+
+export const readScorecard = (id: string) => readJson<Scorecard>(path.join(previewsDir(id), 'scorecard.json'));
+export const writeScorecard = (id: string, s: Scorecard) => writeJson(path.join(previewsDir(id), 'scorecard.json'), s);

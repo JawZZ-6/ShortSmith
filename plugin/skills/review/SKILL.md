@@ -7,6 +7,17 @@ description: Use when looking at shortsmith preview frames, a motion test, a dra
 
 Look at every preview PNG yourself before the user sees it. Open each file and check it against this list. Fix what you find in `scene.json` (with `save_scene`), render again with `preview_frames`, and only then show the user.
 
+## The quality gate (every video)
+
+The server holds every video to a quality gate. Scene approval and the final render stay locked until both halves pass for the current scene:
+
+1. **Measured checks.** `preview_frames` always renders the gated frames (the middle of every shot, the end of every reveal, the middle of every label or arrow) plus any times you add, and measures each: fill, floating parts, contrast, captions over the subject, black void, and in real machine videos surface detail and detail for distance. `quality.failing` lists each failing check with what to change. Fix every one in `scene.json` (or go back to the assets step for a better model) and preview again. Never show failing frames to the user.
+2. **Your scorecard.** Then open and look at every preview file and score it with `review_frames`, honestly, with evidence naming what is on screen. Compare each frame with the reference stills the tool returns. A "no" needs a fix: make it, preview again and score again.
+
+You get three failing rounds (a failing `review_frames` call is one round; going back to the assets or the storyboard resets the count). After the third, `review_frames` returns `stop: true`: stop fixing, tell the person plainly what you could not fix and why, show them the frames, and suggest what would fix it. Do not present the draft as a result. `gate_status` shows where the gate stands.
+
+Only the person can let a failing scene through. If they say in chat to use it anyway, call `gate_override` with their words verbatim. Never override on your own, to save time, or because the rounds ran out.
+
 ## Checklist (every frame)
 
 | Check | What wrong looks like | Usual fix |

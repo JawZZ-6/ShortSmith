@@ -10,6 +10,7 @@ import { renderVideo } from '../render/video.ts';
 import { loadScene } from '../scene/validate.ts';
 import type { ServerOptions } from '../server.ts';
 import { askUserChoices, supportsFormElicitation } from './elicit.ts';
+import { assertGatePassed } from '../gate/lock.ts';
 import { toolResult } from './util.ts';
 
 const RESOLUTION_LABELS: Record<Resolution, string> = {
@@ -114,6 +115,8 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
     ({ id, draft, resolution, fps }, extra) =>
       toolResult(async () => {
         await prepareStep(id, draft ? 'scene' : 'render');
+        // Drafts are for checking timing and motion; only the final is held to the quality gate.
+        if (!draft) await assertGatePassed(id, 'render');
         const hash = await hashFiles(id, ['scene.json']);
         const output = draft ? undefined : await chooseOutput(server, id, resolution, fps);
         const token = extra._meta?.progressToken;

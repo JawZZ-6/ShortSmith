@@ -78,11 +78,12 @@ describe('previewFrames', () => {
     await ws.cleanup();
   });
 
-  it('writes one 1080×1920 PNG per time into previews/', async () => {
+  it('writes one 1080×1920 PNG per time, plus the gated shot middles, into previews/', async () => {
     const id = await makeProject(basicScene(), 'preview fixture');
     const res = await previewFrames(id, [0, 1.5]);
     expect(res.files).toEqual([
       path.join(projectDir(id), 'previews', 't0.png'),
+      path.join(projectDir(id), 'previews', 't0.5.png'),
       path.join(projectDir(id), 'previews', 't1.5.png'),
     ]);
     for (const f of res.files) expect(pngSize(await readFile(f))).toEqual({ width: 1080, height: 1920 });
@@ -154,13 +155,14 @@ describe('built-in effects and transitions (render)', () => {
     ];
     const id = await makeProject(s, 'effects fixture');
     const res = await previewFrames(id, [0.3, 1]);
-    const lit = pngPixels(res.files[0]);
+    const at = (t: number) => res.files.find((f) => path.basename(f) === `t${t}.png`)!;
+    const lit = pngPixels(at(0.3));
     const centre = lit.at(540, 960);
     expect(centre[0] + centre[1] + centre[2]).toBeGreaterThan(120); // the galaxy's bright core
     const corner = lit.at(5, 5);
     expect(corner[0] + corner[1] + corner[2]).toBeLessThan(60);
     expect(res.framing[0]?.biggestId).toBeDefined();
-    const dip = pngPixels(res.files[1]).at(540, 300);
+    const dip = pngPixels(at(1)).at(540, 300);
     expect(Math.min(...dip)).toBeGreaterThan(200);
   });
 });

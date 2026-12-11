@@ -7,6 +7,7 @@ import { approveStep, markDraft } from '../../src/project/state.ts';
 import { basicScene, setupWorkspace } from '../helpers/workspace.ts';
 import { connect } from '../helpers/mcp.ts';
 import { probe } from '../helpers/media.ts';
+import { passGate } from '../helpers/gate.ts';
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
 let mcp: Awaited<ReturnType<typeof connect>> | undefined;
@@ -20,7 +21,7 @@ afterEach(async () => {
 });
 
 /** A project whose scene is approved, so a final render may run. */
-async function approvedScene(name: string): Promise<{ id: string; dir: string }> {
+async function approvedScene(name: string, gate = true): Promise<{ id: string; dir: string }> {
   const { id, dir } = (await mcp!.call('project_create', { name })).json();
   for (const step of ['script', 'narration', 'storyboard', 'assets'] as const) {
     await markDraft(id, step, `h-${step}`);
@@ -29,6 +30,7 @@ async function approvedScene(name: string): Promise<{ id: string; dir: string }>
   await writeFile(path.join(dir, 'scene.json'), JSON.stringify(basicScene()));
   await mcp!.call('validate_scene', { id });
   await approveStep(id, 'scene');
+  if (gate) await passGate(id);
   return { id, dir };
 }
 
@@ -44,6 +46,15 @@ async function withForms(reply: ElicitResult) {
 }
 
 describe('render_video: the user picks resolution and frame rate for the final', () => {
+  it('the final is locked until the quality gate passes; nothing is rendered', async () => {
+    mcp = await connect();
+    const { id, dir } = await approvedScene('no gate', false);
+    const res = await mcp.call('render_video', { id, resolution: '720p', fps: 24 });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/final render is locked.*preview_frames and review_frames/);
+    expect(existsSync(path.join(dir, 'out', 'final.mp4'))).toBe(false);
+  });
+
   it('without forms, asks Codex to ask the user in chat; nothing is rendered', async () => {
     mcp = await connect();
     const { id, dir } = await approvedScene('no form');

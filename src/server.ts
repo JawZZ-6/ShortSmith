@@ -13,6 +13,7 @@ import { registerStoryboardTools } from './tools/storyboard.ts';
 import { registerStyleTools } from './tools/style.ts';
 import { registerSfxTools } from './tools/sfx.ts';
 import { registerKitTools } from './tools/kit.ts';
+import { registerGateTools } from './tools/gate.ts';
 
 export interface ServerOptions {
   /**
@@ -43,6 +44,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   registerAssetPlanTools(server, opts);
   registerKitTools(server, opts);
   registerSceneTools(server, opts);
+  registerGateTools(server, opts);
   registerSfxTools(server, opts);
   registerRenderTools(server, opts);
   return server;
