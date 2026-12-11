@@ -102,3 +102,11 @@ describe('subjects', () => {
     expect(await subjectIds(SceneSchema.parse(s))).toEqual(['engine', 'box']);
   });
 });
+
+describe('vehicle words', () => {
+  it('knows EV parts', () => {
+    expect(machineWord('BYD blade battery pack')).toBe('battery pack');
+    expect(machineWord('copper busbar')).toBe('busbar');
+    expect(machineWord('traction inverter')).toBe('inverter');
+  });
+});

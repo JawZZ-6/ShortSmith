@@ -73,7 +73,7 @@ describe('plugin package', () => {
 
   it('the skills teach the quality gate: scorecard, rounds, the override, frame shots and floats', async () => {
     const all = (await Promise.all(SKILLS.map((s) => readFile(path.join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8')))).join(String.fromCharCode(10));
-    for (const word of ['`review_frames`', '`gate_status`', '`gate_override`', 'three rounds', "the person's words", '"frame"', '"floats"', 'cannot look real yet'])
+    for (const word of ['`review_frames`', '`gate_status`', '`gate_override`', 'three rounds', "the person's words", '"frame"', '"floats"', 'cannot look real yet', 'EV battery', 'real-looking vehicle explainers'])
       expect(all, word).toContain(word);
   });
 

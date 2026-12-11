@@ -104,3 +104,19 @@ describe('honest stop at the plan', () => {
     expect((await loadProject(id)).gate?.overrides.length).toBe(1);
   });
 });
+
+describe('vehicle topics', () => {
+  it('a battery pack in a clean look is steered to the workshop look', async () => {
+    const id = await project('clean-studio');
+    const res = await save(id, [{ name: 'BYD blade battery pack', action: 'procedural', subject: 'prop' }]);
+    expect(res.isError, res.text).toBe(false);
+    expect(res.json().warnings.join(' ')).toMatch(/workshop/);
+  });
+
+  it('a hand-built battery pack in the workshop look is stopped', async () => {
+    const id = await project('workshop');
+    const res = await save(id, [{ name: 'blade battery pack', action: 'procedural', subject: 'prop' }]);
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/cannot be made real yet/);
+  });
+});

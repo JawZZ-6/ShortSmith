@@ -31,7 +31,7 @@ import { assetPlanNeedsForm } from '../project/checkpoints.ts';
 import { NO_APPROVAL_CHANNEL } from './project.ts';
 import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
-import { honestStopMessage, lookFix, lookOf, lookProblem, planItemProblem, promptProblems, styleBrief, styleSteer, type Look } from '../style/art.ts';
+import { honestStopMessage, lookFix, lookOf, lookProblem, planItemProblem, promptProblems, styleBrief, styleSteer, vehicleSteer, type Look } from '../style/art.ts';
 import { guardLook } from '../style/guard.ts';
 import type { Style } from '../style/schema.ts';
 import { projectStyle } from '../style/store.ts';
@@ -165,7 +165,7 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
         const data = await savePlan(id, priced);
         const state = await loadProject(id);
         const offStyle = priced.filter((it) => it.offStyle).map((it) => ({ name: it.name, why: it.offStyle }));
-        const steer = priced.some((it) => it.action === 'kit') ? styleSteer(style) : null;
+        const steer = (priced.some((it) => it.action === 'kit') ? styleSteer(style) : null) ?? vehicleSteer(style, priced.map((it) => it.name), machineWord);
         return {
           plan: data.plan,
           status: state.assetPlan?.status,

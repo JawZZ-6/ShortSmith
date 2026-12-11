@@ -195,3 +195,18 @@ export function styleSteer(style: Style | null): string | null {
     'the person chose this look on purpose.'
   );
 }
+
+/**
+ * This plugin makes real-looking vehicle and machine explainers: a plan naming a machine or vehicle part in a look that
+ * is not workshop or photoreal is steered there, so the gate judges it as real (and stops what cannot look real).
+ */
+export function vehicleSteer(style: Style | null, names: string[], machineWord: (name: string) => string | null): string | null {
+  if (style?.name === 'workshop' || style?.art.fidelity === 'photoreal') return null;
+  const hit = names.find((n) => machineWord(n) !== null);
+  if (!hit) return null;
+  return (
+    `"${hit}" is a machine or vehicle part, but the video's look is ${style ? `"${style.name}"` : 'not set'}. Machine and vehicle ` +
+    'explainers use the "workshop" look (project_set_style workshop) so they are judged as real; use another look only if the ' +
+    'person asked for it.'
+  );
+}

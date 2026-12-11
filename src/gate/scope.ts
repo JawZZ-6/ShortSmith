@@ -15,6 +15,8 @@ export const MACHINE_WORDS = [
   'piston', 'crankshaft', 'camshaft', 'valve', 'gearbox', 'transmission', 'clutch', 'sprocket', 'chain', 'brake',
   'caliper', 'disc', 'fork', 'shock', 'suspension', 'radiator', 'exhaust', 'muffler', 'turbo', 'pump', 'alternator',
   'starter', 'motor', 'wheel hub', 'efi', 'throttle', 'crankcase', 'spark plug',
+  // Electric vehicles.
+  'battery', 'battery pack', 'battery cell', 'busbar', 'inverter', 'electrode', 'bms', 'cell module',
 ];
 
 /** Supporting props: allowed to be hand-built, and they win over a machine word ("paddock stand for the engine"). */

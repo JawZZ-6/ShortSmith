@@ -9,13 +9,13 @@
     "coolant": "#2BB3A3",
     "heat": "#E2412B",
     "cut": "#c9452e",
-    "graphite": "#23262B",
+    "graphite": "#1e2125",
     "steel": "#A9B0B7"
   },
   "environment": {
-    "exposure": 0.8,
+    "exposure": 0.9,
     "hdriMood": "studio, softbox, neutral indoor",
-    "background": "#1b1d21"
+    "background": "#16181b"
   },
   "toneMapping": "AgX",
   "fov": {
@@ -31,7 +31,8 @@
     "saturation": 1,
     "contrast": 1.05,
     "shutter": 180,
-    "motionBlurSamples": 8
+    "motionBlurSamples": 8,
+    "ao": 0.8
   },
   "captions": {
     "color": "#FFFFFF",
@@ -50,9 +51,29 @@
     "handheld": 0
   },
   "lights": {
-    "key": { "direction": [-0.3, -1, -0.4], "color": "#fff1e0", "intensity": 2.2, "softness": 0.35 },
-    "rim": { "direction": [0.6, -0.2, 0.8], "color": "#9cc8ff", "intensity": 1.2 },
-    "ground": { "y": 0, "shadow": 0.55 }
+    "key": {
+      "direction": [
+        -0.3,
+        -1,
+        -0.4
+      ],
+      "color": "#fff1e0",
+      "intensity": 2.8,
+      "softness": 0.3
+    },
+    "rim": {
+      "direction": [
+        0.6,
+        -0.2,
+        0.8
+      ],
+      "color": "#9cc8ff",
+      "intensity": 1.5
+    },
+    "ground": {
+      "y": 0,
+      "shadow": 0.55
+    }
   },
   "sfx": {
     "impact": "impact-heavy",
@@ -63,8 +84,25 @@
     "models": "Every machine part comes from the part kit (kit_list, asset_build_kit): real measurements, linked mechanics, generic and unbranded. Supporting props (tools, stands, a whole bike in a wide) are realistic photoreal models at true scale. Never fit kit parts onto a downloaded bike.",
     "materials": "Real engineering finishes: cast aluminium, machined and polished steel, black oxide, rubber, glass. Kit parts carry their own materials and wear; nothing flat, plastic or toy-like.",
     "characters": "No people by default: tools act by themselves and arrows, rulers and numbers show the result. Gloved hands or a rider only when the user asks for one.",
-    "promptMust": ["photorealistic", "photoreal", "realistic"],
-    "promptAvoid": ["cartoon", "toon", "low-poly", "low poly", "stylized", "stylised", "toy-like", "chibi", "cute", "clay", "voxel", "anime"],
+    "promptMust": [
+      "photorealistic",
+      "photoreal",
+      "realistic"
+    ],
+    "promptAvoid": [
+      "cartoon",
+      "toon",
+      "low-poly",
+      "low poly",
+      "stylized",
+      "stylised",
+      "toy-like",
+      "chibi",
+      "cute",
+      "clay",
+      "voxel",
+      "anime"
+    ],
     "heroNeedsTextures": false
   },
   "scenery": {
@@ -75,10 +113,32 @@
     "atmosphere": "Shallow depth of field on close-ups, focused on the part being explained. No fog.",
     "framing": "Slow, deliberate moves with ease in and out: slow orbits, gentle push-ins, crane down onto a detail. Lens 18-45 degrees. Hold still while a cutaway sweeps in or a label is up. No handheld shake, no whip pans.",
     "requireHdri": false,
-    "avoid": ["cartoon", "toon", "low-poly", "low poly", "stylized", "toy-like", "chibi", "cute", "neon", "pastel", "brand", "logo"],
+    "avoid": [
+      "cartoon",
+      "toon",
+      "low-poly",
+      "low poly",
+      "stylized",
+      "toy-like",
+      "chibi",
+      "cute",
+      "neon",
+      "pastel",
+      "brand",
+      "logo"
+    ],
     "world": {
-      "sweep": { "color": "#2a2d33", "roughness": 0.6 },
-      "ground": { "pattern": "plain", "color": "#2a2d33", "color2": "#23262B", "roughness": 0.6, "fade": 0.5 }
+      "sweep": {
+        "color": "#1e2125",
+        "roughness": 0.6
+      },
+      "ground": {
+        "pattern": "plain",
+        "color": "#1e2125",
+        "color2": "#191b1f",
+        "roughness": 0.6,
+        "fade": 0.5
+      }
     }
   },
   "rules": [
