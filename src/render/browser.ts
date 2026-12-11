@@ -3,6 +3,7 @@ import { groundRule, needsCatcher } from '../scene/lights.ts';
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
 import type { ScreenBox } from './framing.ts';
+import type { FrameStats } from '../gate/types.ts';
 import { createReadStream } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
@@ -30,6 +31,8 @@ export interface Renderer {
   inspect(t: number, queries: { object: string; node?: string }[]): Promise<[number, number, number][]>;
   /** Each visible object's box on screen at time t (see render/framing.ts). */
   framing(t: number): Promise<ScreenBox[]>;
+  /** Draws frame i and measures the given subjects in it, for the quality gate (see gate/types.ts). */
+  measure(i: number, subjects: string[]): Promise<FrameStats>;
   close(): Promise<void>;
 }
 
@@ -251,6 +254,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
       },
       async framing(t) {
         return withTimeout(page.evaluate((tt) => window.shortsmith.framing(tt), t), frameMs, 'Measuring the framing');
+      },
+      async measure(i, subjects) {
+        return withTimeout(page.evaluate(([n, s]) => window.shortsmith.measure(n, s), [i, subjects] as const), frameMs, `Measuring frame ${i}`);
       },
       close: cleanup,
     };

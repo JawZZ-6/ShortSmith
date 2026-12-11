@@ -85,10 +85,19 @@ export interface CaptionStyle {
 }
 const PLACEMENT_Y = { lower: 0.7, center: 0.5, upper: 0.22 } as const;
 
-/** Draws the caption for time t onto a 2D context sized to the frame. */
-export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number, style: CaptionStyle = {}): void {
+interface CaptionLayout {
+  c: ActiveCaption;
+  size: number;
+  widths: number[];
+  total: number;
+  space: number;
+  y: number;
+}
+
+/** Where the caption for time t goes (font size, word widths, centre line); sets ctx.font. */
+function layoutCaption(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number, style: CaptionStyle): CaptionLayout | null {
   const c = captionAt(lines, t);
-  if (!c) return;
+  if (!c) return null;
   const { width, height } = ctx.canvas;
   let size = Math.round(width * 0.085 * (style.size ?? 1));
   const space = () => size * 0.28;
@@ -103,9 +112,31 @@ export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[]
     size = Math.floor((size * maxWidth) / m.total);
     m = measure();
   }
-  const y = Math.round(height * PLACEMENT_Y[style.placement ?? 'lower']);
-  let x = (width - m.total) / 2;
+  return { c, size, widths: m.widths, total: m.total, space: space(), y: Math.round(height * PLACEMENT_Y[style.placement ?? 'lower']) };
+}
+
+/** The caption's box at time t as fractions of the frame [x0, y0, x1, y1] (y down), stroke included; null when none. */
+export function captionBox(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number, style: CaptionStyle = {}): [number, number, number, number] | null {
   ctx.save();
+  const l = layoutCaption(ctx, lines, t, style);
+  ctx.restore();
+  if (!l) return null;
+  const { width, height } = ctx.canvas;
+  const pad = Math.max(4, l.size * 0.2) / 2;
+  const half = l.size * 0.62 + pad;
+  const x0 = (width - l.total) / 2 - pad;
+  const c = (n: number) => Math.min(1, Math.max(0, n));
+  return [c(x0 / width), c((l.y - half) / height), c((x0 + l.total + 2 * pad) / width), c((l.y + half) / height)];
+}
+
+/** Draws the caption for time t onto a 2D context sized to the frame. */
+export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[], t: number, style: CaptionStyle = {}): void {
+  const l = layoutCaption(ctx, lines, t, style);
+  if (!l) return;
+  const { c, size, widths, space, y } = l;
+  let x = (ctx.canvas.width - l.total) / 2;
+  ctx.save();
+  ctx.font = `800 ${size}px "${CAPTION_FONT_FAMILY}", sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.lineJoin = 'round';
@@ -116,7 +147,7 @@ export function drawCaptions(ctx: CanvasRenderingContext2D, lines: CaptionLine[]
     ctx.strokeText(w.text, x, y);
     ctx.fillStyle = i === c.activeIndex ? (style.highlight ?? '#FFD400') : (style.color ?? '#FFFFFF');
     ctx.fillText(w.text, x, y);
-    x += m.widths[i] + space();
+    x += widths[i] + space;
   });
   ctx.restore();
 }

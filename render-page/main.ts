@@ -27,7 +27,9 @@ import { createEffect, type Effect } from './effects.ts';
 import { activeAttach, attachOrder, sanitizeNodeName } from '../src/runtime/attach-pose.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
 import type { PhysicsBake } from '../src/physics/track.ts';
-import { CAPTION_FONT_FAMILY, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
+import { CAPTION_FONT_FAMILY, captionBox, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
+import { measureFrame } from './measure.ts';
+import type { FrameStats } from '../src/gate/types.ts';
 
 interface LoadedObject {
   root: THREE.Object3D;
@@ -567,9 +569,54 @@ function framing(t: number): { id: string; x0: number; x1: number; y0: number; y
   return out;
 }
 
+/** Floating is by design while held, simulated, declared floating, bobbing, or lifted along a path. */
+function exemptFromFloating(id: string, t: number): boolean {
+  const { scene, objects } = rt!;
+  const o = scene.objects.find((x) => x.id === id);
+  if (!o) return true;
+  if ((o as { floats?: string }).floats) return true;
+  if (activeAttach(o, t, scene.format.duration)) return true;
+  if (scene.physics?.bodies.some((b) => b.object === id)) return true;
+  for (const m of o.motion ?? []) {
+    if (m.type === 'bob') return true;
+    if (m.type === 'path' && (objects.get(id)?.root.position.y ?? 0) > m.points[0][1] + 0.005) return true;
+  }
+  return false;
+}
+
+/**
+ * Quality gate: draws frame i as renderFrame does, then measures the subjects (by object id) in it: an ID pass for
+ * their pixels, plus geometry for the floating test. The colour frame on #out is the normal frame.
+ */
+async function measure(i: number, subjects: string[]): Promise<FrameStats> {
+  if (!rt) throw new Error('shortsmith.load() has not been called');
+  await renderFrame(i);
+  const t = i / rt.fps;
+  const { scene, objects } = rt;
+  const roots = subjects.flatMap((id) => {
+    const o = objects.get(id);
+    return o && !o.effect ? [{ id, root: o.root }] : [];
+  });
+  const supports = [...objects.values()].filter((o) => !o.effect).map((o) => o.root);
+  return measureFrame(
+    {
+      three: rt.three,
+      renderer: rt.renderer,
+      camera: rt.camera,
+      time: t,
+      subjects: roots,
+      supports,
+      groundY: scene.lights?.ground?.y ?? 0,
+      exempt: (id) => exemptFromFloating(id, t),
+      captionBox: rt.captions.length ? captionBox(rt.out, rt.captions, t, scene.captions) : null,
+    },
+    rt.renderer.domElement,
+  );
+}
+
 declare global {
   interface Window {
-    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; inspect: typeof inspect; framing: typeof framing; ready: true };
+    shortsmith: { load: typeof load; renderFrame: typeof renderFrame; inspect: typeof inspect; framing: typeof framing; measure: typeof measure; ready: true };
   }
 }
-window.shortsmith = { load, renderFrame, inspect, framing, ready: true };
+window.shortsmith = { load, renderFrame, inspect, framing, measure, ready: true };
