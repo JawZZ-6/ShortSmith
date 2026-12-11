@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CatmullRomCurve3, Quaternion, Vector3 } from 'three';
 import type { BikeRig } from './rig.ts';
 
 /**
@@ -29,6 +29,21 @@ export interface BikeState {
 }
 
 const G = 9.81;
+
+/** Typical figures for a mid-size bike, used where a scene is checked without the installed bike's rig.json. */
+export const GENERIC_RIG: BikeRig = {
+  wheelbaseM: 1.43,
+  wheelRadiusFront: 0.3,
+  wheelRadiusRear: 0.3,
+  axleFront: [0, 0.3, -0.715],
+  axleRear: [0, 0.3, 0.715],
+  steerAxis: { origin: [0, 0.9, -0.45], dir: [0, 0.906, 0.423] },
+  swingarmPivot: [0, 0.38, 0.16],
+  forkTravelM: 0.12,
+  points: { seat: [0, 0.82, 0.3], gripLeft: [-0.35, 1.05, -0.3], gripRight: [0.35, 1.05, -0.3], pegLeft: [-0.27, 0.32, 0.27], pegRight: [0.27, 0.32, 0.27] },
+  groups: [],
+  maxLeanDeg: 50,
+};
 const LEAN_EASE_S = 0.3;
 const PITCH_EASE_S = 0.2;
 const DIVE_M_PER_G = 0.09;
@@ -141,4 +156,20 @@ export function bikeState(rig: BikeRig, b: BikeMotion, t: number): BikeState {
     speed: bikeSpeed(b, t),
     accel: a,
   };
+}
+
+/**
+ * The bike's root pose: heading (yaw), then lean about the tyres' contact line (the root sits on the ground), then pitch
+ * about the rear contact patch, so braking noses the chassis down while the rear tyre stays on the ground.
+ */
+export function bikeRootPose(rig: BikeRig, b: BikeMotion, t: number): { position: V3; quaternion: [number, number, number, number]; state: BikeState } {
+  const st = bikeState(rig, b, t);
+  const yawLean = new Quaternion()
+    .setFromAxisAngle(new Vector3(0, 1, 0), st.heading)
+    .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -st.lean));
+  const pitch = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -st.pitch);
+  const rear = new Vector3(0, 0, rig.wheelbaseM / 2);
+  const off = rear.clone().sub(rear.clone().applyQuaternion(pitch)).applyQuaternion(yawLean);
+  const q = yawLean.multiply(pitch);
+  return { position: [st.position[0] + off.x, st.position[1] + off.y, st.position[2] + off.z], quaternion: [q.x, q.y, q.z, q.w], state: st };
 }

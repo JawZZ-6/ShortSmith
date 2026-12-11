@@ -3,6 +3,7 @@ import { groundRule, needsCatcher } from '../scene/lights.ts';
 import { kitMaterialFiles, NEEDS_MATERIALS } from '../kit/textures.ts';
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
+import { BikeRigSchema, type BikeRig } from '../world/rig.ts';
 import type { ScreenBox } from './framing.ts';
 import type { FrameStats } from '../gate/types.ts';
 import { createReadStream } from 'node:fs';
@@ -201,6 +202,17 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
       files.set(studioHdri, mats.hdri!);
     }
   }
+  // J's-world bikes: each bike object's rig.json, measured by the prep recipe.
+  const bikes: Record<string, BikeRig> = {};
+  for (const o of scene.objects) {
+    if (!o.bike || !o.asset) continue;
+    const { modelPath } = await readAsset(assetIdOf(o.asset));
+    try {
+      bikes[o.id] = BikeRigSchema.parse(JSON.parse(await readFile(path.join(path.dirname(modelPath), 'rig.json'), 'utf8')));
+    } catch {
+      throw new Error(`"${o.asset}" is not a J's-world bike (no rig.json): install the bikes with world_install`);
+    }
+  }
   for (const ref of new Set(refs)) {
     const id = assetIdOf(ref);
     const { meta, modelPath } = await readAsset(id);
@@ -241,9 +253,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb, st, k, c, km, sh]) =>
-            window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c, kitMaps: (km ?? undefined) as never, studioHdri: sh ?? undefined }),
-          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene)), kitMaps ?? null, studioHdri ?? null] as const,
+          ([s, u, w, ph, nb, st, k, c, km, sh, bk]) =>
+            window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c, kitMaps: (km ?? undefined) as never, studioHdri: sh ?? undefined, bikes: bk }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene)), kitMaps ?? null, studioHdri ?? null, bikes] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

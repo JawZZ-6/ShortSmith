@@ -1,4 +1,6 @@
 import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { bikeRootPose, GENERIC_RIG } from '../world/bike-motion.ts';
+import type { BikeRig } from '../world/rig.ts';
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
 import { lerp, mulberry32, progress } from './ease.ts';
 import { trackPose, type PhysicsBake } from '../physics/track.ts';
@@ -49,6 +51,8 @@ export interface EvaluateContext {
   focusOffsets?: Record<string, Vec3>;
   /** Baked rigid-body tracks (physics.json); a tracked object's position and rotation come from its track. */
   physics?: PhysicsBake;
+  /** Per bike object: its installed bike's rig.json (GENERIC_RIG when absent, e.g. in server-side checks). */
+  bikes?: Record<string, BikeRig>;
 }
 
 type PathMotion = Extract<Motion, { type: 'path' }>;
@@ -256,6 +260,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
           break;
       }
     }
+    if (o.bike) pos.set(...bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, o.bike, t).position);
     positions.set(o.id, pos);
     partial.set(o.id, { scale, opacity });
   }
@@ -302,6 +307,10 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
         const wq = wobbleQuat(m, t);
         if (wq) q.multiply(wq);
       }
+    }
+    if (o.bike) {
+      const bq = bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, o.bike, t).quaternion;
+      q = new Quaternion(...bq);
     }
     const { scale, opacity } = partial.get(o.id)!;
     const frame: ObjectFrame = { position: tuple3(pos), quaternion: [q.x, q.y, q.z, q.w], scale: tuple3(scale), opacity };

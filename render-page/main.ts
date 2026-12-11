@@ -8,6 +8,8 @@ import type { MechanismDef } from '../src/kit/types.ts';
 import type { MaterialSlot } from '../src/kit/build/materials.ts';
 import { applyKitMaterial, loadKitMaps } from './kit-materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
+import { applyBikes, registerBike, resetBikes } from './bike.ts';
+import type { BikeRig } from '../src/world/rig.ts';
 import { setupLights, updateLights } from './lights.ts';
 import { applyReveals, occlusionScale, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -81,6 +83,8 @@ export interface LoadOptions {
   kitMaps?: Partial<Record<MaterialSlot, Record<'color' | 'normal' | 'roughness', string>>>;
   /** The studio HDRI that lights kit machines' reflections when the scene names no HDRI. */
   studioHdri?: string;
+  /** Per bike object id: its installed bike's rig.json (J's world). */
+  bikes?: Record<string, BikeRig>;
 }
 
 let rt: Runtime | null = null;
@@ -183,6 +187,7 @@ async function load(
   opts: LoadOptions = {},
 ): Promise<{ webglRenderer: string }> {
   resetKits();
+  resetBikes();
   aoPass = null;
   const { width, height } = scene.format;
   const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
@@ -243,7 +248,7 @@ async function load(
   const gltfCache = new Map<string, Promise<GLTF>>();
   const loader = new GLTFLoader();
   const objects = new Map<string, LoadedObject>();
-  const ctx: EvaluateContext = { clipDurations: {}, clips: {}, focusOffsets: {}, ...(physics ? { physics } : {}) };
+  const ctx: EvaluateContext = { clipDurations: {}, clips: {}, focusOffsets: {}, ...(physics ? { physics } : {}), ...(opts.bikes ? { bikes: opts.bikes } : {}) };
   for (const o of scene.objects) {
     if (o.custom) {
       const effect = createEffect(o.custom, o.params, height);
@@ -312,6 +317,11 @@ async function load(
       const def = opts.kits?.[o.id];
       if (!def) throw new Error(`no mechanism definition for the kit object "${o.id}"`);
       registerKit(o.id, root, def, scene.mechanisms?.find((m) => m.object === o.id));
+    }
+    if (o.bike) {
+      const rig = opts.bikes?.[o.id];
+      if (!rig) throw new Error(`no rig for the bike object "${o.id}"`);
+      registerBike(o.id, root, rig, o.bike);
     }
   }
 
@@ -479,6 +489,7 @@ function applyState(t: number): FrameState {
     }
   }
   applyKit(t);
+  applyBikes(t);
   applyHolds(t, state);
   applyReveals();
   updateLights();

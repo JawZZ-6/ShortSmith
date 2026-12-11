@@ -6,7 +6,7 @@ import { voidMessage, voidShots } from './world-lint.ts';
 import { motionWarnings } from './motion-lint.ts';
 import { mechanismErrors, mechanismWarnings } from './mechanism-lint.ts';
 import { assetWarnings } from './asset-lint.ts';
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { projectDir } from '../config.ts';
 import { readAsset, verifyAssetFile } from '../library/read.ts';
@@ -162,6 +162,12 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
         } else {
           const problem = await verifyAssetFile(id, meta, modelPath);
           if (problem) add(`${base}.asset`, problem);
+          if (o.bike) {
+            if (meta.canon?.recipe !== 'bike' || !(await stat(path.join(path.dirname(modelPath), 'rig.json')).catch(() => null))) {
+              add(`${base}.bike`, `"${id}" is not a J's-world bike (prepared by world_install, with a rig.json): use lib:bike-naked, lib:bike-racing or lib:bike-supermoto`);
+            }
+            if (o.motion?.some((m) => m.type === 'path')) add(`${base}.motion`, 'a bike moves along its bike.path: remove the path motion');
+          }
           else if (o.animation) {
             const segs = [{ ...o.animation, path: `${base}.animation` }, ...(o.animation.then ?? []).map((x, k) => ({ ...x, path: `${base}.animation.then[${k}]` }))];
             for (const seg of segs) {

@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { evaluateScene } from '../runtime/evaluate.ts';
+import { bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
 import type { CameraShot, Scene } from './schema.ts';
 
 /**
@@ -17,6 +18,30 @@ function isStill(c: CameraShot): boolean {
 }
 
 const SLIDESHOW_SHARE = 0.35;
+const MAX_BRAKE_G = 1.1;
+const MAX_ACCEL_G = 0.8;
+
+/** Bikes (J's world): corners too tight for the speed, and speed changes no motorbike can make. */
+function bikeWarnings(scene: Scene, add: (path: string, message: string) => void): void {
+  scene.objects.forEach((o, i) => {
+    if (!o.bike) return;
+    const b = o.bike;
+    const keys = b.speed;
+    for (let k = 1; k < keys.length; k++) {
+      const a = (keys[k]!.kmh - keys[k - 1]!.kmh) / 3.6 / (keys[k]!.t - keys[k - 1]!.t) / 9.81;
+      const at = `${+keys[k - 1]!.t.toFixed(2)}s`;
+      if (a < -MAX_BRAKE_G) add(`objects[${i}].bike.speed[${k}]`, `speed change on ${o.id} at ${at} is faster than a motorbike can brake (> ${MAX_BRAKE_G} g): give it more time`);
+      if (a > MAX_ACCEL_G) add(`objects[${i}].bike.speed[${k}]`, `speed change on ${o.id} at ${at} is faster than a motorbike can accelerate (> ${MAX_ACCEL_G} g): give it more time`);
+    }
+    const max = b.maxLeanDeg ?? GENERIC_RIG.maxLeanDeg;
+    for (let t = 0; t <= scene.format.duration + 1e-9; t += 0.1) {
+      if (bikeState(GENERIC_RIG, b, t).leanClamped) {
+        add(`objects[${i}].bike`, `lean clamped at ${max}° on ${o.id} at ${+t.toFixed(1)}s: slow down or widen the corner`);
+        break;
+      }
+    }
+  });
+}
 const POP_SECONDS = 0.08;
 const CUT_MARGIN = 0.1;
 
@@ -25,6 +50,7 @@ export function motionWarnings(scene: Scene): MotionWarning[] {
   const add = (path: string, message: string) => out.push({ path, message });
   const { duration } = scene.format;
   const shots = scene.camera;
+  bikeWarnings(scene, add);
 
   // 1. Slideshow: too much of the video is held on a frozen camera.
   const still = shots.filter(isStill);
