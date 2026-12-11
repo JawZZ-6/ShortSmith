@@ -1,0 +1,362 @@
+{
+  "language": "en",
+  "provider": "kokoro",
+  "voice": "am_fenrir",
+  "words": [
+    {
+      "text": "What",
+      "start": 0.32,
+      "end": 0.48
+    },
+    {
+      "text": "feeds",
+      "start": 0.48,
+      "end": 0.74
+    },
+    {
+      "text": "your",
+      "start": 0.74,
+      "end": 0.92
+    },
+    {
+      "text": "bike's",
+      "start": 0.92,
+      "end": 1.28
+    },
+    {
+      "text": "engine?",
+      "start": 1.28,
+      "end": 2.06
+    },
+    {
+      "text": "In",
+      "start": 2.54,
+      "end": 2.54
+    },
+    {
+      "text": "a",
+      "start": 2.54,
+      "end": 2.74
+    },
+    {
+      "text": "carburetor,",
+      "start": 2.74,
+      "end": 3.34
+    },
+    {
+      "text": "air",
+      "start": 3.44,
+      "end": 3.74
+    },
+    {
+      "text": "speeds",
+      "start": 3.74,
+      "end": 4.04
+    },
+    {
+      "text": "up",
+      "start": 4.04,
+      "end": 4.28
+    },
+    {
+      "text": "through",
+      "start": 4.28,
+      "end": 4.36
+    },
+    {
+      "text": "a",
+      "start": 4.36,
+      "end": 4.58
+    },
+    {
+      "text": "narrow",
+      "start": 4.58,
+      "end": 5.08
+    },
+    {
+      "text": "passage.",
+      "start": 5.08,
+      "end": 5.92
+    },
+    {
+      "text": "Lower",
+      "start": 6.44,
+      "end": 6.7
+    },
+    {
+      "text": "pressure",
+      "start": 6.7,
+      "end": 7.16
+    },
+    {
+      "text": "draws",
+      "start": 7.16,
+      "end": 7.54
+    },
+    {
+      "text": "fuel",
+      "start": 7.54,
+      "end": 7.9
+    },
+    {
+      "text": "from",
+      "start": 7.9,
+      "end": 7.98
+    },
+    {
+      "text": "a",
+      "start": 7.98,
+      "end": 8.22
+    },
+    {
+      "text": "float",
+      "start": 8.22,
+      "end": 8.54
+    },
+    {
+      "text": "bowl",
+      "start": 8.54,
+      "end": 8.98
+    },
+    {
+      "text": "through",
+      "start": 8.98,
+      "end": 9.08
+    },
+    {
+      "text": "a",
+      "start": 9.08,
+      "end": 9.38
+    },
+    {
+      "text": "tiny",
+      "start": 9.38,
+      "end": 9.8
+    },
+    {
+      "text": "jet",
+      "start": 9.8,
+      "end": 10.18
+    },
+    {
+      "text": "and",
+      "start": 10.18,
+      "end": 10.32
+    },
+    {
+      "text": "into",
+      "start": 10.32,
+      "end": 10.5
+    },
+    {
+      "text": "the",
+      "start": 10.5,
+      "end": 10.66
+    },
+    {
+      "text": "airstream.",
+      "start": 10.66,
+      "end": 11
+    },
+    {
+      "text": "With",
+      "start": 12.24,
+      "end": 12.56
+    },
+    {
+      "text": "electronic",
+      "start": 12.56,
+      "end": 13.12
+    },
+    {
+      "text": "fuel",
+      "start": 13.12,
+      "end": 13.68
+    },
+    {
+      "text": "injection,",
+      "start": 13.68,
+      "end": 14.18
+    },
+    {
+      "text": "sensors",
+      "start": 14.5,
+      "end": 15
+    },
+    {
+      "text": "report",
+      "start": 15,
+      "end": 15.42
+    },
+    {
+      "text": "throttle",
+      "start": 15.42,
+      "end": 15.88
+    },
+    {
+      "text": "position",
+      "start": 15.88,
+      "end": 16.3
+    },
+    {
+      "text": "and",
+      "start": 16.3,
+      "end": 16.66
+    },
+    {
+      "text": "engine",
+      "start": 16.66,
+      "end": 17.12
+    },
+    {
+      "text": "temperature.",
+      "start": 17.12,
+      "end": 17.9
+    },
+    {
+      "text": "A",
+      "start": 18.42,
+      "end": 18.76
+    },
+    {
+      "text": "computer",
+      "start": 18.76,
+      "end": 19.2
+    },
+    {
+      "text": "decides",
+      "start": 19.2,
+      "end": 19.76
+    },
+    {
+      "text": "how",
+      "start": 19.76,
+      "end": 20.08
+    },
+    {
+      "text": "long",
+      "start": 20.08,
+      "end": 20.36
+    },
+    {
+      "text": "to",
+      "start": 20.36,
+      "end": 20.66
+    },
+    {
+      "text": "open",
+      "start": 20.66,
+      "end": 20.82
+    },
+    {
+      "text": "a",
+      "start": 20.82,
+      "end": 21.08
+    },
+    {
+      "text": "fuel",
+      "start": 21.08,
+      "end": 21.54
+    },
+    {
+      "text": "injector,",
+      "start": 21.54,
+      "end": 21.94
+    },
+    {
+      "text": "which",
+      "start": 22.04,
+      "end": 22.34
+    },
+    {
+      "text": "sprays",
+      "start": 22.34,
+      "end": 22.88
+    },
+    {
+      "text": "pressurized",
+      "start": 22.88,
+      "end": 23.56
+    },
+    {
+      "text": "fuel",
+      "start": 23.56,
+      "end": 23.92
+    },
+    {
+      "text": "into",
+      "start": 23.92,
+      "end": 24.1
+    },
+    {
+      "text": "the",
+      "start": 24.1,
+      "end": 24.38
+    },
+    {
+      "text": "intake.",
+      "start": 24.38,
+      "end": 25.22
+    },
+    {
+      "text": "That",
+      "start": 25.7,
+      "end": 25.9
+    },
+    {
+      "text": "helps",
+      "start": 25.9,
+      "end": 26.14
+    },
+    {
+      "text": "the",
+      "start": 26.14,
+      "end": 26.3
+    },
+    {
+      "text": "bike",
+      "start": 26.3,
+      "end": 26.66
+    },
+    {
+      "text": "start",
+      "start": 26.66,
+      "end": 26.98
+    },
+    {
+      "text": "cold",
+      "start": 26.98,
+      "end": 27.48
+    },
+    {
+      "text": "and",
+      "start": 27.48,
+      "end": 27.64
+    },
+    {
+      "text": "adjust",
+      "start": 27.64,
+      "end": 28
+    },
+    {
+      "text": "the",
+      "start": 28,
+      "end": 28.16
+    },
+    {
+      "text": "mix",
+      "start": 28.16,
+      "end": 28.38
+    },
+    {
+      "text": "at",
+      "start": 28.38,
+      "end": 28.84
+    },
+    {
+      "text": "altitude.",
+      "start": 28.84,
+      "end": 29.44
+    }
+  ]
+}

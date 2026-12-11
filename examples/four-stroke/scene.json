@@ -7,7 +7,7 @@
     {
       "id": "engine",
       "kit": { "type": "engine-4t-single" },
-      "transform": { "position": [0, 0.12, 0] },
+      "transform": { "position": [0, 0.0885, 0] },
       "reveal": [
         { "type": "cutaway", "start": 3.7, "end": 4.9, "out": { "start": 12.4, "end": 13.0 } },
         { "type": "highlight", "start": 8.7, "end": 8.95, "parts": ["spark-plug"], "out": { "start": 9.4, "end": 9.9 } },

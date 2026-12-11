@@ -1,0 +1,97 @@
+{
+  "name": "clean-studio",
+  "description": "Product-shot studio: neutral tone mapping, crisp, no grain, short shutter, locked-off camera, centred captions.",
+  "palette": {
+    "white": "#f7f7f5",
+    "grey": "#9aa0a6",
+    "blue": "#2f80ed",
+    "ink": "#1b1f24"
+  },
+  "environment": {
+    "exposure": 1,
+    "hdriMood": "studio, softbox, indoor, neutral"
+  },
+  "toneMapping": "Neutral",
+  "fov": {
+    "min": 20,
+    "max": 45,
+    "default": 28
+  },
+  "post": {
+    "bloom": 0,
+    "grain": 0,
+    "vignette": 0.1,
+    "warmth": 0,
+    "saturation": 0.95,
+    "contrast": 1.05,
+    "shutter": 90,
+    "motionBlurSamples": 4
+  },
+  "captions": {
+    "color": "#FFFFFF",
+    "highlight": "#2F80ED",
+    "stroke": "#1B1F24",
+    "placement": "center",
+    "size": 0.9
+  },
+  "graphics": {
+    "color": "#1B1F24",
+    "accent": "#2F80ED",
+    "background": "#F7F7F5"
+  },
+  "motion": {
+    "defaultEase": "inOut",
+    "handheld": 0
+  },
+  "sfx": {
+    "impact": "impact-soft",
+    "whoosh": "whoosh-soft",
+    "ambience": "ambience-room"
+  },
+  "art": {
+    "fidelity": "any",
+    "models": "Clean, precise objects shown like products: crisp shapes, clean surfaces, no clutter. Scans or crafted models with clean bevels; one model look per video. Abstract shapes built from code are welcome for explanations and diagrams.",
+    "materials": "Clean and new: satin plastic, brushed metal, glass, matte paint, roughness 0.2-0.6. No dirt or wear.",
+    "characters": "Avoid people unless the script needs them; then one clean character in neutral clothes from the palette.",
+    "promptMust": [],
+    "promptAvoid": [],
+    "heroNeedsTextures": false
+  },
+  "scenery": {
+    "lighting": "A studio softbox HDRI: a large soft key from above and the side, gentle shadows, no coloured light.",
+    "sky": "The studio HDRI lights the scene behind a seamless backdrop: a code-built curved sweep in the palette's white or light grey, or environment.background in the palette's white.",
+    "ground": "A seamless sweep or a matte plinth in the palette's white or grey, with a soft contact shadow.",
+    "set": "One subject at a time, isolated on its plinth. Supporting objects only for comparison, lined up at equal spacing.",
+    "atmosphere": "No fog and no grain. Depth of field only for a focus pull.",
+    "framing": "Locked-off or slow precise moves (orbit, slow push) at product angles: 3/4 view slightly above, lens 20-45 degrees. Callouts and labels carry the explanation.",
+    "world": {
+      "backdrop": {
+        "top": "#e6e8eb",
+        "horizon": "#f7f7f5",
+        "bottom": "#dcdde0",
+        "softness": 0.6,
+        "glows": 0,
+        "haze": 0.08
+      },
+      "sweep": {
+        "color": "#f2f1ee",
+        "roughness": 0.65
+      }
+    },
+    "requireHdri": false,
+    "avoid": [
+      "grunge",
+      "dirty",
+      "rusty",
+      "neon",
+      "night",
+      "handheld"
+    ]
+  },
+  "rules": [
+    "Never a black void: every shot has a world behind the subject (an HDRI sky, or this style's backdrop with a ground or sweep) and uses the full frame height.",
+    "One subject per shot, isolated on a clean backdrop.",
+    "Precise motion only: no handheld, no springy overshoot.",
+    "Explain with on-screen graphics in the palette's blue."
+  ]
+}

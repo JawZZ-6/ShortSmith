@@ -1,0 +1,30 @@
+{
+  "id": "motorcycle-efi-throttle-body-and-injector-exteri-02",
+  "name": "Motorcycle EFI throttle body and injector exterior",
+  "tags": [
+    "motorcycle",
+    "throttle-body",
+    "fuel-injector",
+    "cast-aluminum",
+    "efi",
+    "blender"
+  ],
+  "kind": "object",
+  "source": "procedural",
+  "license": "CC0-1.0",
+  "realSize": {
+    "height_m": 0.0828
+  },
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-10T12:19:55.809Z",
+  "thumb": "thumb.png",
+  "stats": {
+    "height_m": 0.0828,
+    "width_m": 0.1038,
+    "depth_m": 0.0654,
+    "triangles": 22256
+  }
+}

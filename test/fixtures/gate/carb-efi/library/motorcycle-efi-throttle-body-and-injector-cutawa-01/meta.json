@@ -1,0 +1,30 @@
+{
+  "id": "motorcycle-efi-throttle-body-and-injector-cutawa-01",
+  "name": "Motorcycle EFI throttle body and injector cutaway",
+  "tags": [
+    "motorcycle",
+    "efi",
+    "injector",
+    "cutaway",
+    "textured",
+    "blender"
+  ],
+  "kind": "object",
+  "source": "procedural",
+  "license": "CC0-1.0",
+  "realSize": {
+    "height_m": 0.0827
+  },
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-10T12:35:48.154Z",
+  "thumb": "thumb.png",
+  "stats": {
+    "height_m": 0.0827,
+    "width_m": 0.1037,
+    "depth_m": 0.0461,
+    "triangles": 12738
+  }
+}

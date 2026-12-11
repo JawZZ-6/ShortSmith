@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "plan": {
+    "items": [
+      {
+        "name": "Honda CB175 motorcycle photogrammetry scan",
+        "action": "import",
+        "path": "C:\\Users\\JZJ\\Downloads\\honda_cb175_motorcycle_-_downloadable_3d_scan.glb",
+        "look": "photoreal",
+        "note": "Replace the opening kit engine with David Antalek’s real 1969–1973 Honda CB175 photogrammetry scan. The user supplied the GLB. Keep the photo texture and credit the author under CC BY 4.0.",
+        "estUsd": 0
+      },
+      {
+        "name": "Motorcycle float-bowl carburetor cutaway",
+        "action": "procedural",
+        "subject": "machine",
+        "note": "Author a representative 24 mm round-slide motorcycle carburetor in Blender. Model an open cast-aluminum section, tapered air passage, partly raised throttle slide and metering needle, vented float bowl and brass main jet leading to the discharge nozzle.",
+        "estUsd": 0
+      },
+      {
+        "name": "Motorcycle EFI throttle body and injector",
+        "action": "procedural",
+        "subject": "machine",
+        "note": "Author a representative 28 mm port-EFI assembly in Blender. Include a throttle butterfly and shaft sensor, machined intake bore, sealed injector mount, pressurized feed connection, and a section of the downstream intake runner to show spray direction toward the valve.",
+        "estUsd": 0
+      },
+      {
+        "name": "EFI control unit and sensor harness",
+        "action": "procedural",
+        "subject": "prop",
+        "note": "Author the ECU with sealed plugs, aluminum and black polymer housing, engine-temperature sensor and short wiring branches in Blender so the signal path can be traced on screen.",
+        "estUsd": 0
+      },
+      {
+        "name": "Studio softbox HDRI",
+        "action": "polyhaven",
+        "polyhavenId": "studio_wizja_03",
+        "note": "Free CC0 photography studio HDRI for broad softbox lighting and metal reflections on the pale studio sweep.",
+        "estUsd": 0
+      }
+    ],
+    "totalUsd": 0
+  },
+  "used": [
+    {
+      "assetId": "four-stroke-single-149-cc-01",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "studio-wizja-03-01",
+      "origin": "downloaded",
+      "usd": 0
+    },
+    {
+      "assetId": "motorcycle-float-bowl-carburetor-cutaway-03",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "motorcycle-efi-throttle-body-and-injector-03",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "efi-control-unit-and-sensor-harness-02",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "motorcycle-efi-throttle-body-and-injector-exteri-02",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "honda-cb175-motorcycle-photogrammetry-scan-01",
+      "origin": "downloaded",
+      "usd": 0
+    },
+    {
+      "assetId": "motorcycle-float-bowl-carburetor-cutaway-04",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "efi-control-unit-and-sensor-harness-03",
+      "origin": "procedural",
+      "usd": 0
+    },
+    {
+      "assetId": "motorcycle-efi-throttle-body-and-injector-cutawa-01",
+      "origin": "procedural",
+      "usd": 0
+    }
+  ]
+}

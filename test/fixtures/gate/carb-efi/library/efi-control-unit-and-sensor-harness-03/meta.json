@@ -1,0 +1,30 @@
+{
+  "id": "efi-control-unit-and-sensor-harness-03",
+  "name": "EFI control unit and sensor harness",
+  "tags": [
+    "motorcycle",
+    "efi",
+    "ecu",
+    "harness",
+    "textured",
+    "blender"
+  ],
+  "kind": "object",
+  "source": "procedural",
+  "license": "CC0-1.0",
+  "realSize": {
+    "height_m": 0.0217
+  },
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-10T12:34:31.054Z",
+  "thumb": "thumb.png",
+  "stats": {
+    "height_m": 0.0217,
+    "width_m": 0.1753,
+    "depth_m": 0.0588,
+    "triangles": 26534
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "motorcycle-float-bowl-carburetor-cutaway-04",
+  "name": "Motorcycle float-bowl carburetor cutaway",
+  "tags": [
+    "motorcycle",
+    "carburetor",
+    "round-slide",
+    "float-bowl",
+    "textured",
+    "blender"
+  ],
+  "kind": "object",
+  "source": "procedural",
+  "license": "CC0-1.0",
+  "realSize": {
+    "height_m": 0.099
+  },
+  "up": "Y",
+  "forward": "-Z",
+  "pivot": "base",
+  "animations": [],
+  "createdAt": "2026-12-10T12:34:26.363Z",
+  "thumb": "thumb.png",
+  "stats": {
+    "height_m": 0.099,
+    "width_m": 0.085,
+    "depth_m": 0.0388,
+    "triangles": 31792
+  }
+}

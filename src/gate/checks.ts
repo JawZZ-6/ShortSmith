@@ -35,10 +35,16 @@ export const THRESHOLDS = {
   /** The hero's own 5th-95th percentile luma spread. */
   tonalRange: 0.25,
   captionOverlap: 0.15,
-  /** Mean |Laplacian| of luma inside the hero (calibrated on the carb/EFI draft and the kit engine, Task 8). */
+  /**
+   * Mean |Laplacian| of luma inside the hero. Measured 2026-12-11 at 1080x1920: the hand-built carburettor of the failed
+   * carb-vs-EFI draft 0.015-0.022, the untextured kit engine 0.014-0.027 (both flat, both fail); the EFI models 0.036-0.062.
+   */
   surfaceDetail: 0.03,
-  /** A hero filling the whole frame needs this many triangles; less of the frame, proportionally fewer (Task 8). */
-  trianglesPerShare: 200_000,
+  /**
+   * A hero filling the whole frame needs this many triangles; less of the frame, proportionally fewer. The kit's draft
+   * engine (36k) passes up to 45% of the frame; the draft's carburettor (32k) fails at 51%.
+   */
+  trianglesPerShare: 80_000,
   /** The detail-for-distance check applies once the hero covers more than this share of the frame. */
   closeUpShare: 0.3,
 };
