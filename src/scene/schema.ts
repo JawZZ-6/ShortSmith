@@ -418,6 +418,8 @@ export const SceneSchema = z.strictObject({
     .strictObject({
       hdri: AssetRef.optional(),
       exposure: z.number().positive().default(1),
+      /** How strongly the environment (HDRI or the default studio room) lights the scene, 0-2; the lights and the exposure are separate. */
+      intensity: z.number().min(0).max(2).optional(),
       /** Background colour when there is no HDRI, or to hide the HDRI backdrop. */
       background: color.optional(),
       /** Rotate the HDRI around Y, degrees. */

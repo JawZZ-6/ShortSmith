@@ -202,6 +202,7 @@ async function load(
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     studioEnv = pmrem.fromEquirectangular(hdr).texture;
   }
+  three.environmentIntensity = env.intensity ?? 1;
   three.environmentRotation.set(0, rot, 0);
   three.backgroundRotation.set(0, rot, 0);
   if (env.fog) three.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);

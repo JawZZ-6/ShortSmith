@@ -3,7 +3,7 @@
   "format": { "width": 1080, "height": 1920, "fps": 30, "duration": 30 },
   "environment": {},
   "objects": [
-    { "id": "world", "custom": "sweep", "params": { "color": "#2a2d33", "roughness": 0.6, "width": 24 }, "transform": { "position": [0, 0, -0.6] } },
+    { "id": "world", "custom": "sweep", "params": { "color": "#1e2125", "roughness": 0.6, "width": 24 }, "transform": { "position": [0, 0, -0.6] } },
     {
       "id": "engine",
       "kit": { "type": "engine-4t-single" },

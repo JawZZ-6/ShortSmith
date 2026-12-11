@@ -32,6 +32,8 @@ export const StyleSchema = z.strictObject({
       exposure: z.number().positive().default(1),
       /** Words to search Poly Haven HDRIs with ("golden hour", "overcast", "night city"). */
       hdriMood: z.string().default('daylight, partly cloudy'),
+      /** Environment light strength (environment.intensity) for every scene; a dark studio look lowers it. */
+      intensity: z.number().min(0).max(2).default(1),
       background: color.optional(),
     })
     .prefault({}),

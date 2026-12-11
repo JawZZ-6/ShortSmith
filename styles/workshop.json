@@ -15,7 +15,8 @@
   "environment": {
     "exposure": 0.9,
     "hdriMood": "studio, softbox, neutral indoor",
-    "background": "#16181b"
+    "background": "#16181b",
+    "intensity": 0.35
   },
   "toneMapping": "AgX",
   "fov": {

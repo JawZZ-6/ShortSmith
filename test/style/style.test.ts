@@ -127,3 +127,13 @@ describe('ambient occlusion from the style', () => {
     expect(own.post.ao).toBe(0);
   });
 });
+
+describe('environment light strength from the style', () => {
+  it('fills environment.intensity and keeps an author\'s own', () => {
+    const style = StyleSchema.parse({ name: 'dim', environment: { intensity: 0.35 } });
+    const filled = applyStyle({ objects: [], camera: [] }, style).scene as { environment: { intensity?: number } };
+    expect(filled.environment.intensity).toBe(0.35);
+    const own = applyStyle({ objects: [], camera: [], environment: { intensity: 1 } }, style).scene as { environment: { intensity?: number } };
+    expect(own.environment.intensity).toBe(1);
+  });
+});

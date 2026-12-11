@@ -44,7 +44,8 @@ export const THRESHOLDS = {
   captionOverlap: 0.15,
   /**
    * Mean |Laplacian| of luma inside the hero. Measured 2026-12-11 at 1080x1920: the hand-built carburettor of the failed
-   * carb-vs-EFI draft 0.015-0.022, the untextured kit engine 0.014-0.027 (both flat, both fail); the EFI models 0.036-0.062.
+   * carb-vs-EFI draft 0.015-0.022, the untextured kit engine 0.014-0.027 (both flat, both fail); the EFI models 0.036-0.062;
+   * the kit engine with its CC0 textures (part B, 2026-12-11) 0.029 closed and wide, 0.035-0.053 cut open and close.
    */
   surfaceDetail: 0.03,
   /**
