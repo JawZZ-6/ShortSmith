@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAsset } from '../../src/library/read.ts';
@@ -131,4 +132,98 @@ describe('installWorld', () => {
     expect(rep.installed).toEqual(['garage']);
     expect(rep.problems.find((p) => p.slot === 'bike-naked')!.message).toMatch(/boom/);
   });
+
+  describe('J', () => {
+    const HELMET = 'https://sketchfab.com/3d-models/alpinestars-supertech-r10-127805164dc54cf0bccd8cbf234951e3';
+    const BOOTS = 'https://sketchfab.com/3d-models/motorcycle-racing-boot-a674367275d448e285d8c51c31eced63';
+    const BIKE2 = 'https://sketchfab.com/3d-models/stark-varg-sm-bab4fe6d066342eeb96611f37c616311';
+    let riderInputs: Record<string, unknown>[];
+    const runner: typeof runRecipe = async (kind, input, map, outDir) => {
+      if (kind !== 'rider') return fake(kind, input, map, outDir);
+      const inp = map as unknown as { bikes: Record<string, unknown> };
+      riderInputs.push(inp as never);
+      await writeFile(path.join(outDir, 'model.glb'), 'glb');
+      const clips: Record<string, { durationSec: number; strideM?: number }> = { idle: { durationSec: 11 }, walk: { durationSec: 1.2, strideM: 1.19 } };
+      for (const b of Object.keys(inp.bikes)) for (const p of ['neutral', 'tuck', 'footdown']) clips[`ride-${b}-${p}`] = { durationSec: 0.033 };
+      return { glb: path.join(outDir, 'model.glb'), rig: null, triangles: 70000, rider: { triangles: 70000, heightM: 1.78, clips, bones: ['Bip01 Pelvis', 'Bip01 Head'] } };
+    };
+    const fetchRider = async () => ({
+      'Assets/Avatars/Adults/Male_Adult_07/Export/Male_Adult_07.fbx': '/c/body.fbx',
+      'Assets/Avatars/Adults/Male_Adult_07/Textures/m013_body_color.tga': '/c/bc.tga',
+      'Assets/Animations/all_animations_max_motextr_static/m_idle_neutral_01.max.fbx': '/c/idle.fbx',
+      'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx': '/c/walk.fbx',
+    });
+
+    async function jManifest(withBike2 = false): Promise<WorldManifest> {
+      const base = await manifest();
+      const h = path.join(inbox, 'helmet.glb');
+      const bt = path.join(inbox, 'boot.glb');
+      const slots: unknown[] = [
+        base.slots[0],
+        { id: 'gear-helmet', kind: 'gear', recipe: 'gear', source: HELMET, title: 'Alpinestars Supertech R10', author: 'Gratisphile', license: 'CC-BY-4.0', sha256: existsSync(h) ? await sha(h) : '0'.repeat(64) },
+        { id: 'gear-boots', kind: 'gear', recipe: 'gear', source: BOOTS, title: 'motorcycle racing boot', author: 'Kaustav Basu', license: 'CC-BY-4.0', sha256: await sha(bt) },
+        { id: 'j', kind: 'rider', recipe: 'rider', license: 'MIT', title: 'Microsoft Rocketbox avatar Male_Adult_07', author: 'Microsoft', source: 'https://github.com/microsoft/Microsoft-Rocketbox', commit: 'abc123', heightM: 1.78, gear: { helmet: 'gear-helmet', boots: 'gear-boots' }, paint: { helmet: '#1f3a5f', glass: '#0b0d10' }, files: [{ path: 'Assets/a.fbx', sha256: '1'.repeat(64) }] },
+      ];
+      if (withBike2) slots.push({ id: 'bike-supermoto', kind: 'bike', recipe: 'bike', map: 'maps/bike-naked.json', source: BIKE2, title: 'Stark Varg SM', author: 'Hari Yojuta', license: 'CC-BY-4.0', sha256: await sha(path.join(inbox, 'varg.glb')) });
+      return WorldManifestSchema.parse({ version: 1, slots });
+    }
+
+    beforeEach(async () => {
+      riderInputs = [];
+      await writeGlb(path.join(inbox, 'helmet.glb'), { extras: sketchfabExtras(HELMET), nodes: ['shell'] });
+      await writeGlb(path.join(inbox, 'boot.glb'), { extras: sketchfabExtras(BOOTS), nodes: ['boot'] });
+    });
+
+    it('j installs with the clips for each installed bike', async () => {
+      const m = await jManifest();
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
+      expect(rep.installed).toEqual(['bike-naked', 'j']);
+      expect(Object.keys(riderInputs[0]!.bikes as object)).toEqual(['bike-naked']);
+      expect(riderInputs[0]).toMatchObject({ helmet: path.join(inbox, 'helmet.glb'), boots: path.join(inbox, 'boot.glb'), heightM: 1.78, anims: { idle: '/c/idle.fbx', walk: '/c/walk.fbx' }, textures: { bodyColor: '/c/bc.tga' } });
+      const { meta } = await readAsset('j');
+      expect(meta.character).toMatchObject({ rig: 'rocketbox' });
+      expect(Object.keys(meta.character!.clips)).toContain('ride-bike-naked-neutral');
+      expect(meta.character!.clips.walk!.strideM).toBe(1.19);
+      expect(meta.animations).toContain('ride-bike-naked-tuck');
+      expect(meta.canon).toMatchObject({ slot: 'j', recipe: 'rider', bikes: ['bike-naked'], sourceSha: 'abc123' });
+      expect(meta.canon!.credit.license).toBe('MIT');
+      expect(meta.canon!.gear!.map((g) => g.title)).toEqual(['Alpinestars Supertech R10', 'motorcycle racing boot']);
+    });
+
+    it('j is out of date after a new bike is installed, and is fitted to it next time', async () => {
+      await installWorld(inbox, { manifest: await jManifest(), runner, fetchRider });
+      await writeGlb(path.join(inbox, 'varg.glb'), { extras: sketchfabExtras(BIKE2), nodes: ['frame2'] });
+      const m = await jManifest(true);
+      await installWorld(inbox, { manifest: m, runner, fetchRider, only: ['bike-supermoto'] });
+      const st = await worldStatus(inbox, { manifest: m });
+      const j = st.find((s) => s.slot === 'j')!;
+      expect(j.state).toBe('out-of-date');
+      expect(j.message).toMatch(/Stark Varg SM/);
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
+      expect(rep.installed).toEqual(['j']);
+      expect(Object.keys(riderInputs.at(-1)!.bikes as object).sort()).toEqual(['bike-naked', 'bike-supermoto']);
+    });
+
+    it('j without the helmet download names it and installs nothing', async () => {
+      await rm(path.join(inbox, 'helmet.glb'));
+      const m = await jManifest();
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
+      expect(rep.installed).toEqual(['bike-naked']);
+      expect(rep.problems.find((p) => p.slot === 'j')!.message).toMatch(/Alpinestars Supertech R10/);
+      expect(await findCanon('j')).toBeNull();
+      expect(riderInputs).toEqual([]);
+    });
+
+    it('gear slots are not installed on their own', async () => {
+      const m = await jManifest();
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
+      expect(rep.installed).not.toContain('gear-helmet');
+      expect(await findCanon('gear-helmet')).toBeNull();
+      const st = await worldStatus(inbox, { manifest: m });
+      expect(st.find((s) => s.slot === 'gear-boots')!.message).toMatch(/installs with J/);
+      const alone = await installWorld(inbox, { manifest: m, runner, fetchRider, only: ['gear-helmet'] });
+      expect(alone.problems).toEqual([{ slot: 'gear-helmet', message: expect.stringMatching(/installs with J: install "j"/) }]);
+    });
+  });
 });
+

@@ -7,6 +7,9 @@ import { workspaceRoot } from '../config.ts';
 import { scanInbox, type SlotStatus } from './inbox.ts';
 import { loadManifest, loadMap, type WorldManifest, type WorldSlot } from './manifest.ts';
 import { RECIPE_VERSION, runRecipe, type RecipeKind } from './recipe.ts';
+import { fetchRocketbox } from './rocketbox.ts';
+import { RIDER_OFFSETS, type RiderInput } from './rider.ts';
+import { BikeRigSchema, type BikeRig } from './rig.ts';
 
 export function defaultInbox(): string {
   return path.join(workspaceRoot(), 'world-inbox');
@@ -15,6 +18,40 @@ export function defaultInbox(): string {
 interface Opts {
   manifest?: WorldManifest;
   versions?: Record<RecipeKind, string>;
+}
+
+type FetchRider = (slot: WorldSlot, cacheDir: string) => Promise<Record<string, string>>;
+
+/** The installed canon bikes (slot ids, sorted). */
+async function installedBikes(): Promise<string[]> {
+  return (await listAssets()).filter((m) => m.canon?.recipe === 'bike').map((m) => m.canon!.slot).sort();
+}
+
+/** The rider's state: installed and fitted to every installed bike, out of date, or waiting for his gear. */
+async function riderStatus(slot: WorldSlot, manifest: WorldManifest, scan: SlotStatus[], versions: Record<RecipeKind, string>): Promise<WorldSlotReport> {
+  const meta = await findCanon(slot.id);
+  const bikes = await installedBikes();
+  const gearMissing = [slot.gear!.helmet, slot.gear!.boots]
+    .map((id) => ({ g: manifest.slots.find((x) => x.id === id), s: scan.find((x) => x.slot === id) }))
+    .filter(({ s }) => s?.state !== 'ready');
+  const name = `J (${slot.title})`;
+  if (meta?.canon && meta.canon.recipeVersion === versions.rider && meta.canon.sourceSha === slot.commit) {
+    const have = meta.canon.bikes ?? [];
+    const added = bikes.filter((b) => !have.includes(b));
+    if (!added.length && have.every((b) => bikes.includes(b))) return { slot: slot.id, state: 'installed', assetId: meta.id, message: `${name}: installed, fitted to ${have.join(', ') || 'no bike yet'}` };
+    const titles = added.map((b) => manifest.slots.find((x) => x.id === b)?.title ?? b);
+    return {
+      slot: slot.id,
+      state: 'out-of-date',
+      assetId: meta.id,
+      message: `${name}: installed before ${titles.join(', ') || 'a bike was removed'}${titles.length ? ' was added' : ''}; run world_install again to fit him to every bike`,
+    };
+  }
+  if (gearMissing.length) {
+    const what = gearMissing.map(({ g, s }) => (s ? s.message : `"${g?.title ?? '?'}"`)).join('; ');
+    return { slot: slot.id, state: meta ? 'out-of-date' : 'missing', assetId: meta?.id, message: `${name} needs his gear in the inbox first: ${what}` };
+  }
+  return { slot: slot.id, state: meta ? 'out-of-date' : 'ready', assetId: meta?.id, message: meta ? `${name}: installed with an older recipe; run world_install again` : `${name}: ready to install` };
 }
 
 export type WorldState = 'installed' | 'out-of-date' | SlotStatus['state'];
@@ -48,8 +85,15 @@ export async function worldStatus(inbox = defaultInbox(), opts: Opts = {}): Prom
   const out: WorldSlotReport[] = [];
   for (const slot of manifest.slots) {
     const meta = await findCanon(slot.id);
-    const s = scan.find((x) => x.slot === slot.id);
-    if (!s) continue; // the rider (J): reported by its own installer
+    if (slot.recipe === 'rider') {
+      out.push(await riderStatus(slot, manifest, scan, versions));
+      continue;
+    }
+    const s = scan.find((x) => x.slot === slot.id)!;
+    if (slot.recipe === 'gear') {
+      out.push({ slot: slot.id, state: s.state, file: s.file, message: s.state === 'ready' ? `${slot.title}: ready (installs with J)` : s.message });
+      continue;
+    }
     if (current(meta, slot, versions)) out.push({ slot: slot.id, state: 'installed', assetId: meta!.id, message: `${slot.title}: installed` });
     else if (meta && s.state === 'ready')
       out.push({ slot: slot.id, state: 'out-of-date', assetId: meta.id, file: s.file, message: `${slot.title}: installed with an older recipe; run world_install again` });
@@ -70,7 +114,10 @@ export interface InstallReport {
  * Prepares each ready download with its slot's recipe and installs it as the canon asset `<slot id>` (replacing an
  * older copy). Slots already current are left alone; anything else is reported, never installed half-way.
  */
-export async function installWorld(inbox = defaultInbox(), opts: Opts & { only?: string[]; runner?: typeof runRecipe } = {}): Promise<InstallReport> {
+export async function installWorld(
+  inbox = defaultInbox(),
+  opts: Opts & { only?: string[]; runner?: typeof runRecipe; fetchRider?: FetchRider } = {},
+): Promise<InstallReport> {
   const manifest = opts.manifest ?? loadManifest();
   const versions = opts.versions ?? RECIPE_VERSION;
   const runner = opts.runner ?? runRecipe;
@@ -78,6 +125,10 @@ export async function installWorld(inbox = defaultInbox(), opts: Opts & { only?:
   const rep: InstallReport = { installed: [], upToDate: [], problems: [] };
   for (const slot of manifest.slots) {
     if (opts.only && !opts.only.includes(slot.id)) continue;
+    if (slot.recipe === 'gear' && opts.only) {
+      rep.problems.push({ slot: slot.id, message: `${slot.title} installs with J: install "j" instead` });
+      continue;
+    }
     if (!standalone(slot)) continue;
     const st = status.find((s) => s.slot === slot.id)!;
     if (st.state === 'installed') {
@@ -126,5 +177,101 @@ export async function installWorld(inbox = defaultInbox(), opts: Opts & { only?:
       await rm(work, { recursive: true, force: true });
     }
   }
+  // J last: his riding clips are fitted to the bikes installed above.
+  for (const slot of manifest.slots.filter((x) => x.recipe === 'rider')) {
+    if (opts.only && !opts.only.includes(slot.id)) continue;
+    const scan = await scanInbox(inbox, manifest);
+    const st = await riderStatus(slot, manifest, scan, versions);
+    if (st.state === 'installed') {
+      rep.upToDate.push(slot.id);
+      continue;
+    }
+    if (st.state === 'missing' || /needs his gear/.test(st.message)) {
+      rep.problems.push({ slot: slot.id, message: st.message });
+      continue;
+    }
+    try {
+      await installRider(slot, manifest, scan, versions, runner, opts.fetchRider ?? ((s, d) => fetchRocketbox(s, d)));
+      rep.installed.push(slot.id);
+    } catch (err) {
+      rep.problems.push({ slot: slot.id, message: (err as Error).message });
+    }
+  }
   return rep;
+}
+
+/** Picks a pinned Rocketbox file by what it is (its path). */
+function pick(files: Record<string, string>, re: RegExp): string | undefined {
+  const k = Object.keys(files).find((p) => re.test(p));
+  return k ? files[k] : undefined;
+}
+
+async function installRider(
+  slot: WorldSlot,
+  manifest: WorldManifest,
+  scan: SlotStatus[],
+  versions: Record<RecipeKind, string>,
+  runner: typeof runRecipe,
+  fetchRider: FetchRider,
+): Promise<void> {
+  const files = await fetchRider(slot, path.join(workspaceRoot(), 'world-cache', 'rocketbox'));
+  const body = pick(files, /\/Export\/[^/]+\.fbx$/);
+  const idle = pick(files, /idle[^/]*\.fbx$/i);
+  const walk = pick(files, /walk[^/]*\.fbx$/i);
+  if (!body || !idle || !walk) throw new Error(`The ${slot.id} slot does not pin a body, an idle and a walk file.`);
+  const bikes: Record<string, BikeRig> = {};
+  for (const id of await installedBikes()) bikes[id] = BikeRigSchema.parse(JSON.parse(await readFile(path.join(assetDir(id), 'rig.json'), 'utf8')));
+  const gearFile = (id: string) => scan.find((x) => x.slot === id)!.file!;
+  const input: RiderInput = {
+    textures: {
+      bodyColor: pick(files, /_body_color\./),
+      bodyNormal: pick(files, /_body_normal\./),
+      headColor: pick(files, /_head_color\./),
+      headNormal: pick(files, /_head_normal\./),
+    },
+    anims: { idle, walk },
+    helmet: gearFile(slot.gear!.helmet),
+    boots: gearFile(slot.gear!.boots),
+    bikes,
+    heightM: slot.heightM!,
+    paint: slot.paint!,
+    offsets: RIDER_OFFSETS,
+  };
+  const work = await mkdtemp(path.join(tmpdir(), 'shortsmith-world-'));
+  try {
+    const res = await runner('rider', body, input, work);
+    const r = res.rider!;
+    const gearCredits = [slot.gear!.helmet, slot.gear!.boots].map((id) => manifest.slots.find((x) => x.id === id)!);
+    const meta: AssetMeta = {
+      id: slot.id,
+      name: 'J',
+      tags: ['canon', 'j-world', 'rider', 'character', slot.id],
+      kind: 'object',
+      source: 'user',
+      license: slot.license,
+      up: 'Y',
+      forward: '-Z',
+      pivot: 'base',
+      animations: Object.keys(r.clips),
+      createdAt: new Date().toISOString(),
+      look: 'photoreal',
+      sourceUrl: slot.source,
+      realSize: { height_m: slot.heightM! },
+      character: { rig: 'rocketbox', bones: r.bones, clips: r.clips },
+      canon: {
+        slot: slot.id,
+        sourceSha: slot.commit!,
+        recipe: 'rider',
+        recipeVersion: versions.rider,
+        bikes: Object.keys(bikes).sort(),
+        credit: { title: slot.title, author: slot.author, source: slot.source, license: slot.license },
+        gear: gearCredits.map((g) => ({ title: g.title, author: g.author, source: g.source, license: g.license })),
+      },
+    };
+    const old = await findCanon(slot.id);
+    if (old) await rm(assetDir(old.id), { recursive: true, force: true });
+    await installAsset(slot.id, meta, { 'model.glb': await readFile(res.glb) });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }

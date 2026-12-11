@@ -30,9 +30,13 @@ export const AssetMetaSchema = z.object({
     .object({
       slot: z.string(),
       sourceSha: z.string(),
-      recipe: z.enum(['bike', 'static']),
+      recipe: z.enum(['bike', 'static', 'rider']),
       recipeVersion: z.string(),
+      /** Rider: the bikes his riding clips were fitted to. */
+      bikes: z.array(z.string()).optional(),
       credit: z.object({ title: z.string(), author: z.string(), source: z.string(), license: z.string() }),
+      /** Rider: the downloads he wears (helmet, boots), credited with him. */
+      gear: z.array(z.object({ title: z.string(), author: z.string(), source: z.string(), license: z.string() })).optional(),
     })
     .optional(),
   /** Where the asset came from (e.g. a Poly Haven page), for licensing. */
@@ -44,7 +48,7 @@ export const AssetMetaSchema = z.object({
   /** A rigged character: its rig convention, bone names and clips (strideM: metres one Walk/Run cycle covers). */
   character: z
     .object({
-      rig: z.literal('mixamo'),
+      rig: z.enum(['mixamo', 'rocketbox']),
       bones: z.array(z.string()),
       clips: z.record(z.string(), z.object({ durationSec: z.number(), strideM: z.number().optional() })),
     })
