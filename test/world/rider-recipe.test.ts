@@ -1,24 +1,34 @@
 // The real run needs Blender: set SHORTSMITH_TEST_BLENDER to a blender executable (or a stand-in that runs the script
 // with the bpy module); without it these tests are skipped. The body is the real Rocketbox Male_Adult_07 (MIT).
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runRecipe } from '../../src/world/recipe.ts';
-import { pelvisTarget, RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
-import { GENERIC_RIG } from '../../src/world/bike-motion.ts';
+import { CONTACT_LIMITS, RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
+import { BikeMapSchema } from '../../src/world/manifest.ts';
+import type { BikeRig } from '../../src/world/rig.ts';
 import { FIXTURES } from '../helpers/workspace.ts';
 
 const W = path.join(FIXTURES, 'world');
-const RIG = GENERIC_RIG;
+// The toy bike, prepared by the bike recipe first, so J is fitted to (and checked against) a real prepared model.
+const TOY_MAP = BikeMapSchema.parse({
+  wheelbaseM: 1.43,
+  forward: '+X',
+  up: '+Y',
+  parts: { wheelFront: ['^front (rim|tire)'], wheelRear: ['^rear (rim|tire)'], steer: ['^handlebars', '^grips', '^lower clamps'], forkSlider: ['^fork_tube'], swingarm: ['^swingarm'] },
+  logos: ['^logo'],
+  points: { seat: ['^seat'], gripLeft: ['^grips'], gripRight: ['^grips'], pegLeft: ['^peg'], pegRight: ['^peg'] },
+});
+let RIG: BikeRig;
 const INPUT: RiderInput = {
   textures: {},
   anims: { idle: path.join(W, 'toy-anim-idle.fbx'), walk: path.join(W, 'rocketbox-walk.fbx') },
   helmet: path.join(W, 'toy-helmet.glb'),
   boots: path.join(W, 'toy-boot.glb'),
-  bikes: { toy: RIG },
+  bikes: {},
   heightM: 1.78,
   paint: { helmet: '#1f3a5f', glass: '#0b0d10' },
   offsets: RIDER_OFFSETS,
@@ -35,6 +45,12 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
   let headRest: THREE.Quaternion;
   beforeAll(async () => {
     out = await mkdtemp(path.join(tmpdir(), 'rider é '));
+    const bikeOut = path.join(out, 'toy-bike');
+    await mkdir(bikeOut);
+    const bike = await runRecipe('bike', path.join(W, 'toy-bike.glb'), TOY_MAP, bikeOut, { exe });
+    RIG = bike.rig!;
+    INPUT.bikes = { toy: RIG };
+    INPUT.models = { toy: bike.glb };
     result = await runRecipe('rider', path.join(W, 'rocketbox-male-07.fbx'), INPUT, out, { exe });
     const buf = await readFile(result.glb);
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -218,24 +234,66 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(result.rider!.clips.walk!.strideM).toBeLessThan(2);
   });
 
-  it('riding pose fits the toy bike', () => {
-    const at = pose('ride-toy-neutral');
-    const P = RIG.points;
-    expect(at('Bip01 L Hand').distanceTo(add(P.gripLeft, RIDER_OFFSETS.wrist))).toBeLessThan(0.03);
-    expect(at('Bip01 R Hand').distanceTo(add(P.gripRight, RIDER_OFFSETS.wrist))).toBeLessThan(0.03);
-    expect(at('Bip01 L Foot').distanceTo(add(P.pegLeft, RIDER_OFFSETS.ankle))).toBeLessThan(0.03);
-    expect(at('Bip01 R Foot').distanceTo(add(P.pegRight, RIDER_OFFSETS.ankle))).toBeLessThan(0.03);
-    expect(at('Bip01 Pelvis').distanceTo(new THREE.Vector3(...pelvisTarget(RIG)))).toBeLessThan(0.03);
+  const RIDES = ['ride-toy-neutral', 'ride-toy-tuck', 'ride-toy-footdown'];
+  const glb = (v: readonly number[]) => new THREE.Vector3(v[0], v[1], v[2]);
+
+  it('palms are on the grips in every riding pose: the middle knuckle just over the middle of each grip', () => {
+    for (const clip of RIDES) {
+      const c = result.rider!.contact![clip]!;
+      expect(c.palmL, clip).toBeLessThanOrEqual(CONTACT_LIMITS.palm);
+      expect(c.palmR, clip).toBeLessThanOrEqual(CONTACT_LIMITS.palm);
+      const at = pose(clip);
+      for (const [s, g, a] of [['L', RIG.points.gripLeft, RIG.gripAxisLeft!], ['R', RIG.points.gripRight, RIG.gripAxisRight!]] as const) {
+        const k = at(`Bip01 ${s} Finger2`).sub(glb(g));
+        const along = k.dot(glb(a));
+        const off = k.clone().sub(glb(a).multiplyScalar(along)).length();
+        expect(Math.abs(along - RIDER_OFFSETS.palmOutM), `${clip} ${s} along the grip`).toBeLessThan(0.03);
+        expect(off, `${clip} ${s} from the grip axis`).toBeGreaterThan(0.01);
+        expect(off, `${clip} ${s} from the grip axis`).toBeLessThan(0.045);
+      }
+    }
   });
 
-  it('hands hold the grips palm down, fingers pointing outwards', () => {
+  it('hands hold the grips palm down, knuckles forward across the grip (not out along it)', () => {
     const at = pose('ride-toy-neutral');
-    for (const [s, out] of [['L', -1], ['R', 1]] as const) {
+    for (const [s, a] of [['L', RIG.gripAxisLeft!], ['R', RIG.gripAxisRight!]] as const) {
       const across = at(`Bip01 ${s} Finger1`).sub(at(`Bip01 ${s} Finger4`)); // index knuckle - pinky knuckle
       const along = at(`Bip01 ${s} Finger2`).sub(at(`Bip01 ${s} Hand`)); // wrist -> middle knuckle
       const n = along.clone().cross(across).multiplyScalar(s === 'L' ? 1 : -1).normalize(); // palm normal
       expect(n.y).toBeLessThan(-0.5);
-      expect(along.x * out).toBeGreaterThan(0.02);
+      expect(Math.abs(along.clone().normalize().dot(glb(a)))).toBeLessThan(0.35);
+      expect(along.z).toBeLessThan(0); // forward is -Z
+    }
+  });
+
+  it('boot balls rest on the pegs in neutral and tuck (and the right one at a stop)', () => {
+    for (const clip of RIDES) {
+      const c = result.rider!.contact![clip]!;
+      expect(c.soleR, clip).toBeLessThanOrEqual(CONTACT_LIMITS.sole);
+      if (clip !== 'ride-toy-footdown') expect(c.soleL!, clip).toBeLessThanOrEqual(CONTACT_LIMITS.sole);
+      // The ankle is behind and above the peg (the ball, not the heel or the arch, is on it).
+      const at = pose(clip);
+      const ank = at('Bip01 R Foot');
+      expect(ank.z - RIG.points.pegRight[2], clip).toBeGreaterThan(0.04);
+      expect(ank.z - RIG.points.pegRight[2], clip).toBeLessThan(0.14);
+      expect(ank.y - RIG.points.pegRight[1], clip).toBeGreaterThan(0.04);
+    }
+  });
+
+  it('J sits on the seat (neither floating above it nor sunk into it)', () => {
+    for (const clip of ['ride-toy-neutral', 'ride-toy-tuck']) {
+      expect(result.rider!.contact![clip]!.seat!, clip).toBeLessThanOrEqual(CONTACT_LIMITS.seat);
+      const pel = pose(clip)('Bip01 Pelvis');
+      expect(pel.y - RIG.points.seat[1], clip).toBeGreaterThan(0.03);
+      expect(pel.y - RIG.points.seat[1], clip).toBeLessThan(0.2);
+    }
+  });
+
+  it('no part of J goes more than 1.5 cm into the bike (the toy tank is wide)', () => {
+    for (const clip of RIDES) {
+      const p = result.rider!.contact![clip]!.penetration;
+      expect(p, clip).not.toBeNull();
+      expect(p!, clip).toBeLessThanOrEqual(CONTACT_LIMITS.penetration);
     }
   });
 
@@ -248,7 +306,8 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
 
   it('footdown puts the left foot down and keeps the right on its peg', () => {
     const at = pose('ride-toy-footdown');
-    expect(at('Bip01 L Foot').y).toBeLessThan(0.18);
-    expect(at('Bip01 R Foot').distanceTo(add(RIG.points.pegRight, RIDER_OFFSETS.ankle))).toBeLessThan(0.03);
+    expect(at('Bip01 L Foot').y).toBeLessThan(0.25);
+    expect(result.rider!.contact!['ride-toy-footdown']!.groundL!).toBeLessThanOrEqual(CONTACT_LIMITS.ground); // on its toes
+    expect(result.rider!.contact!['ride-toy-footdown']!.soleR).toBeLessThanOrEqual(CONTACT_LIMITS.sole);
   });
 });

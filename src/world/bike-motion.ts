@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Quaternion, Vector3 } from 'three';
 import type { BikeRig } from './rig.ts';
+import { RIDER_OFFSETS } from './rider.ts';
 
 /**
  * How a J's-world bike moves (design 2026-12-11 §3), as a pure function of time so drafts, previews and finals agree.
@@ -143,11 +144,15 @@ function curvature(b: BikeMotion, s: number): number {
   return d / (c - a);
 }
 
+/** Below this speed (m/s) a bike cannot balance: it leans onto the rider's left foot, fully at a standstill. */
+const STOP_SPEED = 0.5;
+
 function leanTarget(rig: BikeRig, b: BikeMotion, t: number, max: number): { lean: number; clamped: boolean } {
   const v = speedAt(b, t);
   const { length } = curveOf(b);
   const s = Math.min(bikeDistance(b, t), length);
-  const raw = Math.atan((v * v * -curvature(b, s)) / G);
+  const stop = v < STOP_SPEED ? -((RIDER_OFFSETS.stopLeanDeg * Math.PI) / 180) * (1 - v / STOP_SPEED) : 0;
+  const raw = Math.atan((v * v * -curvature(b, s)) / G) + stop;
   if (Math.abs(raw) > max) return { lean: Math.sign(raw) * max, clamped: true };
   return { lean: raw, clamped: false };
 }

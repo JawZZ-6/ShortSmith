@@ -252,6 +252,7 @@ async function installRider(
     helmet: gearFile(slot.gear!.helmet),
     boots: gearFile(slot.gear!.boots),
     bikes,
+    models: Object.fromEntries(Object.keys(bikes).map((id) => [id, path.join(assetDir(id), 'model.glb')])),
     heightM: slot.heightM!,
     paint: slot.paint!,
     offsets: RIDER_OFFSETS,

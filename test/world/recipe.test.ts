@@ -24,7 +24,7 @@ const MAP = BikeMapSchema.parse({
     swingarm: ['^swingarm'],
   },
   logos: ['^logo'],
-  points: { seat: ['^seat'], gripLeft: ['^handlebars'], gripRight: ['^handlebars'], pegLeft: ['^peg'], pegRight: ['^peg'] },
+  points: { seat: ['^seat'], gripLeft: ['^grips'], gripRight: ['^grips'], pegLeft: ['^peg'], pegRight: ['^peg'] },
 });
 
 describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe (needs Blender)', () => {
@@ -93,6 +93,31 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe (needs Blende
     expect(rig.points.gripLeft[0]).toBeLessThan(rig.points.gripRight[0]);
     expect(rig.points.seat[1]).toBeGreaterThan(0.5);
     expect(rig.groups).toEqual(expect.arrayContaining(['wheelFront', 'wheelRear', 'steer', 'forkSlider', 'swingarm']));
+  });
+
+  it('grip points sit at the middle of each grip, not the bar end, with the grip axis pointing out', async () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    // Toy grips (real scale): 13 cm long, from 0.22 m to 0.35 m either side of the centreline.
+    for (const [p, a, sign] of [[rig.points.gripLeft, rig.gripAxisLeft!, -1], [rig.points.gripRight, rig.gripAxisRight!, 1]] as const) {
+      expect(p[0] * sign).toBeCloseTo(0.285, 2);
+      expect(a[0] * sign).toBeGreaterThan(0.99);
+    }
+  });
+
+  it('peg points sit on the top of each peg\'s middle', async () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    // Toy pegs (real scale): 7.5 cm long, centred 0.175 m out, radius 1.5 cm, axle 0.35 m up.
+    expect(rig.points.pegLeft[0]).toBeCloseTo(-0.175, 2);
+    expect(rig.points.pegRight[0]).toBeCloseTo(0.175, 2);
+    expect(rig.points.pegLeft[1]).toBeCloseTo(0.365, 2);
+  });
+
+  it('measures the seat surface along the centreline', async () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    const prof = rig.seatProfile!;
+    expect(prof.length).toBeGreaterThan(15);
+    expect(prof[prof.length - 1]![0] - prof[0]![0]).toBeGreaterThan(0.4);
+    for (const [, y] of prof) expect(y).toBeCloseTo(0.825, 2);
   });
 
   it('refuses a map whose forward axis disagrees with the wheels', async () => {

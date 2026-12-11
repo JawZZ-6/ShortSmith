@@ -5,18 +5,45 @@ import type { BikeRig } from './rig.ts';
  * bike faces −Z, so +Z is towards the rider's back). Passed to the rider recipe so the numbers live in one place.
  */
 export const RIDER_OFFSETS = {
-  wrist: [0, 0.03, 0.06] as [number, number, number],
-  ankle: [0, 0.08, 0.06] as [number, number, number],
-  /** Hips 0.10 m above the seat point, and this far behind the grips (a naked-bike riding position)... */
+  /** The middle knuckle sits this far from the grip's axis (bar radius plus the palm), and this far outward of its middle. */
+  palmAboveGripM: 0.028,
+  palmOutM: 0.01,
+  /** The seat foam gives this much under him (his lowest point this far below the seat surface). */
+  seatSinkM: 0.01,
+  /** On a peg the ball of the boot rests on the peg's top, toe tipped down this much. */
+  toeDownDeg: 15,
+  /** First guess: hips 0.10 m above the seat point (then settled onto the seat surface), and this far behind the grips (a naked-bike riding position)... */
   pelvis: [0, 0.1, 0] as [number, number, number],
   hipToGripM: 0.58,
   /** ...but never more than 0.20 m in front of or 0.06 m behind the seat point. */
   hipRangeM: [-0.2, 0.06] as [number, number],
+  /** At a stop the bike leans this far onto J's down (left) foot; bike-motion leans it the same (one number). */
+  stopLeanDeg: 8,
+  /** With a seat profile: the hips this far in front of the lowest point of the seat's front 60 %. */
+  dipAheadM: 0.03,
 };
 
-/** Where J's hips go on a bike (glTF): above the seat, at the riding distance behind the grips. */
+/** The middle of the lowest stretch (within 1 cm of its lowest point) of the seat's front 60 % (the rider's part), as [z, height]; null without a profile. */
+export function seatDip(rig: BikeRig): [number, number] | null {
+  const p = rig.seatProfile;
+  if (!p || p.length < 3) return null;
+  const z0 = p[0]![0];
+  const z1 = p[p.length - 1]![0];
+  const front = p.filter(([z]) => z <= z0 + 0.6 * (z1 - z0));
+  const low = Math.min(...front.map(([, y]) => y));
+  const flat = front.filter(([, y]) => y <= low + 0.01).map(([z]) => z);
+  return [(Math.min(...flat) + Math.max(...flat)) / 2, low];
+}
+
+/**
+ * Where J's hips go on a bike (glTF), first guess before the recipe settles him onto the seat: with a measured seat
+ * profile, just in front of the lowest point of the seat's front (rider) part, so his seat is in the dip and not on the
+ * pillion step; without one, at the riding distance behind the grips.
+ */
 export function pelvisTarget(rig: BikeRig): [number, number, number] {
   const s = rig.points.seat;
+  const dip = seatDip(rig);
+  if (dip) return [s[0] + RIDER_OFFSETS.pelvis[0], dip[1] + RIDER_OFFSETS.pelvis[1], dip[0] - RIDER_OFFSETS.dipAheadM];
   const grip = (rig.points.gripLeft[2] + rig.points.gripRight[2]) / 2;
   const z = Math.min(s[2] + RIDER_OFFSETS.hipRangeM[1], Math.max(s[2] + RIDER_OFFSETS.hipRangeM[0], grip + RIDER_OFFSETS.hipToGripM));
   return [s[0] + RIDER_OFFSETS.pelvis[0], s[1] + RIDER_OFFSETS.pelvis[1], z];
@@ -43,7 +70,24 @@ export interface RiderInput {
   heightM: number;
   paint: { helmet: string; glass: string };
   offsets: typeof RIDER_OFFSETS;
+  /** Each installed bike's model.glb, so the recipe can check J's body against the bike (nothing of him inside it). */
+  models?: Record<string, string>;
 }
+
+/** How well J sits in a riding pose (metres): knuckle to grip target, ball of boot to peg, seat gap, deepest point inside the bike. */
+export interface RiderContact {
+  palmL: number;
+  palmR: number;
+  soleL?: number;
+  soleR: number;
+  seat?: number | null;
+  /** At a stop: how far the down boot's lowest point is above the ground. */
+  groundL?: number;
+  penetration: number | null;
+}
+
+/** The recipe refuses a pose past these (metres): the contact check. */
+export const CONTACT_LIMITS = { palm: 0.015, sole: 0.02, seat: 0.02, ground: 0.02, penetration: 0.015 } as const;
 
 /** What the rider recipe measured (report.json). */
 export interface RiderReport {
@@ -51,4 +95,6 @@ export interface RiderReport {
   heightM: number;
   clips: Record<string, { durationSec: number; strideM?: number }>;
   bones: string[];
+  /** Per riding clip (recipe 3). */
+  contact?: Record<string, RiderContact>;
 }

@@ -190,21 +190,77 @@ for g, objs in groups.items():
         o.matrix_parent_inverse = empties[g].matrix_world.inverted()
 
 # 7. Rider points (right is glTF +X, which is Blender +X).
-def point(name):
+def side_verts(name):
+    """The matched nodes' vertices on the point's side of the bike (left is -X); seat: all of them."""
     objs = [o for o in meshes if matches(o, MAP['points'][name])]
     if not objs:
         fail(f'the map point "{name}" matched no part of the model')
-    v = verts(objs)
+    v = np.concatenate([world_verts(o) for o in objs])
+    if name.endswith('Left'):
+        v = v[v[:, 0] < 0]
+    elif name.endswith('Right'):
+        v = v[v[:, 0] > 0]
+    if len(v) < 3:
+        fail(f'the map point "{name}" matched nothing on that side of the bike')
+    return v, objs
+
+
+def world_verts(o):
+    return np.array([(o.matrix_world @ v.co)[:] for v in o.data.vertices], dtype=np.float64)
+
+
+def grip(name):
+    """The middle of that side's grip and its long axis (pointing outwards): where the palm goes, not the bar end."""
+    v, _ = side_verts(name)
     lo, hi = v.min(0), v.max(0)
     c = (lo + hi) / 2
-    if name == 'seat':
-        return Vector((c[0], c[1], hi[2]))
-    if name.endswith('Left'):
-        return Vector((lo[0], c[1], c[2]))
-    return Vector((hi[0], c[1], c[2]))
+    w, vecs = np.linalg.eigh(np.cov((v - v.mean(0)).T))
+    a = Vector(vecs[:, int(np.argmax(w))].tolist()).normalized()
+    if a.x * (1 if name.endswith('Right') else -1) < 0:
+        a = -a
+    return Vector(c.tolist()), a
 
 
-points = {n: bl_to_gltf(point(n)) for n in ['seat', 'gripLeft', 'gripRight', 'pegLeft', 'pegRight']}
+def peg(name):
+    """The middle of that side's peg, on its top surface: where the ball of the boot rests."""
+    v, _ = side_verts(name)
+    lo, hi = v.min(0), v.max(0)
+    c = (lo + hi) / 2
+    return Vector((c[0], c[1], hi[2]))
+
+
+def seat_surface():
+    """The seat's highest point (older rigs' seat point) and its height along the centreline every 2 cm (front to back),
+    found by casting rays straight down onto the seat."""
+    from mathutils.bvhtree import BVHTree
+    v, objs = side_verts('seat')
+    lo, hi = v.min(0), v.max(0)
+    c = (lo + hi) / 2
+    tree = BVHTree.FromPolygons([tuple(p) for o in objs for p in [(o.matrix_world @ x.co) for x in o.data.vertices]],
+                                [tuple(i + sum(len(q.data.vertices) for q in objs[:k]) for i in poly.vertices)
+                                 for k, o in enumerate(objs) for poly in o.data.polygons])
+    prof = []
+    y = float(lo[1])
+    while y <= hi[1] + 1e-9:
+        hit = tree.ray_cast(Vector((0.0, y, float(hi[2]) + 0.5)), Vector((0, 0, -1)))
+        if hit[0] is not None:
+            prof.append([round(-y, 4), round(float(hit[0].z), 4)])
+        y += 0.02
+    if len(prof) < 3:
+        fail('the seat has no surface along the bike\'s centreline: check the map\'s seat patterns')
+    prof.sort()
+    return Vector((c[0], c[1], hi[2])), prof
+
+
+grips = {s: grip('grip' + s) for s in ('Left', 'Right')}
+seat_top, seat_profile = seat_surface()
+points = {
+    'seat': bl_to_gltf(seat_top),
+    'gripLeft': bl_to_gltf(grips['Left'][0]),
+    'gripRight': bl_to_gltf(grips['Right'][0]),
+    'pegLeft': bl_to_gltf(peg('pegLeft')),
+    'pegRight': bl_to_gltf(peg('pegRight')),
+}
 
 # 8. Textures no larger than the cap.
 for img in bpy.data.images:
@@ -228,6 +284,9 @@ rig = {
     'swingarmPivot': bl_to_gltf(swing_pivot),
     'forkTravelM': FORK_TRAVEL_M,
     'points': points,
+    'gripAxisLeft': [round(x, 4) for x in bl_to_gltf(grips['Left'][1])],
+    'gripAxisRight': [round(x, 4) for x in bl_to_gltf(grips['Right'][1])],
+    'seatProfile': seat_profile,
     'groups': sorted(empties.keys()),
     'maxLeanDeg': MAP.get('maxLeanDeg', 50),
 }

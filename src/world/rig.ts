@@ -16,7 +16,16 @@ export const BikeRigSchema = z.strictObject({
   steerAxis: z.strictObject({ origin: Vec3, dir: Vec3 }),
   swingarmPivot: Vec3,
   forkTravelM: z.number().positive(),
+  /**
+   * Rider contact points. Recipe 2: each grip point is the middle of that side's grip and each peg point the middle of
+   * that side's peg on its top (recipe 1 measured the bar end and the peg tip); seat is the seat's highest point.
+   */
   points: z.strictObject({ seat: Vec3, gripLeft: Vec3, gripRight: Vec3, pegLeft: Vec3, pegRight: Vec3 }),
+  /** Each grip's long axis, a unit vector pointing outwards (recipe 2). */
+  gripAxisLeft: Vec3.optional(),
+  gripAxisRight: Vec3.optional(),
+  /** The seat's height along the bike's centreline, [z, y] pairs front to back (recipe 2). */
+  seatProfile: z.array(z.tuple([z.number(), z.number()])).optional(),
   /** The grp_<name> nodes in the GLB. */
   groups: z.array(z.string()),
   maxLeanDeg: z.number(),

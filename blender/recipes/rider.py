@@ -30,7 +30,6 @@ BODY, CFG_FILE, OUT = argv[0], argv[1], argv[2]
 CFG = json.load(open(CFG_FILE, encoding='utf-8'))
 OFF = CFG['offsets']
 TEXTURE_CAP = 2048
-REACH_TOL = 0.03
 NEED = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'L UpperArm', 'L Forearm', 'L Hand', 'R UpperArm', 'R Forearm',
         'R Hand', 'L Thigh', 'L Calf', 'L Foot', 'L Toe0', 'R Thigh', 'R Calf', 'R Foot', 'R Toe0', 'LEye', 'REye']
 
@@ -576,21 +575,46 @@ def frame(f, t):
     return Matrix((f, t, f.cross(t))).transposed()
 
 
-def grip_hand(s):
-    """Turns the hand to hold the grip palm down (fingers out and forward, wrapping down; thumb inwards under the bar)
-    and curls the fingers round it."""
-    out = Vector((-1 if s == 'L' else 1, 0, 0))
+FWD, UP = Vector((0, 1, 0)), Vector((0, 0, 1))
+PALM_ABOVE = OFF['palmAboveGripM']   # the middle knuckle sits this far from the grip's axis (bar radius + palm)
+PALM_OUT = OFF['palmOutM']           # and this far outward of the grip's middle
+SEAT_SINK = OFF['seatSinkM']         # the seat foam gives this much under him
+TOE_DOWN = math.radians(OFF['toeDownDeg'])
+LIMITS = {'palm': 0.015, 'sole': 0.02, 'seat': 0.02, 'ground': 0.02, 'penetration': 0.015}
+
+
+def perp(v, a):
+    return (v - a * v.dot(a)).normalized()
+
+
+def side_out(s):
+    """J's left is -X (he faces +Y with +Z up)."""
+    return Vector((-1 if s == 'L' else 1, 0, 0))
+
+
+def hand_goal(axis):
+    """The hand's frame on a grip: knuckles forward and 35 degrees down across the grip, thumb inwards under it; and u,
+    the back-of-the-hand direction (away from the grip)."""
+    f = perp(FWD * math.cos(math.radians(35)) - UP * math.sin(math.radians(35)), axis)
+    t = -axis * 0.6 - UP * 0.5 + FWD * 0.2
+    u = f.cross(axis).normalized()
+    if u.z < 0:
+        u = -u
+    return f, t, u
+
+
+def hand_frame_now(s):
     wrist = posed_w(f'{s} Hand')
-    knuckles = [posed_w(f'{s} Finger{i}') for i in (1, 2, 3, 4)]
-    f = sum(knuckles, Vector()) / 4 - wrist
+    f = sum((posed_w(f'{s} Finger{i}') for i in (1, 2, 3, 4)), Vector()) / 4 - wrist
     t = posed_w(f'{s} Finger0') - wrist
-    f_goal = out * 0.75 + Vector((0, 0.45, -0.35))
-    t_goal = -out * 0.6 + Vector((0, 0.5, -0.2))
+    return wrist, f, t
+
+
+def grip_hand(s, f_goal, t_goal, palm):
+    """Turns the hand into its grip frame and curls the fingers round the grip (towards the palm)."""
+    wrist, f, t = hand_frame_now(s)
     r = frame(f_goal, t_goal) @ frame(f, t).inverted()
     rotate_bone_world(f'{s} Hand', r.to_quaternion().to_matrix(), wrist)
-    palm = frame(f_goal, t_goal).col[2] * (1 if s == 'L' else -1)
-    if palm.z > 0:
-        palm = -palm
     for i, segs in ((1, 3), (2, 3), (3, 3), (4, 3), (0, 3)):
         for k in range(segs):
             name = f'{s} Finger{i}' if k == 0 else f'{s} Finger{i}{k}'
@@ -599,39 +623,243 @@ def grip_hand(s):
             pb = ARM.pose.bones[PRE + name]
             head = ARM.matrix_world @ pb.head
             d = (ARM.matrix_world @ pb.tail) - head
-            axis = d.cross(palm)
-            if axis.length < 1e-6:
+            ax = d.cross(palm)
+            if ax.length < 1e-6:
                 continue
-            rotate_bone_world(name, Matrix.Rotation(math.radians(30 if i == 0 else 50), 3, axis.normalized()), head)
+            rotate_bone_world(name, Matrix.Rotation(math.radians(30 if i == 0 else 55), 3, ax.normalized()), head)
 
 
 def g(v, d=(0, 0, 0)):
     return gltf_to_bl([v[0] + d[0], v[1] + d[1], v[2] + d[2]])
 
 
-def solve(rig, pose):
+# Rest-pose measurements the riding poses need: where the middle knuckle sits in the hand, where the ball of each boot is.
+reset_pose()
+HAND_REST = {}
+for s_ in ('L', 'R'):
+    w_, f_, t_ = hand_frame_now(s_)
+    HAND_REST[s_] = (frame(f_, t_), posed_w(f'{s_} Finger2') - w_)
+FOOT_REST = {}
+for s_, b_ in (('L', boot), ('R', boot_r)):
+    bp = [b_.matrix_world @ v.co for v in b_.data.vertices]
+    lo_, hi_ = box(bp)
+    by = hi_.y - (hi_.y - lo_.y) / 3  # one third of the boot back from the toe
+    ring = [p for p in bp if abs(p.y - by) < 0.015 and p.z < lo_.z + 0.02]
+    ball = Vector((sum(p.x for p in ring) / len(ring), by, lo_.z)) if ring else Vector(((lo_.x + hi_.x) / 2, by, lo_.z))
+    fm = (ARM.matrix_world @ ARM.pose.bones[PRE + f'{s_} Foot'].matrix).to_3x3().normalized()
+    FOOT_REST[s_] = (fm, ball - posed_w(f'{s_} Foot'))
+
+
+def foot_goal(s):
+    """The foot's world rotation on a peg (the rest foot, toe tipped down) and the ankle-to-ball vector in it."""
+    fm, d = FOOT_REST[s]
+    r = Matrix.Rotation(-TOE_DOWN, 3, 'X')
+    return r @ fm, r @ d
+
+
+def set_foot(s, want):
+    pb = ARM.pose.bones[PRE + f'{s} Foot']
+    now = (ARM.matrix_world @ pb.matrix).to_3x3().normalized()
+    rotate_bone_world(f'{s} Foot', want @ now.inverted(), posed_w(f'{s} Foot'))
+
+
+STOP_LEAN = math.radians(OFF['stopLeanDeg'])
+
+
+def ground_z(x):
+    """Height of the ground in the bike's space at a stop: the bike leans STOP_LEAN onto J's left foot (about the tyres'
+    contact line), so on the left the ground comes up to meet him."""
+    return -x * math.tan(STOP_LEAN)
+
+
+def boot_low(s):
+    """Height of the boot's lowest point above the ground at a stop."""
+    b = boot if s == 'L' else boot_r
+    mw = b.matrix_world
+    return min((mw @ v.co).z - ground_z((mw @ v.co).x) for v in b.data.vertices)
+
+
+def point_toe(s):
+    """At a stop on a tall seat the foot that goes down stands on its toes: tip it down until the boot touches the ground."""
+    fm, _ = FOOT_REST[s]
+    for a in range(0, 61, 5):
+        set_foot(s, Matrix.Rotation(-math.radians(a), 3, 'X') @ fm)
+        if boot_low(s) <= 0.005:
+            break
+
+
+def body_points(exclude_hands=True):
+    """J's skinned body and boots in the current pose (world, numpy), hands left out (they hold the grips)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    out = []
+    for o in BODY_MESHES + [boot, boot_r]:
+        eo = o.evaluated_get(dg)
+        me = eo.to_mesh()
+        n = len(me.vertices)
+        a = np.empty(n * 3)
+        me.vertices.foreach_get('co', a)
+        mw = np.array(eo.matrix_world)
+        a = a.reshape(n, 3) @ mw[:3, :3].T + mw[:3, 3]
+        eo.to_mesh_clear()
+        out.append(a)
+    pts = np.concatenate(out)
+    if exclude_hands:
+        for s_ in ('L', 'R'):
+            h = np.array(posed_w(f'{s_} Hand'))
+            pts = pts[np.linalg.norm(pts - h, axis=1) > 0.14]
+    return pts
+
+
+def seat_height(rig):
+    """Seat height (Blender z) as a function of Blender y, from the rig's centreline profile (flat if it has none)."""
+    prof = rig.get('seatProfile')
+    if not prof:
+        return lambda y: np.full(np.shape(y), rig['points']['seat'][1]), (-1e9, 1e9)
+    zs = np.array([-p[0] for p in prof])[::-1]  # Blender y = -glTF z, increasing
+    hs = np.array([p[1] for p in prof])[::-1]
+    return (lambda y: np.interp(y, zs, hs)), (zs[0], zs[-1])
+
+
+def crotch(pts):
+    """J's crotch strip (between his thighs, within 3.5 cm of his middle, below his hips): Rocketbox skinning lets it sag
+    a few cm when the thighs bend to ride, so the seat check and the inside-the-bike check measure his cheeks and
+    thighs instead."""
+    pel = posed_w('Pelvis')
+    return (np.abs(pts[:, 0] - pel.x) < 0.035) & (pts[:, 2] < pel.z) & (pts[:, 2] > pel.z - 0.2) & (np.abs(pts[:, 1] - pel.y) < 0.15)
+
+
+def seat_gap(rig, slot):
+    """Lowest point of J's seat relative to the bike's surface under it: + floats, - sinks. Measured on his body near and
+    below the pelvis by casting rays down onto the installed bike (or, without its model, against the seat's centreline
+    profile)."""
+    pts = body_points()
+    pel = posed_w('Pelvis')
+    hips = (posed_w('L Thigh') + posed_w('R Thigh')) / 2
+    near = np.hypot(pts[:, 0] - hips.x, pts[:, 1] - hips.y) < 0.17  # his buttocks, not his thighs reaching for the pegs
+    m = near & (pts[:, 2] < hips.z) & (pts[:, 2] > hips.z - 0.22) & ~crotch(pts)
+    tb = bike_tree(slot)
+    if tb is None:
+        h, (y0, y1) = seat_height(rig)
+        m &= (np.abs(pts[:, 0]) < 0.06) & (pts[:, 1] > y0) & (pts[:, 1] < y1)
+        return float((pts[m, 2] - h(pts[m, 1])).min()) if m.any() else None
+    tree = tb[0]
+    best = None
+    down = Vector((0, 0, -1))
+    for p in pts[m]:
+        hit = tree.ray_cast(Vector((p[0], p[1], p[2] + 0.3)), down, 0.6)
+        if hit[0] is None:
+            continue
+        d = p[2] - hit[0].z
+        if best is None or d < best:
+            best = d
+    return best
+
+
+
+BIKE_TREES = {}
+
+
+def bike_tree(slot):
+    """A BVH of the installed bike's surfaces (J's space is the bike's space), with each face's part name."""
+    if slot in BIKE_TREES:
+        return BIKE_TREES[slot]
+    path = CFG.get('models', {}).get(slot)
+    if not path:
+        BIKE_TREES[slot] = None
+        return None
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    bm = bmesh.new()
+    names = []
+    for o in new:
+        if o.type != 'MESH':
+            continue
+        me = o.data.copy()
+        me.transform(o.matrix_world)
+        n0 = len(bm.faces)
+        bm.from_mesh(me)
+        names.append((n0, o.name))
+        bpy.data.meshes.remove(me)
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    BIKE_TREES[slot] = (tree, names)
+    return BIKE_TREES[slot]
+
+
+def penetration(slot):
+    """How deep J's body goes into the bike (metres) and where: (depth, bike part, J's point)."""
+    tb = bike_tree(slot)
+    if tb is None:
+        return None
+    tree, names = tb
+    worst = (0.0, '', None)
+    pts = body_points()
+    for p in pts[~crotch(pts)]:
+        v = Vector(p)
+        loc, nrm, idx, dist = tree.find_nearest(v, 0.08)
+        if loc is None or (v - loc).dot(nrm) >= 0:
+            continue
+        if dist > worst[0]:
+            part = max((nm for nm in names if nm[0] <= idx), key=lambda nm: nm[0])[1]
+            worst = (dist, part, v)
+    return worst
+
+
+def solve(rig, pose, pelvis_dz=0.0, knee_out=0.6, slide=0.12, foot_out=0.0):
     reset_pose()
     pts = rig['points']
-    # Hips above the seat, at the riding distance behind the grips (same rule as pelvisTarget in src/world/rider.ts).
+    # Hips: first guess above the seat (same rule as pelvisTarget in src/world/rider.ts), settled onto it later.
     sp = pts['seat']
-    grip_z = (pts['gripLeft'][2] + pts['gripRight'][2]) / 2
-    hz = min(sp[2] + OFF['hipRangeM'][1], max(sp[2] + OFF['hipRangeM'][0], grip_z + OFF['hipToGripM']))
-    seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], sp[1] + OFF['pelvis'][1], hz])
+    prof = rig.get('seatProfile')
+    if prof and len(prof) >= 3:
+        # Just in front of the dip of the seat's front 60 % (the rider part), same rule as pelvisTarget/seatDip.
+        z0, z1 = prof[0][0], prof[-1][0]
+        front = [p for p in prof if p[0] <= z0 + 0.6 * (z1 - z0)]
+        dy_ = min(p[1] for p in front)
+        flat = [p[0] for p in front if p[1] <= dy_ + 0.01]
+        dz_ = (min(flat) + max(flat)) / 2
+        seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], dy_ + OFF['pelvis'][1], dz_ - OFF['dipAheadM']])
+    else:
+        grip_z = (pts['gripLeft'][2] + pts['gripRight'][2]) / 2
+        hz = min(sp[2] + OFF['hipRangeM'][1], max(sp[2] + OFF['hipRangeM'][0], grip_z + OFF['hipToGripM']))
+        seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], sp[1] + OFF['pelvis'][1], hz])
+    seat = seat + Vector((0, 0, pelvis_dz))
     place_bone('Pelvis', seat)
-    grips = {s: g(pts['grip' + s], OFF['wrist']) for s in ('Left', 'Right')}
-    pegs = {s: g(pts['peg' + s], OFF['ankle']) for s in ('Left', 'Right')}
+    # Hands: the middle knuckle just over each grip's axis; the wrist follows from the hand's grip frame.
+    hands = {}
+    for s, side in (('L', 'Left'), ('R', 'Right')):
+        G = g(pts['grip' + side])
+        A = gltf_to_bl(rig.get('gripAxis' + side) or ([-1, 0, 0] if s == 'L' else [1, 0, 0])).normalized()
+        f, t, u = hand_goal(A)
+        rest_frame, k_off = HAND_REST[s]
+        knuckle = G + A * PALM_OUT + u * PALM_ABOVE
+        wrist = knuckle - (frame(f, t) @ rest_frame.inverted()) @ k_off
+        hands[s] = (knuckle, wrist, f, t, u)
+    feet = {}
+    for s, side in (('L', 'Left'), ('R', 'Right')):
+        want, d = foot_goal(s)
+        ball = g(pts['peg' + side]) + side_out(s) * foot_out
+        feet[s] = (ball, ball - d, want)
     if pose == 'footdown':
-        # At a stop the rider slides his hips towards the foot that goes down and stands on its toes.
-        place_bone('Pelvis', seat + Vector((-0.12, 0, -0.06)))
+        # At a stop the rider slides his hips towards the foot that goes down (one cheek stays on the seat), as far as it
+        # takes for that foot to reach the ground, and stands on its toes.
+        place_bone('Pelvis', seat + Vector((-slide, 0, 0)))
         pl = pts['pegLeft']
-        want = gltf_to_bl([pl[0] - 0.20, 0.10, pl[2] - 0.05])
+        want_ank = gltf_to_bl([pl[0] - 0.10, 0.10 + ground_z(pl[0] - 0.10), pl[2] - 0.05])
         hip = posed_w('L Thigh')
         reach = LEG_LEN * 0.985
-        pegs['Left'] = want if (want - hip).length <= reach else hip + (want - hip).normalized() * reach
-    # Bend forward until both grips are in reach (shoulders within 0.95 x arm length).
+        ank = want_ank if (want_ank - hip).length <= reach else hip + (want_ank - hip).normalized() * reach
+        feet['L'] = (None, ank, None)
+    # Bend forward until both wrists are in reach (shoulders within 0.95 x arm length).
     bend = 0.0
     while bend < math.radians(70):
-        if all((posed_w(f'{s} UpperArm') - grips['Left' if s == 'L' else 'Right']).length <= ARM_LEN * 0.95 for s in ('L', 'R')):
+        if all((posed_w(f'{s} UpperArm') - hands[s][1]).length <= ARM_LEN * 0.95 for s in ('L', 'R')):
             break
         bend_spine(math.radians(2))
         bend += math.radians(2)
@@ -646,27 +874,112 @@ def solve(rig, pose):
     hb.matrix = ARM.matrix_world.inverted() @ (r @ (ARM.matrix_world @ hb.matrix))
     update()
     made = []
-    for s, side in (('L', 'Left'), ('R', 'Right')):
+    for s in ('L', 'R'):
+        out = side_out(s)
         sh = posed_w(f'{s} UpperArm')
-        out = Vector((1 if s == 'L' else -1, 0, 0))
-        made += ik(f'{s} Forearm', grips[side], (sh + grips[side]) / 2 + out * 0.4 + Vector((0, -0.1, -0.3)))
+        w = hands[s][1]
+        made += ik(f'{s} Forearm', w, (sh + w) / 2 + out * 0.4 + Vector((0, -0.1, -0.3)))
         hip = posed_w(f'{s} Thigh')
-        made += ik(f'{s} Calf', pegs[side], (hip + pegs[side]) / 2 + Vector((0, 0.5, 0.1)) + out * 0.6)
+        a = feet[s][1]
+        made += ik(f'{s} Calf', a, (hip + a) / 2 + Vector((0, 0.5, 0.1)) + out * knee_out)
     update()
     for s in ('L', 'R'):
-        grip_hand(s)
-    errs = {f'{s} wrist': (posed_w(f'{s} Hand') - grips[side]).length for s, side in (('L', 'Left'), ('R', 'Right'))}
-    errs.update({f'{s} ankle': (posed_w(f'{s} Foot') - pegs[side]).length for s, side in (('L', 'Left'), ('R', 'Right'))})
-    return made, errs
+        knuckle, wrist, f, t, u = hands[s]
+        grip_hand(s, f, t, -u)
+        if feet[s][2] is not None:
+            set_foot(s, feet[s][2])
+    if pose == 'footdown':
+        point_toe('L')
+    contact = {}
+    for s in ('L', 'R'):
+        contact['palm' + s] = (posed_w(f'{s} Finger2') - hands[s][0]).length
+        ball, _, want = feet[s]
+        if ball is not None:
+            fm, d = FOOT_REST[s]
+            now = (ARM.matrix_world @ ARM.pose.bones[PRE + f'{s} Foot'].matrix).to_3x3().normalized()
+            contact['sole' + s] = (posed_w(f'{s} Foot') + now @ fm.inverted() @ d - ball).length
+    return made, contact
 
 
+def settle(slot, rig, pose, knee_out=0.6, slide=0.12):
+    """Solves the pose with the pelvis raised or lowered (bisection, within 15 cm) until J's seat rests on the seat."""
+    def at(dz):
+        m, c = solve(rig, pose, dz, knee_out, slide)
+        gap = seat_gap(rig, slot)
+        return m, c, (None if gap is None else gap + SEAT_SINK)
+
+    made, contact, err = at(0.0)
+    if os.environ.get("RIDER_DEBUG"): print("DEBUG settle0", pose, slide, err)
+    if err is None or abs(err) < 0.004:
+        return made, contact, 0.0
+    lo, hi = (-0.15, 0.0) if err > 0 else (0.0, 0.15)  # floating: lower him; sunk: raise him
+    dz = 0.0
+    for _ in range(8):
+        dz = (lo + hi) / 2
+        for e in made:
+            bpy.data.objects.remove(e, do_unlink=True)
+        made, contact, err = at(dz)
+        if os.environ.get("RIDER_DEBUG"): print("DEBUG settle", pose, slide, round(dz, 4), err)
+        if err is None or abs(err) < 0.004:
+            break
+        if err > 0:
+            hi = dz
+        else:
+            lo = dz
+    return made, contact, dz
+
+
+def fit(slot, rig, pose):
+    """Solves a riding pose, settles J onto the seat (at a stop: slides his hips over until the foot is down) and swings
+    his knees out until nothing of him is inside the bike."""
+    fd = pose == 'footdown'
+    slide = 0.12
+    made, contact, dz = settle(slot, rig, pose)
+    while fd and boot_low('L') > 0.01 and slide < 0.15:
+        slide += 0.03
+        for e in made:
+            bpy.data.objects.remove(e, do_unlink=True)
+        made, contact, dz = settle(slot, rig, pose, slide=slide)
+    # Nothing of him inside the bike: knees further out, the boot further out along its peg (its heel clear of the peg
+    # bracket), keeping the best try.
+    pen = penetration(slot)
+    tried = [((pen[0] if pen else 0.0), 0.6, 0.0)]
+    for fo in (0.0, 0.015, 0.03):
+        for k in (0.6, 1.0, 1.6, 2.4):
+            if pen is None or min(tried)[0] <= 0.012 or (fo, k) == (0.0, 0.6):
+                continue
+            for e in made:
+                bpy.data.objects.remove(e, do_unlink=True)
+            made, contact = solve(rig, pose, dz, k, slide, fo)
+            pen = penetration(slot)
+            tried.append((pen[0], k, fo))
+    best = min(tried)
+    if pen is not None and best[1:] != tried[-1][1:]:
+        for e in made:
+            bpy.data.objects.remove(e, do_unlink=True)
+        made, contact = solve(rig, pose, dz, best[1], slide, best[2])
+        pen = penetration(slot)
+    gap = seat_gap(rig, slot)
+    contact['seat'] = abs(gap + SEAT_SINK) if gap is not None else None
+    if fd:
+        contact['groundL'] = max(0.0, boot_low('L'))
+    contact['penetration'] = pen[0] if pen else None
+    return made, contact, pen
+
+
+CONTACT = {}
 for slot, rig in sorted(CFG['bikes'].items()):
     for pose in ('neutral', 'tuck', 'footdown'):
-        made, errs = solve(rig, pose)
-        bad = {k: round(v, 3) for k, v in errs.items() if v > REACH_TOL}
-        if bad:
-            fail(f'J cannot reach {slot} in the {pose} pose: ' + ', '.join(f'{k} {v} m off' for k, v in bad.items()))
+        made, contact, pen = fit(slot, rig, pose)
         name = f'ride-{slot}-{pose}'
+        bad = []
+        for k, v in contact.items():
+            lim = LIMITS[k.rstrip('LR')] if k != 'seat' else LIMITS['seat']
+            if v is not None and v > lim:
+                bad.append(f'{k} {v * 100:.1f} cm off' if k != 'penetration' else f'J goes into the bike\'s {pen[1]} by {v * 100:.1f} cm')
+        if bad:
+            fail(f'J does not sit right on {slot} in the {pose} pose: ' + ', '.join(bad))
+        CONTACT[name] = {k: (round(v, 4) if v is not None else None) for k, v in contact.items()}
         bpy.context.scene.frame_set(1)
         act = bake_pose(1, 2)
         push(act, name)
@@ -687,6 +1000,6 @@ bpy.ops.export_scene.gltf(filepath=out_glb, export_format='GLB', export_yup=True
                           export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True,
                           export_force_sampling=True)
 tri = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
-json.dump({'triangles': tri, 'heightM': round(HEIGHT, 4), 'clips': CLIPS, 'bones': [b.name for b in ARM.data.bones]},
+json.dump({'triangles': tri, 'heightM': round(HEIGHT, 4), 'clips': CLIPS, 'bones': [b.name for b in ARM.data.bones], 'contact': CONTACT},
           open(os.path.join(OUT, 'report.json'), 'w'))
 print('SHORTSMITH_EXPORTED')

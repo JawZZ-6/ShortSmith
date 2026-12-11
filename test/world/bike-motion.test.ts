@@ -82,10 +82,10 @@ describe('bike motion', () => {
     expect(s.forkCompression).toBeLessThan(0); // the fork extends so the front tyre stays down
   });
 
-  it('parked: speed 0 gives no NaN and the bike stands upright', () => {
+  it('standing still: no NaN, and the bike leans 8° onto the rider\'s left foot (a bike cannot balance at a standstill)', () => {
     const s = bikeState(rig, { path: circle(5), speed: [{ t: 0, kmh: 0 }] }, 2);
     for (const v of [s.lean, s.steer, s.heading, s.wheelFront, s.forkCompression, s.pitch, ...s.position]) expect(Number.isFinite(v)).toBe(true);
-    expect(s.lean).toBe(0);
+    expect((s.lean * 180) / Math.PI).toBeCloseTo(-8, 6); // lean + is to the right
   });
 
   it('a path whose two points coincide does not produce NaN', () => {
@@ -100,12 +100,12 @@ describe('bike motion', () => {
     expect(s.wheelFront).toBeCloseTo(10 / 0.3, 3);
   });
 
-  it('reaching the end of the path stops the bike upright, without steering (skill example)', () => {
+  it('reaching the end of the path stops the bike, leaned onto the left foot, without steering (skill example)', () => {
     const b = { path: [[0, 0, 0], [0, 0, -20], [8, 0, -32], [20, 0, -34]] as [number, number, number][], speed: [{ t: 0, kmh: 0 }, { t: 3, kmh: 45 }, { t: 5, kmh: 30 }] };
     for (const t of [7, 10]) {
       const s = bikeState(rig, b, t);
       expect(s.speed).toBe(0);
-      expect(Math.abs(s.lean)).toBeLessThan(1e-9);
+      expect((s.lean * 180) / Math.PI).toBeCloseTo(-8, 6);
       expect(Math.abs(s.steer)).toBeLessThan(1e-9);
     }
   });
