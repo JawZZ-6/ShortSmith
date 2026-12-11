@@ -28,11 +28,15 @@ describe('real videos', () => {
     expect(isRealVideo(style('workshop', 'photoreal'), null)).toBe(true);
     expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'the engine', action: 'kit', kitType: 'engine-4t-single', estUsd: 0 }] })).toBe(true);
     expect(isRealVideo(style('clean-studio', 'any'), { items: [{ name: 'the carburettor', action: 'procedural', estUsd: 0 }] })).toBe(true);
-    expect(isRealVideo(null, { items: [{ name: 'a gizmo', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(true);
+    expect(isRealVideo(null, { items: [{ name: 'motorbike clutch', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(true);
+    // A robot or gadget is subject "machine" too, but it does not make a playful video a real one.
+    expect(isRealVideo(null, { items: [{ name: 'robot', action: 'author', subject: 'machine', estUsd: 0 }] })).toBe(false);
   });
   it('a storybook duck is not', () => {
     expect(isRealVideo(style('storybook', 'stylized'), { items: [{ name: 'the duck', action: 'polypizza', estUsd: 0 }] })).toBe(false);
     expect(isRealVideo(null, null)).toBe(false);
+    expect(isRealVideo(style('storybook', 'stylized'), { items: [{ name: 'toy engine', action: 'procedural', subject: 'machine', estUsd: 0 }] })).toBe(false);
+    expect(isRealVideo(style('storybook', 'stylized'), { items: [{ name: 'the engine', action: 'kit', kitType: 'engine-4t-single', estUsd: 0 }] })).toBe(true);
   });
 });
 

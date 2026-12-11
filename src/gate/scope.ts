@@ -48,10 +48,16 @@ export function machineWord(name: string, tags: string[] = []): string | null {
 
 type PlanLike = { items: PlanItem[] } | null;
 
-/** A real video: a photoreal look, or the plan has a kit machine, a machine subject or a machine name. */
+/**
+ * A real video: a photoreal look, or the plan has a kit machine, or (in any look but a stylized one, where a toy engine
+ * is just a toy) an item named after a machine part. The subject field alone does not count: robots and gadgets in a
+ * playful video are subject "machine" too.
+ */
 export function isRealVideo(style: Style | null, plan: PlanLike): boolean {
   if (style?.art.fidelity === 'photoreal') return true;
-  return !!plan?.items.some((it) => it.action === 'kit' || it.subject === 'machine' || machineWord(it.name) !== null);
+  if (plan?.items.some((it) => it.action === 'kit')) return true;
+  if (style?.art.fidelity === 'stylized') return false;
+  return !!plan?.items.some((it) => machineWord(it.name) !== null);
 }
 
 /** Objects the gate judges: models and kit machines, minus ground models, HDRIs and built-in worlds and effects. */

@@ -1,4 +1,6 @@
-import { kitParamsSchema } from '../kit/registry.ts';
+import { KIT_TYPES, kitParamsSchema } from '../kit/registry.ts';
+import { createHash } from 'node:crypto';
+import { isRealVideo, machineWord } from '../gate/scope.ts';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -22,14 +24,14 @@ import { quoteTextTo3d } from '../assets/text-to-3d.ts';
 import { libraryDir } from '../config.ts';
 import { readAsset } from '../library/read.ts';
 import { draftFromFiles, prepareStep } from '../project/inputs.ts';
-import { loadProject, saveStateFields } from '../project/state.ts';
+import { loadProject, saveStateFields, updateGate } from '../project/state.ts';
 import type { ServerOptions } from '../server.ts';
 import { NO_FORM_HINT, askUserYesNo, supportsFormElicitation } from './elicit.ts';
 import { assetPlanNeedsForm } from '../project/checkpoints.ts';
 import { NO_APPROVAL_CHANNEL } from './project.ts';
 import { writeProjectFile } from './script.ts';
 import { toolResult } from './util.ts';
-import { lookFix, lookOf, lookProblem, planItemProblem, promptProblems, styleBrief, type Look } from '../style/art.ts';
+import { honestStopMessage, lookFix, lookOf, lookProblem, planItemProblem, promptProblems, styleBrief, styleSteer, type Look } from '../style/art.ts';
 import { guardLook } from '../style/guard.ts';
 import type { Style } from '../style/schema.ts';
 import { projectStyle } from '../style/store.ts';
@@ -99,9 +101,20 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
       toolResult(async () => {
         await prepareStep(id, 'assets');
         const style = await projectStyle(id);
+        const real = isRealVideo(style, { items: items as PlanItem[] });
+        const submitted = createHash('sha256').update(JSON.stringify(items)).digest('hex');
+        const override = (await loadProject(id)).gate?.overrides.find((o) => o.what === 'plan' && o.hash === submitted);
         const priced: PlanItem[] = [];
         for (const [i, it] of items.entries()) {
           const where = `items[${i}] ("${it.name}")`;
+          const handBuiltMachine =
+            real && (it.action === 'author' || it.action === 'procedural') && (it.subject === 'machine' || machineWord(it.name) !== null);
+          if (handBuiltMachine && !override) {
+            await updateGate(id, (g) => {
+              g.refusedPlan = submitted;
+            });
+            throw new Error(`${where}: ${honestStopMessage(it.name, machineWord(it.name), KIT_TYPES)}`);
+          }
           if (it.action === 'generate') assertTextTo3dEnabled();
           if (it.action === 'generate' && !it.prompt?.trim()) throw new Error(`${where}: a generate item needs a prompt`);
           if (it.action === 'polyhaven' && !it.polyhavenId) throw new Error(`${where}: a polyhaven item needs a polyhavenId`);
@@ -131,19 +144,23 @@ export function registerAssetPlanTools(server: McpServer, opts: ServerOptions): 
             if (!it.assetId) throw new Error(`${where}: a reuse item needs an assetId`);
             reusedLook = lookOf((await readAsset(it.assetId)).meta);
           }
-          if (style) checkPlanItemStyle(style, it, where, reusedLook);
+          // The person's override covers the hand-built machines they let through, look rules included.
+          if (style && !(handBuiltMachine && override)) checkPlanItemStyle(style, it, where, reusedLook);
           const estUsd = it.action === 'generate' ? quoteTextTo3d(it.quality ?? 'standard').usd : 0;
           priced.push({ ...it, estUsd });
         }
         const data = await savePlan(id, priced);
         const state = await loadProject(id);
         const offStyle = priced.filter((it) => it.offStyle).map((it) => ({ name: it.name, why: it.offStyle }));
+        const steer = priced.some((it) => it.action === 'kit') ? styleSteer(style) : null;
         return {
           plan: data.plan,
           status: state.assetPlan?.status,
           summary: summarizePlan(data.plan!),
           ...(style ? { style: styleBrief(style, 'assets') } : { styleNote: NO_STYLE_NOTE }),
           ...(offStyle.length ? { offStyle, offStyleNote: 'Tell the user plainly which items break the look and why, before they approve.' } : {}),
+          ...(steer ? { warnings: [steer] } : {}),
+          ...(override ? { override: `Saved on the person's override (${override.at}): "${override.words}". Tell them the hand-built parts will not pass as real.` } : {}),
         };
       }),
   );

@@ -169,3 +169,29 @@ export function styleBrief(style: Style, stage: BriefStage): Record<string, unkn
   if (stage === 'storyboard') return { ...base, art: strip({ models: style.art.models, characters: style.art.characters }), scenery };
   return { ...base, art: strip({ materials: style.art.materials, heroNeedsTextures: style.art.heroNeedsTextures }), scenery };
 }
+
+/**
+ * The honest stop (design 2026-12-10 quality gate §3): a machine Codex would build by hand cannot look real, so a real
+ * machine video refuses it at the plan instead of failing later at the gate.
+ */
+export function honestStopMessage(name: string, word: string | null, kitTypes: readonly string[]): string {
+  const what = word ? `a hand-built ${word}` : 'a hand-built machine';
+  return (
+    `"${name}" is ${what}, and it cannot be made real yet: in a real machine video, machines and machine parts come from the ` +
+    `part kit (kit types: ${kitTypes.join(', ')}), not from code or a quick Blender build, and neither offStyle nor calling it a ` +
+    'prop changes that. Tell the person plainly, before the storyboard goes further, that this subject cannot be made real yet, ' +
+    'and suggest a nearby topic the kit can do (kit_list). Supporting props (a stand, a spanner, a gauge) may still be built. ' +
+    'Only if the person says in chat to build it anyway: call gate_override with what "plan" and their words, then save this ' +
+    'same plan again.'
+  );
+}
+
+/** Steer for a plan with a kit machine in a look that is not made for real machines. */
+export function styleSteer(style: Style | null): string | null {
+  if (style?.name === 'workshop' || style?.art.fidelity === 'photoreal') return null;
+  return (
+    `This plan has a kit machine, but the video's look is ${style ? `"${style.name}"` : 'not set'}. Machines look real in the ` +
+    '"workshop" look (dark, contrasty, made for how-it-works videos): set it with project_set_style before the scene, unless ' +
+    'the person chose this look on purpose.'
+  );
+}
