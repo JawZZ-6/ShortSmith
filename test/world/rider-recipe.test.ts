@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runRecipe } from '../../src/world/recipe.ts';
-import { RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
+import { pelvisTarget, RIDER_OFFSETS, type RiderInput } from '../../src/world/rider.ts';
 import { GENERIC_RIG } from '../../src/world/bike-motion.ts';
 import { FIXTURES } from '../helpers/workspace.ts';
 
@@ -121,6 +121,12 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(Math.abs(low)).toBeLessThan(0.02);
   });
 
+  it("clips carry the bones' motion, not only the pelvis (the toy idle swings the left arm)", () => {
+    const a = pose('idle', 0)('Bip01 L Hand');
+    const b = pose('idle', 0.99)('Bip01 L Hand');
+    expect(a.distanceTo(b)).toBeGreaterThan(0.05);
+  });
+
   it('walk is in place and has a stride', () => {
     const a = pose('walk', 0)('Bip01 Pelvis');
     const b = pose('walk', 0.99)('Bip01 Pelvis');
@@ -135,7 +141,18 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('rider recipe (needs Blend
     expect(at('Bip01 R Hand').distanceTo(add(P.gripRight, RIDER_OFFSETS.wrist))).toBeLessThan(0.03);
     expect(at('Bip01 L Foot').distanceTo(add(P.pegLeft, RIDER_OFFSETS.ankle))).toBeLessThan(0.03);
     expect(at('Bip01 R Foot').distanceTo(add(P.pegRight, RIDER_OFFSETS.ankle))).toBeLessThan(0.03);
-    expect(at('Bip01 Pelvis').distanceTo(add(P.seat, RIDER_OFFSETS.pelvis))).toBeLessThan(0.03);
+    expect(at('Bip01 Pelvis').distanceTo(new THREE.Vector3(...pelvisTarget(RIG)))).toBeLessThan(0.03);
+  });
+
+  it('hands hold the grips palm down, fingers pointing outwards', () => {
+    const at = pose('ride-toy-neutral');
+    for (const [s, out] of [['L', -1], ['R', 1]] as const) {
+      const across = at(`Bip01 ${s} Finger1`).sub(at(`Bip01 ${s} Finger4`)); // index knuckle - pinky knuckle
+      const along = at(`Bip01 ${s} Finger2`).sub(at(`Bip01 ${s} Hand`)); // wrist -> middle knuckle
+      const n = along.clone().cross(across).multiplyScalar(s === 'L' ? 1 : -1).normalize(); // palm normal
+      expect(n.y).toBeLessThan(-0.5);
+      expect(along.x * out).toBeGreaterThan(0.02);
+    }
   });
 
   it('tuck leans further forward than neutral', () => {

@@ -7,8 +7,20 @@ import type { BikeRig } from './rig.ts';
 export const RIDER_OFFSETS = {
   wrist: [0, 0.03, 0.06] as [number, number, number],
   ankle: [0, 0.08, 0.06] as [number, number, number],
-  pelvis: [0, 0.1, 0.06] as [number, number, number],
+  /** Hips 0.10 m above the seat point, and this far behind the grips (a naked-bike riding position)... */
+  pelvis: [0, 0.1, 0] as [number, number, number],
+  hipToGripM: 0.58,
+  /** ...but never more than 0.20 m in front of or 0.06 m behind the seat point. */
+  hipRangeM: [-0.2, 0.06] as [number, number],
 };
+
+/** Where J's hips go on a bike (glTF): above the seat, at the riding distance behind the grips. */
+export function pelvisTarget(rig: BikeRig): [number, number, number] {
+  const s = rig.points.seat;
+  const grip = (rig.points.gripLeft[2] + rig.points.gripRight[2]) / 2;
+  const z = Math.min(s[2] + RIDER_OFFSETS.hipRangeM[1], Math.max(s[2] + RIDER_OFFSETS.hipRangeM[0], grip + RIDER_OFFSETS.hipToGripM));
+  return [s[0] + RIDER_OFFSETS.pelvis[0], s[1] + RIDER_OFFSETS.pelvis[1], z];
+}
 
 export const RIDE_POSES = ['neutral', 'tuck', 'footdown'] as const;
 export type RidePose = (typeof RIDE_POSES)[number];

@@ -359,15 +359,32 @@ CLIPS = {}
 
 def push(action, name):
     action.name = name
+    slot = ARM.animation_data.action_slot
     tr = ARM.animation_data.nla_tracks.new()
     tr.name = name
-    tr.strips.new(name, int(action.frame_range[0]), action)
+    st = tr.strips.new(name, int(action.frame_range[0]), action)
+    if slot is not None:
+        st.action_slot = slot
     ARM.animation_data.action = None
 
 
+def bake_pose(f0, f1):
+    """Bakes J's visual pose (constraints included) from f0 to f1 into a new action; returns it."""
+    bpy.ops.object.select_all(action='DESELECT')
+    ARM.select_set(True)
+    bpy.context.view_layer.objects.active = ARM
+    bpy.ops.object.mode_set(mode='POSE')
+    bpy.ops.pose.select_all(action='SELECT')
+    bpy.ops.nla.bake(frame_start=f0, frame_end=f1, only_selected=True, visual_keying=True, clear_constraints=True,
+                     use_current_action=False, bake_types={'POSE'})
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return ARM.animation_data.action
+
+
 def import_clip(path, name, in_place=False):
-    """Moves a Rocketbox clip onto J. The file keys its skeleton object's own place and turn (the biped root) as well as
-    the bones: those are sampled into the pelvis bone, so J's object stays put and the body still moves."""
+    """Moves a Rocketbox clip onto J by copying every bone's world pose from the clip's own skeleton, frame by frame
+    (the clip file's rest pose differs from the avatar's, so its local keys cannot be reused as they are). The clip's
+    skeleton is placed with J's turn and scale; for a walk, its forward travel is taken out so J walks in place."""
     before_o, before_a = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=True)
     new_o = [o for o in bpy.data.objects if o not in before_o]
@@ -376,38 +393,40 @@ def import_clip(path, name, in_place=False):
         fail(f'no animation in {os.path.basename(path)}')
     act = src.animation_data.action
     f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
-    sp = src.pose.bones[PRE + 'Pelvis']
-    samples = []
-    for f in range(f0, f1 + 1):
-        bpy.context.scene.frame_set(f)
-        samples.append(FIX @ src.matrix_world @ sp.matrix)
-    for layer in act.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags:
-                for fc in list(bag.fcurves):
-                    if not fc.data_path.startswith('pose.bones'):
-                        bag.fcurves.remove(fc)
-    for o in new_o:
-        bpy.data.objects.remove(o, do_unlink=True)
-    for a_ in [a_ for a_ in bpy.data.actions if a_ not in before_a and a_ is not act]:
-        bpy.data.actions.remove(a_)
+    holder = bpy.data.objects.new('clip_holder', None)
+    bpy.context.collection.objects.link(holder)
+    holder.matrix_world = FIX
+    src.parent = holder
     stride = None
     if in_place:
-        d = samples[-1].translation - samples[0].translation
+        sp = src.pose.bones[PRE + 'Pelvis']
+        bpy.context.scene.frame_set(f0)
+        a0 = (src.matrix_world @ sp.head).copy()
+        bpy.context.scene.frame_set(f1)
+        a1 = (src.matrix_world @ sp.head).copy()
+        d = a1 - a0
         d.z = 0
         stride = d.length
-        for i, m in enumerate(samples):
-            m.translation -= d * (i / max(1, len(samples) - 1))
-    ARM.animation_data.action = act
-    pb = ARM.pose.bones[PRE + 'Pelvis']
-    for i, f in enumerate(range(f0, f1 + 1)):
-        bpy.context.scene.frame_set(f)
-        pb.matrix = ARM.matrix_world.inverted() @ samples[i]
-        update()
-        pb.keyframe_insert('location', frame=f)
-        pb.keyframe_insert('rotation_quaternion' if pb.rotation_mode == 'QUATERNION' else 'rotation_euler', frame=f)
+        for f, u in ((f0, 0.0), (f1, 1.0)):
+            holder.location = FIX.translation - d * u
+            holder.keyframe_insert('location', frame=f)
+        for layer in holder.animation_data.action.layers:
+            for strip in layer.strips:
+                for bag in strip.channelbags:
+                    for fc in bag.fcurves:
+                        for kp in fc.keyframe_points:
+                            kp.interpolation = 'LINEAR'
+    for pb in ARM.pose.bones:
+        c = pb.constraints.new('COPY_TRANSFORMS')
+        c.target = src
+        c.subtarget = pb.name
+    baked = bake_pose(f0, f1)
+    for o in new_o + [holder]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for a_ in [a_ for a_ in bpy.data.actions if a_ not in before_a and a_ is not baked]:
+        bpy.data.actions.remove(a_)
     dur = (f1 - f0) / bpy.context.scene.render.fps
-    push(act, name)
+    push(baked, name)
     CLIPS[name] = {'durationSec': round(dur, 3), **({'strideM': round(stride, 3)} if stride else {})}
 
 
@@ -485,6 +504,49 @@ def ik(mid, target, pole_pos):
     return [t, p]
 
 
+def rotate_bone_world(name, r, pivot):
+    pb = ARM.pose.bones[PRE + name]
+    w = ARM.matrix_world @ pb.matrix
+    pb.matrix = ARM.matrix_world.inverted() @ (Matrix.Translation(pivot) @ r.to_4x4() @ Matrix.Translation(-pivot) @ w)
+    update()
+
+
+def frame(f, t):
+    """Orthonormal basis (columns) from a main direction f and a second direction t."""
+    f = f.normalized()
+    t = (t - f * t.dot(f)).normalized()
+    return Matrix((f, t, f.cross(t))).transposed()
+
+
+def grip_hand(s):
+    """Turns the hand to hold the grip palm down (fingers out and forward, wrapping down; thumb inwards under the bar)
+    and curls the fingers round it."""
+    out = Vector((-1 if s == 'L' else 1, 0, 0))
+    wrist = posed_w(f'{s} Hand')
+    knuckles = [posed_w(f'{s} Finger{i}') for i in (1, 2, 3, 4)]
+    f = sum(knuckles, Vector()) / 4 - wrist
+    t = posed_w(f'{s} Finger0') - wrist
+    f_goal = out * 0.75 + Vector((0, 0.45, -0.35))
+    t_goal = -out * 0.6 + Vector((0, 0.5, -0.2))
+    r = frame(f_goal, t_goal) @ frame(f, t).inverted()
+    rotate_bone_world(f'{s} Hand', r.to_quaternion().to_matrix(), wrist)
+    palm = frame(f_goal, t_goal).col[2] * (1 if s == 'L' else -1)
+    if palm.z > 0:
+        palm = -palm
+    for i, segs in ((1, 3), (2, 3), (3, 3), (4, 3), (0, 3)):
+        for k in range(segs):
+            name = f'{s} Finger{i}' if k == 0 else f'{s} Finger{i}{k}'
+            if PRE + name not in ARM.pose.bones:
+                continue
+            pb = ARM.pose.bones[PRE + name]
+            head = ARM.matrix_world @ pb.head
+            d = (ARM.matrix_world @ pb.tail) - head
+            axis = d.cross(palm)
+            if axis.length < 1e-6:
+                continue
+            rotate_bone_world(name, Matrix.Rotation(math.radians(30 if i == 0 else 50), 3, axis.normalized()), head)
+
+
 def g(v, d=(0, 0, 0)):
     return gltf_to_bl([v[0] + d[0], v[1] + d[1], v[2] + d[2]])
 
@@ -492,7 +554,11 @@ def g(v, d=(0, 0, 0)):
 def solve(rig, pose):
     reset_pose()
     pts = rig['points']
-    seat = g(pts['seat'], OFF['pelvis'])
+    # Hips above the seat, at the riding distance behind the grips (same rule as pelvisTarget in src/world/rider.ts).
+    sp = pts['seat']
+    grip_z = (pts['gripLeft'][2] + pts['gripRight'][2]) / 2
+    hz = min(sp[2] + OFF['hipRangeM'][1], max(sp[2] + OFF['hipRangeM'][0], grip_z + OFF['hipToGripM']))
+    seat = gltf_to_bl([sp[0] + OFF['pelvis'][0], sp[1] + OFF['pelvis'][1], hz])
     place_bone('Pelvis', seat)
     grips = {s: g(pts['grip' + s], OFF['wrist']) for s in ('Left', 'Right')}
     pegs = {s: g(pts['peg' + s], OFF['ankle']) for s in ('Left', 'Right')}
@@ -521,6 +587,8 @@ def solve(rig, pose):
         hip = posed_w(f'{s} Thigh')
         made += ik(f'{s} Calf', pegs[side], (hip + pegs[side]) / 2 + Vector((0, 0.5, 0.1)) + out * 0.6)
     update()
+    for s in ('L', 'R'):
+        grip_hand(s)
     errs = {f'{s} wrist': (posed_w(f'{s} Hand') - grips[side]).length for s, side in (('L', 'Left'), ('R', 'Right'))}
     errs.update({f'{s} ankle': (posed_w(f'{s} Foot') - pegs[side]).length for s, side in (('L', 'Left'), ('R', 'Right'))})
     return made, errs
@@ -534,15 +602,7 @@ for slot, rig in sorted(CFG['bikes'].items()):
             fail(f'J cannot reach {slot} in the {pose} pose: ' + ', '.join(f'{k} {v} m off' for k, v in bad.items()))
         name = f'ride-{slot}-{pose}'
         bpy.context.scene.frame_set(1)
-        bpy.ops.object.select_all(action='DESELECT')
-        ARM.select_set(True)
-        bpy.context.view_layer.objects.active = ARM
-        bpy.ops.object.mode_set(mode='POSE')
-        bpy.ops.pose.select_all(action='SELECT')
-        bpy.ops.nla.bake(frame_start=1, frame_end=2, only_selected=True, visual_keying=True, clear_constraints=True,
-                         use_current_action=False, bake_types={'POSE'})
-        bpy.ops.object.mode_set(mode='OBJECT')
-        act = ARM.animation_data.action
+        act = bake_pose(1, 2)
         push(act, name)
         CLIPS[name] = {'durationSec': round(1 / bpy.context.scene.render.fps, 3)}
         for e in made:
