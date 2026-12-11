@@ -1,5 +1,6 @@
 import { ensureKitAsset } from '../kit/library.ts';
 import { groundRule, needsCatcher } from '../scene/lights.ts';
+import { kitMaterialFiles, NEEDS_MATERIALS } from '../kit/textures.ts';
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
 import type { ScreenBox } from './framing.ts';
@@ -180,6 +181,26 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     assetUrls[`kit:${o.id}`] = url;
     kits[o.id] = kitMechanism(o.kit.type, o.kit.params ?? {});
   }
+  // Kit machines render only with their real materials (downloaded at the asset step), never flat.
+  let kitMaps: Record<string, Record<string, string>> | undefined;
+  let studioHdri: string | undefined;
+  if (Object.keys(kits).length) {
+    const mats = kitMaterialFiles();
+    if (mats.missing.length) throw new Error(`${NEEDS_MATERIALS} (missing on this computer: ${mats.missing.join(', ')})`);
+    kitMaps = {};
+    for (const [slot, maps] of Object.entries(mats.slots)) {
+      kitMaps[slot] = {};
+      for (const [m, file] of Object.entries(maps)) {
+        const url = `/materials/${slot}/${m}.jpg`;
+        files.set(url, file);
+        kitMaps[slot][m] = url;
+      }
+    }
+    if (!scene.environment.hdri) {
+      studioHdri = '/materials/studio.hdr';
+      files.set(studioHdri, mats.hdri!);
+    }
+  }
   for (const ref of new Set(refs)) {
     const id = assetIdOf(ref);
     const { meta, modelPath } = await readAsset(id);
@@ -220,8 +241,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb, st, k, c]) => window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c }),
-          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene))] as const,
+          ([s, u, w, ph, nb, st, k, c, km, sh]) =>
+            window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c, kitMaps: (km ?? undefined) as never, studioHdri: sh ?? undefined }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene)), kitMaps ?? null, studioHdri ?? null] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

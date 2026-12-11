@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 import type { MechanismDef } from '../src/kit/types.ts';
-import { applyKitWear } from '../src/kit/build/materials.ts';
+import type { MaterialSlot } from '../src/kit/build/materials.ts';
+import { applyKitMaterial, loadKitMaps } from './kit-materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
 import { setupLights, updateLights } from './lights.ts';
 import { applyReveals, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
@@ -74,6 +75,10 @@ export interface LoadOptions {
   shadowCatcher?: boolean;
   /** Per kit object id: its mechanism definition (design 2026-12-10 §2). */
   kits?: Record<string, MechanismDef>;
+  /** Kit material texture URLs by slot and map (downloaded at the asset step). */
+  kitMaps?: Partial<Record<MaterialSlot, Record<'color' | 'normal' | 'roughness', string>>>;
+  /** The studio HDRI that lights kit machines' reflections when the scene names no HDRI. */
+  studioHdri?: string;
 }
 
 let rt: Runtime | null = null;
@@ -178,11 +183,23 @@ async function load(
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     three.environment = pmrem.fromEquirectangular(hdr).texture;
     three.background = env.background ? new THREE.Color(env.background) : hdr;
+  } else if (opts.studioHdri) {
+    // Kit machines: a dark photo studio in the metal's reflections; the backdrop stays the scene's own.
+    let hdr: THREE.DataTexture;
+    try {
+      hdr = await new HDRLoader().loadAsync(opts.studioHdri);
+    } catch (err) {
+      throw new Error(`Failed to load the studio HDRI: ${(err as Error).message ?? err}`);
+    }
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    three.environment = pmrem.fromEquirectangular(hdr).texture;
+    three.background = new THREE.Color(env.background ?? '#202a38');
   } else {
     // Studio-style fallback lighting so objects never render with no light setup.
     three.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     three.background = new THREE.Color(env.background ?? '#202a38');
   }
+  const kitMaps = opts.kitMaps ? await loadKitMaps(opts.kitMaps) : {};
   three.environmentRotation.set(0, rot, 0);
   three.backgroundRotation.set(0, rot, 0);
   if (env.fog) three.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
@@ -223,7 +240,7 @@ async function load(
       const own = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.clone());
       mesh.material = Array.isArray(mesh.material) ? own : own[0];
       for (const m of own) {
-        if (o.kit) applyKitWear(m);
+        if (o.kit) applyKitMaterial(m, kitMaps);
         materials.push(m);
         baseOpacity.set(m, m.opacity);
       }

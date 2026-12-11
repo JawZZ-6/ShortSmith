@@ -67,8 +67,8 @@ export async function ensureKitMaterials(deps: { fetch?: typeof fetch } = {}): P
       res = await doFetch(url, { headers: { 'user-agent': USER_AGENT } });
     } catch (err) {
       throw new Error(
-        `Downloading ${what} failed (${(err as Error).message}). Kit machines needs the internet once per computer to fetch ` +
-          'their free textures from ambientCG and the studio lighting from Poly Haven; check the connection and run asset_build_kit again.',
+        `Downloading ${what} failed (${(err as Error).message}). This step needs the internet once per computer to fetch ` +
+          'the kit\'s free textures from ambientCG and the studio lighting from Poly Haven; check the connection and run asset_build_kit again.',
       );
     }
     if (!res.ok) throw new Error(`Downloading ${what} failed (${res.status} from ${new URL(url).host}); run asset_build_kit again later.`);
