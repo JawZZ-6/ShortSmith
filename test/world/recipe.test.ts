@@ -9,6 +9,7 @@ import { BikeMapSchema } from '../../src/world/manifest.ts';
 import { runRecipe } from '../../src/world/recipe.ts';
 import { BikeRigSchema } from '../../src/world/rig.ts';
 import { loadGlbScene, triangles, worldPos } from '../helpers/three-glb.ts';
+import { pngPixels } from '../helpers/png.ts';
 import { FIXTURES } from '../helpers/workspace.ts';
 
 const TOY = path.join(FIXTURES, 'world', 'toy-bike.glb');
@@ -135,6 +136,134 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe (needs Blende
       expect((box.min.x + box.max.x) / 2).toBeCloseTo(0, 3);
       expect((box.min.z + box.max.z) / 2).toBeCloseTo(0, 3);
       expect(triangles(s)).toBe(triangles(await loadGlbScene(TOY)));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
+
+const FUSED = path.join(FIXTURES, 'world', 'toy-fused.glb');
+const FUSED_MAP = BikeMapSchema.parse({
+  wheelbaseM: 1.43,
+  forward: '+X',
+  up: '+Y',
+  steerLockDeg: 28,
+  parts: {
+    wheelFront: ['@wheelFront$'],
+    wheelRear: ['@wheelRear$'],
+    steer: ['^handlebars', '^lower clamps'],
+    forkSlider: ['^Forks_9$'], // the fork tubes' parent node
+    swingarm: ['@swingarm$'],
+  },
+  split: [
+    {
+      node: '^body_Paint',
+      boxes: {
+        wheelFront: [[[0.8, 0.4, -0.3], [2.1, 1.8, 0.3]]],
+        wheelRear: [[[-2.1, 0.4, -0.3], [-0.8, 1.8, 0.3]]],
+        swingarm: [[[-1.2, 0.9, -0.3], [-0.3, 1.3, 0.3]]],
+      },
+    },
+  ],
+  logos: ['^logo'],
+  logoPaint: [{ material: 'Tank', uv: [0.25, 0.25, 0.5, 0.5] }],
+  points: { seat: ['^seat'], gripLeft: ['^grips'], gripRight: ['^grips'], pegLeft: ['^peg'], pegRight: ['^peg'] },
+  physics: { forkTravelM: 0.29 },
+});
+
+/** The base-colour PNG of a material inside a GLB. */
+async function materialImage(glb: string, material: string): Promise<Buffer> {
+  const buf = await readFile(glb);
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const bin = buf.subarray(20 + jsonLen + 8);
+  const mat = json.materials.find((m: { name: string }) => m.name === material);
+  const tex = json.textures[mat.pbrMetallicRoughness.baseColorTexture.index];
+  const bv = json.bufferViews[json.images[tex.source].bufferView];
+  return Buffer.from(bin.subarray(bv.byteOffset ?? 0, (bv.byteOffset ?? 0) + bv.byteLength));
+}
+
+describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe on a model grouped by material (needs Blender)', () => {
+  const exe = process.env.SHORTSMITH_TEST_BLENDER!;
+  let out: string;
+  let result: Awaited<ReturnType<typeof runRecipe>>;
+  let scene: THREE.Object3D;
+  beforeAll(async () => {
+    out = await mkdtemp(path.join(tmpdir(), 'fused '));
+    result = await runRecipe('bike', FUSED, FUSED_MAP, out, { exe });
+    scene = await loadGlbScene(result.glb);
+  }, 120_000);
+  afterAll(async () => {
+    await rm(out, { recursive: true, force: true });
+  });
+
+  it('split hands each loose piece to the part whose box holds its centre', () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    for (const [grp, axle] of [['grp_wheelFront', rig.axleFront], ['grp_wheelRear', rig.axleRear]] as const) {
+      const g = scene.getObjectByName(grp)!;
+      const box = new THREE.Box3().setFromObject(g);
+      const c = box.getCenter(new THREE.Vector3());
+      expect(c.distanceTo(new THREE.Vector3(...axle)), grp).toBeLessThan(0.02);
+      expect(box.max.y - box.min.y, grp).toBeCloseTo(rig.wheelRadiusFront * 2, 1);
+    }
+    // The frame stayed out of every moving group; the swingarm piece went to the swingarm.
+    const sw = new THREE.Box3().setFromObject(scene.getObjectByName('grp_swingarm')!);
+    expect(sw.max.z - sw.min.z).toBeGreaterThan(0.6);
+    const steer = new THREE.Box3().setFromObject(scene.getObjectByName('grp_steer')!);
+    expect(steer.min.z).toBeLessThan(-0.3); // only the front end, not the frame at the middle
+    expect(steer.max.z).toBeLessThan(0);
+  });
+
+  it('forkTravelM and steerLockDeg come from the map', () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    expect(rig.forkTravelM).toBe(0.29);
+    expect(rig.steerLockDeg).toBe(28);
+  });
+
+  it('logo paint leaves no red pixel in the logo rectangle and keeps the pixels outside it', async () => {
+    const img = pngPixels(await materialImage(result.glb, 'Tank'));
+    let red = 0;
+    for (let y = 16; y < 32; y++) for (let x = 16; x < 32; x++) if (img.at(x, y)[0] > 150 && img.at(x, y)[1] < 80) red++;
+    expect(red).toBe(0);
+    const [r, g, b] = img.at(20, 20);
+    expect(Math.abs(r - g)).toBeLessThan(10);
+    expect(Math.abs(g - b)).toBeLessThan(10);
+    expect(img.at(50, 50)).toEqual(img.at(5, 5));
+  });
+
+  it('a split box that catches no piece fails naming the box', async () => {
+    const bad = { ...FUSED_MAP, split: [{ node: '^body_Paint', boxes: { ...FUSED_MAP.split![0]!.boxes, kickstand: [[[5, 5, 5], [6, 6, 6]]] as [[number, number, number], [number, number, number]][] } }] };
+    await expect(runRecipe('bike', FUSED, bad, out, { exe })).rejects.toThrow(/split box "kickstand" on .*body_Paint.* caught no piece/);
+  }, 120_000);
+
+  it('a piece inside two boxes fails naming the piece', async () => {
+    const boxes = { ...FUSED_MAP.split![0]!.boxes, chain: [[[0.8, 0.4, -0.3], [2.1, 1.8, 0.3]]] as [[number, number, number], [number, number, number]][] };
+    await expect(runRecipe('bike', FUSED, { ...FUSED_MAP, split: [{ node: '^body_Paint', boxes }] }, out, { exe })).rejects.toThrow(/piece of body_Paint_0 at .* is in the boxes of both wheelFront and chain/);
+  }, 120_000);
+});
+
+describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('static recipe for a set (needs Blender)', () => {
+  const exe = process.env.SHORTSMITH_TEST_BLENDER!;
+  const view = (eye: [number, number, number]) => ({ eye, look: [-0.4, 2.15, 0] as [number, number, number], fovDeg: 40 });
+  const spot = { at: [-0.4, 2.15, 0] as [number, number, number], headingDeg: 180, views: { wide: view([1.6, 3.15, 0]), close: view([0.6, 2.65, 0]), low: view([0.6, 2.2, 0]) } };
+  const SET = { floor: ['^seat'], logos: [], repaint: { Tank: '#336699' }, spots: { 'bay-1': spot } };
+
+  it('puts the floor top at y 0 with its middle at the origin, paints labels plain and moves the spots with it', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'set '));
+    try {
+      const r = await runRecipe('static', FUSED, SET as never, dir, { exe });
+      const s = await loadGlbScene(r.glb);
+      const seat = new THREE.Box3().setFromObject(s.getObjectByName('seat_Leather_0')!);
+      expect(seat.max.y).toBeCloseTo(0, 3);
+      expect((seat.min.x + seat.max.x) / 2).toBeCloseTo(0, 3);
+      expect((seat.min.z + seat.max.z) / 2).toBeCloseTo(0, 3);
+      expect(r.spots!['bay-1']!.at.map((v) => +v.toFixed(3))).toEqual([0, 0, 0]);
+      expect(r.spots!['bay-1']!.views.wide.eye.map((v) => +v.toFixed(3))).toEqual([2, 1, 0]);
+      const buf = await readFile(r.glb);
+      const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+      const tank = json.materials.find((m: { name: string }) => m.name === 'Tank');
+      expect(tank.pbrMetallicRoughness.baseColorTexture).toBeUndefined();
+      expect(tank.pbrMetallicRoughness.baseColorFactor[2]).toBeGreaterThan(tank.pbrMetallicRoughness.baseColorFactor[0]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

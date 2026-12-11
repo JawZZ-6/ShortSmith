@@ -5,7 +5,7 @@ import { assetDir, type AssetMeta } from '../library/read.ts';
 import { installAsset, listAssets } from '../library/write.ts';
 import { workspaceRoot } from '../config.ts';
 import { scanInbox, type SlotStatus } from './inbox.ts';
-import { loadManifest, loadMap, WORLD_DIR, type WorldManifest, type WorldSlot } from './manifest.ts';
+import { loadManifest, loadMap, loadSetMap, WORLD_DIR, type WorldManifest, type WorldSlot } from './manifest.ts';
 import { createHash } from 'node:crypto';
 import { RECIPE_VERSION, runRecipe, type RecipeKind } from './recipe.ts';
 import { fetchRocketbox } from './rocketbox.ts';
@@ -91,11 +91,11 @@ function standalone(slot: WorldSlot): slot is WorldSlot & { recipe: 'bike' | 'st
   return (slot.recipe === 'bike' || slot.recipe === 'static') && !!slot.sha256;
 }
 
-/** A fingerprint of the slot's bike map as it reads now (whitespace and key order don't count), or undefined. */
+/** A fingerprint of the slot's map (bike or set) as it reads now (whitespace doesn't count), or undefined. */
 function mapSha(slot: WorldSlot, dir = WORLD_DIR): string | undefined {
-  if (slot.recipe !== 'bike' || !slot.map) return undefined;
+  if (!standalone(slot) || !slot.map) return undefined;
   try {
-    return createHash('sha256').update(JSON.stringify(loadMap(slot, dir))).digest('hex');
+    return createHash('sha256').update(JSON.stringify(slot.recipe === 'bike' ? loadMap(slot, dir) : loadSetMap(slot, dir))).digest('hex');
   } catch {
     return undefined;
   }
@@ -106,7 +106,7 @@ function staleness(meta: AssetMeta | null, slot: WorldSlot, versions: Record<Rec
   if (!standalone(slot) || !meta?.canon) return 'not installed';
   if (meta.canon.sourceSha !== slot.sha256) return 'installed from another download';
   if (meta.canon.recipeVersion !== versions[slot.recipe]) return 'installed with an older recipe';
-  if (slot.recipe === 'bike' && meta.canon.mapSha !== mapSha(slot, dir)) return 'its map changed since it was installed';
+  if (slot.map && meta.canon.mapSha !== mapSha(slot, dir)) return 'its map changed since it was installed';
   return '';
 }
 
@@ -175,10 +175,11 @@ export async function installWorld(
     }
     const work = await mkdtemp(path.join(tmpdir(), 'shortsmith-world-'));
     try {
-      const map = slot.recipe === 'bike' ? loadMap(slot, opts.worldDir) : null;
+      const map = slot.recipe === 'bike' ? loadMap(slot, opts.worldDir) : slot.map ? loadSetMap(slot, opts.worldDir) : null;
       const res = await runner(slot.recipe, st.file!, map, work);
       const files: Record<string, Buffer> = { 'model.glb': await readFile(res.glb) };
       if (res.rig) files['rig.json'] = Buffer.from(JSON.stringify(res.rig, null, 2));
+      if (res.spots) files['spots.json'] = Buffer.from(JSON.stringify(res.spots, null, 2));
       const meta: AssetMeta = {
         id: slot.id,
         name: slot.title,
@@ -198,7 +199,7 @@ export async function installWorld(
           sourceSha: slot.sha256,
           recipe: slot.recipe,
           recipeVersion: versions[slot.recipe],
-          ...(slot.recipe === 'bike' ? { mapSha: mapSha(slot, opts.worldDir) } : {}),
+          ...(slot.map ? { mapSha: mapSha(slot, opts.worldDir) } : {}),
           credit: { title: slot.title, author: slot.author, source: slot.source, license: slot.license },
         },
       };

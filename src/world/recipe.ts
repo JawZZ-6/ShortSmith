@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { findBlender, NO_BLENDER, runBlender } from '../assets/blender.ts';
 import { ROOT } from '../version.ts';
-import type { BikeMap } from './manifest.ts';
+import type { BikeMap, SetMap, Spot } from './manifest.ts';
 import { BikeRigSchema, type BikeRig } from './rig.ts';
 import type { RiderInput, RiderReport } from './rider.ts';
 
@@ -19,6 +19,8 @@ export interface RecipeResult {
   triangles: number;
   /** The rider recipe's report (clips, bones, height). */
   rider?: RiderReport;
+  /** A set's spots and views, moved with the model (static recipe with a set map). */
+  spots?: Record<string, Spot>;
 }
 
 /**
@@ -28,7 +30,7 @@ export interface RecipeResult {
 export async function runRecipe(
   kind: RecipeKind,
   input: string,
-  map: BikeMap | RiderInput | null,
+  map: BikeMap | SetMap | RiderInput | null,
   outDir: string,
   deps: { exe?: string; timeoutMs?: number } = {},
 ): Promise<RecipeResult> {
@@ -49,5 +51,12 @@ export async function runRecipe(
   }
   const report = JSON.parse(await readFile(path.join(outDir, 'report.json'), 'utf8')) as RiderReport;
   const rig = kind === 'bike' ? BikeRigSchema.parse(JSON.parse(await readFile(path.join(outDir, 'rig.json'), 'utf8'))) : null;
-  return { glb: path.join(outDir, 'model.glb'), rig, triangles: report.triangles, ...(kind === 'rider' ? { rider: report } : {}) };
+  const spotsRaw = kind === 'static' ? await readFile(path.join(outDir, 'spots.json'), 'utf8').catch(() => null) : null;
+  return {
+    glb: path.join(outDir, 'model.glb'),
+    rig,
+    triangles: report.triangles,
+    ...(kind === 'rider' ? { rider: report } : {}),
+    ...(spotsRaw ? { spots: JSON.parse(spotsRaw) as Record<string, Spot> } : {}),
+  };
 }

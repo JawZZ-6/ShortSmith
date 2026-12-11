@@ -22,10 +22,11 @@ const RIG = {
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
 let inbox: string;
 let calls: string[];
-const fake: typeof runRecipe = async (kind, input, _map, outDir) => {
+const fake: typeof runRecipe = async (kind, input, map, outDir) => {
   calls.push(`${kind}:${path.basename(input)}`);
   await copyFile(input, path.join(outDir, 'model.glb'));
-  return { glb: path.join(outDir, 'model.glb'), rig: kind === 'bike' ? (RIG as never) : null, triangles: 12 };
+  const spots = (map as { spots?: Record<string, unknown> } | null)?.spots;
+  return { glb: path.join(outDir, 'model.glb'), rig: kind === 'bike' ? (RIG as never) : null, triangles: 12, ...(spots ? { spots: spots as never } : {}) };
 };
 const sha = async (f: string) => createHash('sha256').update(await readFile(f)).digest('hex');
 
@@ -108,6 +109,23 @@ describe('installWorld', () => {
     calls = [];
     expect((await installWorld(inbox, { manifest: m, runner: fake, worldDir })).installed).toEqual(['bike-naked']);
     expect(calls).toEqual(['bike:bike.glb']);
+  });
+
+  it('the garage installs with its spots, and an edited garage map reinstalls it and rewrites spots.json', async () => {
+    const m = WorldManifestSchema.parse({ ...(await manifest()), slots: (await manifest()).slots.map((x) => (x.id === 'garage' ? { ...x, map: 'maps/garage.json' } : x)) });
+    const worldDir = path.join(ws.home, 'world-src');
+    await mkdir(path.join(worldDir, 'maps'), { recursive: true });
+    const src = JSON.parse(await readFile(path.join(import.meta.dirname, '../../world/maps/garage.json'), 'utf8'));
+    await writeFile(path.join(worldDir, 'maps/garage.json'), JSON.stringify(src));
+    await installWorld(inbox, { manifest: m, runner: fake, worldDir, only: ['garage'] });
+    const dir = path.dirname((await readAsset('garage')).modelPath);
+    expect(Object.keys(JSON.parse(await readFile(path.join(dir, 'spots.json'), 'utf8')))).toContain('bay-1');
+    src.spots['bay-1'].headingDeg = 90;
+    await writeFile(path.join(worldDir, 'maps/garage.json'), JSON.stringify(src));
+    expect((await worldStatus(inbox, { manifest: m, worldDir })).find((s) => s.slot === 'garage')!.state).toBe('out-of-date');
+    await installWorld(inbox, { manifest: m, runner: fake, worldDir, only: ['garage'] });
+    const dir2 = path.dirname((await readAsset('garage')).modelPath);
+    expect(JSON.parse(await readFile(path.join(dir2, 'spots.json'), 'utf8'))['bay-1'].headingDeg).toBe(90);
   });
 
   it('a changed file is not installed and the report says why', async () => {

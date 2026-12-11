@@ -50,6 +50,8 @@ meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
 if not meshes:
     fail('the file has no meshes')
 world = {o.name: o.matrix_world.copy() for o in meshes}
+# The node each mesh hangs under in the download: some models name their parts on these (Wheel-F_40 > Object_128).
+PARENT = {o.name: (o.parent.name if o.parent else '') for o in meshes}
 for o in meshes:
     if o.data.users > 1:
         o.data = o.data.copy()
@@ -67,7 +69,138 @@ def tris(objs):
 
 
 def matches(o, pats):
-    return any(re.search(p, o.name, re.IGNORECASE) for p in pats)
+    """A mesh matches a pattern by its own name or by the name of the node it hung under in the download."""
+    names = [o.name, PARENT.get(o.name, '')]
+    return any(re.search(p, n, re.IGNORECASE) for p in pats for n in names if n)
+
+
+def islands(o):
+    """The loose pieces of a mesh, as vertex index arrays. Vertices at the same place count as joined (downloads split
+    them at every UV or normal seam)."""
+    n = len(o.data.vertices)
+    co = np.empty(n * 3)
+    o.data.vertices.foreach_get('co', co)
+    co = co.reshape(n, 3)
+    parent = np.arange(n)
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    ed = np.empty(len(o.data.edges) * 2, dtype=np.int64)
+    o.data.edges.foreach_get('vertices', ed)
+    for a, b in ed.reshape(-1, 2):
+        union(int(a), int(b))
+    key = np.round(co / 1e-5).astype(np.int64)
+    _, inv = np.unique(key, axis=0, return_inverse=True)
+    first = {}
+    for i, k in enumerate(inv.ravel()):
+        if k in first:
+            union(i, first[k])
+        else:
+            first[k] = i
+    roots = np.array([find(i) for i in range(n)])
+    return [np.nonzero(roots == r)[0] for r in np.unique(roots)], co
+
+
+def keep_verts(o, keep, name):
+    """A copy of mesh object o holding only the vertices in keep (and their faces), named name."""
+    import bmesh
+    c = o.copy()
+    c.data = o.data.copy()
+    c.name = name
+    bpy.context.collection.objects.link(c)
+    bm = bmesh.new()
+    bm.from_mesh(c.data)
+    bm.verts.ensure_lookup_table()
+    ks = set(int(i) for i in keep)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in ks], context='VERTS')
+    bm.to_mesh(c.data)
+    bm.free()
+    PARENT[name] = PARENT.get(o.name, '')
+    return c
+
+
+# 1b. Split nodes that hold several parts (models grouped by material): each loose piece whose centre is inside a box
+# becomes <node>@<label>; the rest keeps the node's name.
+for entry in MAP.get('split') or []:
+    targets = [o for o in meshes if matches(o, [entry['node']])]
+    if not targets:
+        fail(f'the split node "{entry["node"]}" matched no part of the model')
+    caught = {label: 0 for label in entry['boxes']}
+    for o in targets:
+        pieces, co = islands(o)
+        to = {}
+        for ids in pieces:
+            p = co[ids]
+            c = (p.min(0) + p.max(0)) / 2
+            g = (c[0], c[2], -c[1])  # Blender -> glTF axes
+            hit = [label for label, boxes in entry['boxes'].items()
+                   if any(all(b[0][i] <= g[i] <= b[1][i] for i in range(3)) for b in boxes)]
+            if len(hit) > 1:
+                fail(f'a piece of {o.name} at ({g[0]:.3f}, {g[1]:.3f}, {g[2]:.3f}) is in the boxes of both {hit[0]} and {hit[1]}: make the boxes not overlap there')
+            if hit:
+                to.setdefault(hit[0], []).append(ids)
+                caught[hit[0]] += 1
+        if not to:
+            continue
+        taken = np.concatenate([np.concatenate(v) for v in to.values()])
+        for label, parts in to.items():
+            meshes.append(keep_verts(o, np.concatenate(parts), f'{o.name}@{label}'))
+        rest = np.setdiff1d(np.arange(len(o.data.vertices)), taken)
+        if len(rest):
+            meshes.append(keep_verts(o, rest, o.name + '@rest'))
+            # The remainder keeps the node's own name.
+        meshes.remove(o)
+        name = o.name
+        bpy.data.objects.remove(o, do_unlink=True)
+        if len(rest):
+            meshes[-1].name = name
+    for label, n in caught.items():
+        if n == 0:
+            fail(f'the split box "{label}" on "{entry["node"]}" caught no piece: check its corners (glTF axes of the download)')
+
+
+# 1c. Logos printed in textures: fill the rectangle with the colour around it, in the base-colour image only.
+def base_image(mat):
+    if not mat or not mat.node_tree:
+        return None
+    for n in mat.node_tree.nodes:
+        if n.type == 'BSDF_PRINCIPLED':
+            inp = n.inputs['Base Color']
+            if inp.is_linked and inp.links[0].from_node.type == 'TEX_IMAGE':
+                return inp.links[0].from_node.image
+    return None
+
+
+for lp in MAP.get('logoPaint') or []:
+    mat = bpy.data.materials.get(lp['material'])
+    img = base_image(mat)
+    if img is None:
+        fail(f'logoPaint: the material "{lp["material"]}" has no base-colour image')
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[::-1]  # rows from the top, like the map's uv
+    u0, v0, u1, v1 = lp['uv']
+    x0, x1 = int(math.floor(u0 * w)), int(math.ceil(u1 * w))
+    y0, y1 = int(math.floor(v0 * h)), int(math.ceil(v1 * h))
+    ring = 4
+    outer = px[max(0, y0 - ring):min(h, y1 + ring), max(0, x0 - ring):min(w, x1 + ring)]
+    mask = np.ones(outer.shape[:2], bool)
+    mask[(y0 - max(0, y0 - ring)):(y0 - max(0, y0 - ring)) + (y1 - y0), (x0 - max(0, x0 - ring)):(x0 - max(0, x0 - ring)) + (x1 - x0)] = False
+    fill = np.median(outer[mask], axis=0) if mask.any() else np.array([0.5, 0.5, 0.5, 1.0])
+    px[y0:y1, x0:x1] = fill
+    img.pixels.foreach_set(px[::-1].ravel())
+    img.update()
+    img.pack()
 
 
 # 2. Logos go first.
@@ -290,6 +423,8 @@ rig = {
     'groups': sorted(empties.keys()),
     'maxLeanDeg': MAP.get('maxLeanDeg', 50),
 }
+if MAP.get('steerLockDeg'):
+    rig['steerLockDeg'] = MAP['steerLockDeg']
 if MAP.get('physics'):
     rig['physics'] = MAP['physics']
 json.dump(rig, open(os.path.join(OUT, 'rig.json'), 'w', encoding='utf-8'), indent=2)

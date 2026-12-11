@@ -1,9 +1,14 @@
 # Builds test/fixtures/world/toy-bike.glb under Blender (or the bpy module): a crude bike at twice real size whose parts
 # carry Sketchfab-style names, facing glTF +X, lifted 0.5 m off the ground, with a logo plane the recipe must delete.
-# Run: blender --background --factory-startup --python scripts/make-toy-bike.py -- <out.glb>
+# With --fused it builds toy-fused.glb instead, shaped like a download grouped by material: both wheels, the frame and
+# the swingarm in one mesh ('body_Paint_0'), the fork tubes named Object_N under a parent node 'Forks_9', and a tank
+# texture with a red logo square at uv [0.25, 0.25, 0.5, 0.5] (from the image's top-left).
+# Run: blender --background --factory-startup --python scripts/make-toy-bike.py -- <out.glb> [--fused]
 import sys, math, bpy
 
-out = sys.argv[sys.argv.index('--') + 1]
+args = sys.argv[sys.argv.index('--') + 1:]
+out = args[0]
+FUSED = '--fused' in args
 bpy.ops.wm.read_factory_settings(use_empty=True)
 LIFT = 0.5
 R = 0.6  # wheel radius (toy scale 2x)
@@ -67,6 +72,38 @@ for name, y in (('peg_Aluminum_0', 0.35), ('peg.001_Aluminum_0', -0.35)):
     named(name)
 bpy.ops.mesh.primitive_plane_add(size=0.3, location=(0.5, -0.21, R + LIFT + 0.6), rotation=(math.pi / 2, 0, 0))
 named('logo_Decal_0')
+
+if FUSED:
+    objs = bpy.data.objects
+    bpy.ops.object.select_all(action='DESELECT')
+    for n in ('front tire surface_Rubber_0', 'front rim_Aluminum_0', 'rear tire surface_Rubber_0', 'rear rim_Aluminum_0', 'frame_Paint_0', 'swingarm_Aluminum_0'):
+        objs[n].select_set(True)
+    bpy.context.view_layer.objects.active = objs['frame_Paint_0']
+    bpy.ops.object.join()
+    named('body_Paint_0')
+    forks = bpy.data.objects.new('Forks_9', None)
+    bpy.context.collection.objects.link(forks)
+    for i, n in enumerate(('fork_tube_L_Chrome_0', 'fork_tube.002_Chrome_0')):
+        o = objs[n]
+        o.name = f'Object_{24 + i}'
+        o.parent = forks
+    # A 64 px base-colour image: grey with a red square (the logo) at uv [0.25, 0.25, 0.5, 0.5] from the top-left.
+    img = bpy.data.images.new('tank_print', 64, 64)
+    px = []
+    for row in range(64):  # Blender rows start at the bottom
+        for col in range(64):
+            top = 63 - row
+            red = 16 <= col < 32 and 16 <= top < 32
+            px += [0.8, 0.05, 0.05, 1.0] if red else [0.35, 0.35, 0.35, 1.0]
+    img.pixels = px
+    img.pack()
+    mat = bpy.data.materials.new('Tank')
+    mat.use_nodes = True
+    tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = img
+    mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    objs['tank_Paint_0'].data.materials.clear()
+    objs['tank_Paint_0'].data.materials.append(mat)
 
 for ob in bpy.context.scene.objects:
     ob.select_set(True)

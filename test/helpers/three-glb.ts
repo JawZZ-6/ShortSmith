@@ -2,10 +2,39 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-/** Loads a .glb (no textures) with three.js in Node and returns its scene with world matrices updated. */
+/** The GLB with its textures dropped (three.js cannot decode images in Node; the geometry is all the tests read). */
+function withoutTextures(buf: Buffer): Buffer {
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  if (!json.textures && !json.images) return buf;
+  delete json.textures;
+  delete json.images;
+  delete json.samplers;
+  for (const m of json.materials ?? []) {
+    for (const k of ['normalTexture', 'occlusionTexture', 'emissiveTexture']) delete m[k];
+    if (m.pbrMetallicRoughness) {
+      delete m.pbrMetallicRoughness.baseColorTexture;
+      delete m.pbrMetallicRoughness.metallicRoughnessTexture;
+    }
+    delete m.extensions;
+  }
+  let text = Buffer.from(JSON.stringify(json), 'utf8');
+  const pad = (4 - (text.length % 4)) % 4;
+  text = Buffer.concat([text, Buffer.alloc(pad, 0x20)]);
+  const rest = buf.subarray(20 + jsonLen);
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + text.length + rest.length, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, text, rest]);
+}
+
+/** Loads a .glb with three.js in Node (textures dropped) and returns its scene with world matrices updated. */
 export async function loadGlbScene(file: string): Promise<THREE.Object3D> {
-  const buf = await readFile(file);
-  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const buf = withoutTextures(await readFile(file));
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
   const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) => new GLTFLoader().parse(ab, '', resolve as never, reject));
   gltf.scene.updateMatrixWorld(true);
   return gltf.scene;

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later  (runs inside Blender, whose Python API is GPL)
 #
 # Static prep recipe (J's world design 2026-12-11, section 2) for sets, places, props, engines and gear: bakes the
-# transforms, deletes logo parts named in the map (if any), stands the model on the ground (lowest point y = 0) with its
-# footprint centred on the origin, and caps textures at 2048 px. Never adds geometry. Writes model.glb and report.json.
+# transforms, deletes logo parts named in the map (if any), stands the model on the ground (lowest point y = 0, or a
+# set's floor top) with its footprint centred on the origin, paints branded labels plain, moves a set's spots with it
+# (spots.json), and caps textures at 2048 px. Never adds geometry. Writes model.glb and report.json.
 #
 # Run: blender --background --factory-startup --python static.py -- <input.glb> <map.json> <out dir>
 import json
@@ -39,11 +40,54 @@ for o in [o for o in meshes if any(re.search(p, o.name, re.IGNORECASE) for p in 
     meshes.remove(o)
     bpy.data.objects.remove(o, do_unlink=True)
 
-lo = Vector((min(v.co[i] for o in meshes for v in o.data.vertices) for i in range(3)))
-hi = Vector((max(v.co[i] for o in meshes for v in o.data.vertices) for i in range(3)))
-shift = Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)))  # Blender is Z-up
+# Sets (the garage) name their floor: its top goes to y 0 and its footprint's middle to the origin. Anything else stands
+# on its lowest point with its whole footprint centred.
+floor = [o for o in meshes if any(re.search(p, o.name, re.IGNORECASE) for p in MAP.get('floor', []))]
+if MAP.get('floor') and not floor:
+    print('RECIPE_ERROR: the map\'s floor patterns matched no part of the model')
+    sys.exit(1)
+base = floor or meshes
+lo = Vector((min(v.co[i] for o in base for v in o.data.vertices) for i in range(3)))
+hi = Vector((max(v.co[i] for o in base for v in o.data.vertices) for i in range(3)))
+move = Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -(hi.z if floor else lo.z)))  # Blender is Z-up
+shift = Matrix.Translation(move)
 for o in meshes:
     o.data.transform(shift)
+
+# Printed labels and posters painted one plain colour: the base-colour image is unhooked and the colour set.
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+for name, hexcol in (MAP.get('repaint') or {}).items():
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        print(f'RECIPE_ERROR: repaint: the model has no material "{name}"')
+        sys.exit(1)
+    rgb = [srgb_to_linear(int(hexcol[i:i + 2], 16) / 255) for i in (1, 3, 5)]
+    for n in mat.node_tree.nodes if mat.node_tree else []:
+        if n.type == 'BSDF_PRINCIPLED':
+            inp = n.inputs['Base Color']
+            for link in list(inp.links):
+                mat.node_tree.links.remove(link)
+            inp.default_value = (*rgb, 1.0)
+
+# Spots and views move with the model (glTF axes: Blender (x, y, z) is glTF (x, z, -y)).
+gmove = (move.x, move.z, -move.y)
+
+
+def moved(p):
+    return [round(p[i] + gmove[i], 4) for i in range(3)]
+
+
+if MAP.get('spots'):
+    spots = {}
+    for sid, sp in MAP['spots'].items():
+        out = dict(sp)
+        out['at'] = moved(sp['at'])
+        out['views'] = {k: {'eye': moved(v['eye']), 'look': moved(v['look']), 'fovDeg': v['fovDeg']} for k, v in sp['views'].items()}
+        spots[sid] = out
+    json.dump(spots, open(os.path.join(OUT, 'spots.json'), 'w', encoding='utf-8'), indent=2)
 
 for img in bpy.data.images:
     if img.size[0] and max(img.size) > TEXTURE_CAP:
