@@ -221,6 +221,7 @@ export function revealOpacity(m: THREE.Material): number {
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 const grey = new THREE.Color();
+const tint = new THREE.Color();
 
 /** Applies colours, glows, planes and helpers (call after every object is posed). */
 export function applyReveals(): void {
@@ -266,6 +267,8 @@ export function applyReveals(): void {
           if (!isStd(mat)) continue;
           mat.emissive.set(r.color ?? ACCENT);
           mat.emissiveIntensity = amount * pulse;
+          // Tint the metal itself too, or bright studio reflections wash the glow out to a pastel.
+          mat.color.lerp(tint.set(r.color ?? ACCENT), 0.7 * amount * pulse);
         }
       }
     }

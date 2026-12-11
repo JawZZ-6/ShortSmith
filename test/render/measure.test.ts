@@ -32,7 +32,7 @@ describe('measure', () => {
     expect(e.box[2]).toBeGreaterThan(e.box[0]);
     expect(e.box[3]).toBeGreaterThan(e.box[1]);
     expect(e.triangles).toBeGreaterThan(10000);
-    expect(e.textured).toBe(false);
+    expect(e.textured).toBe(true); // the kit wears its downloaded CC0 textures
     expect(e.detail).toBeGreaterThan(0);
     expect(e.lumP95).toBeGreaterThan(e.lumP05);
     expect(s.subjectShare).toBeCloseTo(e.share, 3);
