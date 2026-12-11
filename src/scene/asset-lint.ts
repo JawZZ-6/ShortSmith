@@ -20,6 +20,7 @@ const HERO_MIN_TRIANGLES = 1500;
 
 function aimOf(c: CameraShot): string | [number, number, number] {
   if (c.type === 'static' || c.type === 'dolly') return c.lookAt;
+  if (c.type === 'frame') return c.object;
   return c.target;
 }
 

@@ -13,7 +13,7 @@ export interface MotionWarning {
 
 /** A shot that does not move: a static shot without push or handheld. */
 function isStill(c: CameraShot): boolean {
-  return c.type === 'static' && !c.push && !c.handheld;
+  return (c.type === 'static' || c.type === 'frame') && !c.push && !c.handheld;
 }
 
 const SLIDESHOW_SHARE = 0.35;

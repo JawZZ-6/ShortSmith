@@ -83,7 +83,7 @@ export interface CaptionStyle {
   placement?: 'lower' | 'center' | 'upper';
   size?: number;
 }
-const PLACEMENT_Y = { lower: 0.7, center: 0.5, upper: 0.22 } as const;
+export const PLACEMENT_Y = { lower: 0.7, center: 0.5, upper: 0.22 } as const;
 
 interface CaptionLayout {
   c: ActiveCaption;

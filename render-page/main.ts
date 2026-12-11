@@ -27,7 +27,8 @@ import { createEffect, type Effect } from './effects.ts';
 import { activeAttach, attachOrder, sanitizeNodeName } from '../src/runtime/attach-pose.ts';
 import type { Scene, Vec3, Word } from '../src/scene/schema.ts';
 import type { PhysicsBake } from '../src/physics/track.ts';
-import { CAPTION_FONT_FAMILY, captionBox, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
+import { CAPTION_FONT_FAMILY, PLACEMENT_Y, captionBox, drawCaptions, groupWords, type CaptionLine } from './captions.ts';
+import { fitFrame } from '../src/runtime/frame-shot.ts';
 import { measureFrame } from './measure.ts';
 import type { FrameStats } from '../src/gate/types.ts';
 
@@ -319,9 +320,59 @@ async function load(
     noBlur: opts.noBlur ?? false,
     holdOrder: attachOrder(scene),
   };
+  resolveFrameShots();
   // Compile shaders up front so the first captured frame is not special.
   renderer.compile(three, camera);
   return { webglRenderer: webglRendererName(renderer) };
+}
+
+const MAX_FIT_POINTS = 60_000;
+
+/** World points of an object as posed now (sampled), for fitting a frame shot. */
+function worldPoints(root: THREE.Object3D): Vec3[] {
+  root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  let total = 0;
+  root.traverse((n) => {
+    const m = n as THREE.Mesh;
+    if (m.isMesh && !n.userData.revealHelper && m.geometry.attributes.position) {
+      meshes.push(m);
+      total += m.geometry.attributes.position.count;
+    }
+  });
+  const stride = Math.max(1, Math.ceil(total / MAX_FIT_POINTS));
+  const out: Vec3[] = [];
+  const v = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += stride) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      out.push([v.x, v.y, v.z]);
+    }
+  }
+  if (!out.length) {
+    const b = new THREE.Box3().setFromObject(root);
+    if (!b.isEmpty()) for (let k = 0; k < 8; k++) out.push([k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z]);
+  }
+  return out;
+}
+
+/** Turns each frame shot into a static shot that fills the frame with its object, posed at the shot's start. */
+function resolveFrameShots(): void {
+  const r = rt!;
+  if (!r.scene.camera.some((c) => c.type === 'frame')) return;
+  const { width, height } = r.scene.format;
+  const camera = r.scene.camera.map((c) => {
+    if (c.type !== 'frame') return c;
+    const o = r.objects.get(c.object);
+    if (!o) throw new Error(`camera shot "${c.shot}" frames "${c.object}", which is not in the scene`);
+    applyState(c.from);
+    const captionY = c.clearCaptions && r.captions.length ? PLACEMENT_Y[r.scene.captions?.placement ?? 'lower'] : undefined;
+    const fit = fitFrame({ points: worldPoints(o.root), angle: c.angle, elevation: c.elevation, fov: c.fov, aspect: width / height, fill: c.fill, captionY });
+    const { object: _o, fill: _f, angle: _a, elevation: _e, clearCaptions: _c, ...rest } = c;
+    return { ...rest, type: 'static' as const, position: fit.position, lookAt: fit.lookAt };
+  });
+  r.scene = { ...r.scene, camera };
 }
 
 /** Poses every object and the camera for time t. */

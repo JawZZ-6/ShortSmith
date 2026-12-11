@@ -290,6 +290,7 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
       add(`${p}.to`, `last shot "${c.shot}" ends at ${c.to}s but the video lasts ${duration}s`);
     }
     if (c.type === 'static' || c.type === 'dolly') checkTarget(`${p}.lookAt`, c.lookAt);
+    else if (c.type === 'frame') checkTarget(`${p}.object`, c.object);
     else checkTarget(`${p}.target`, c.target);
   });
 

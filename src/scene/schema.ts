@@ -146,6 +146,22 @@ export const CameraShotSchema = z.discriminatedUnion('type', [
     ease: Ease.default('inOut'),
   }),
   z.strictObject({ ...shotBase, type: z.literal('follow'), target: z.string().min(1), offset: Vec3, fov: fov.default(35) }),
+  /**
+   * The camera frames an object by itself (design 2026-12-10 quality gate §7): it fills `fill` of the frame's height (and
+   * at most 90% of its width), seen from `angle` (degrees about Y, 0 = from +Z) and `elevation` degrees up, centred in the
+   * frame, or in the free band above or below the captions when clearCaptions. push drifts in as on a static shot.
+   */
+  z.strictObject({
+    ...shotBase,
+    type: z.literal('frame'),
+    object: z.string().min(1),
+    fill: z.number().min(0.3).max(0.95).default(0.7),
+    angle: z.number().finite().default(25),
+    elevation: z.number().min(-60).max(80).default(12),
+    clearCaptions: z.boolean().default(true),
+    fov: fov.default(30),
+    push: z.number().min(-0.5).max(0.5).optional(),
+  }),
   z.strictObject({
     ...shotBase,
     type: z.literal('crane'),

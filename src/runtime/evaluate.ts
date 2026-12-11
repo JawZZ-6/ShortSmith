@@ -359,6 +359,14 @@ function shotCamera(
       target = resolve(c.target);
       position = objectPos(c.target).add(new Vector3(...c.offset));
       break;
+    case 'frame': {
+      // Resolved into a static shot by the render page (it needs the model's geometry); elsewhere, a rough stand-in.
+      target = resolve(c.object);
+      const a = MathUtils.degToRad(c.angle);
+      const e = MathUtils.degToRad(c.elevation);
+      position = target.clone().add(new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(1.5));
+      break;
+    }
     case 'crane': {
       target = resolve(c.target);
       const h = lerp(c.fromHeight, c.toHeight, progress(c.ease, t, c.from, c.to));
