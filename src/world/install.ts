@@ -27,31 +27,46 @@ async function installedBikes(): Promise<string[]> {
   return (await listAssets()).filter((m) => m.canon?.recipe === 'bike').map((m) => m.canon!.slot).sort();
 }
 
-/** The rider's state: installed and fitted to every installed bike, out of date, or waiting for his gear. */
-async function riderStatus(slot: WorldSlot, manifest: WorldManifest, scan: SlotStatus[], versions: Record<RecipeKind, string>): Promise<WorldSlotReport> {
+/** What J would be fitted to now: each installed bike's download and recipe, and each gear download, by slot id. */
+async function riderFit(slot: WorldSlot, manifest: WorldManifest): Promise<Record<string, string>> {
+  const fit: Record<string, string> = {};
+  for (const m of await listAssets()) if (m.canon?.recipe === 'bike') fit[m.canon.slot] = `${m.canon.sourceSha}:${m.canon.recipeVersion}`;
+  for (const id of [slot.gear!.helmet, slot.gear!.boots]) fit[id] = manifest.slots.find((x) => x.id === id)?.sha256 ?? '';
+  return fit;
+}
+
+type RiderReport = WorldSlotReport & { needsGear?: boolean };
+
+/** The rider's state: installed and fitted to every installed bike and his gear, out of date, or waiting for his gear. */
+async function riderStatus(slot: WorldSlot, manifest: WorldManifest, scan: SlotStatus[], versions: Record<RecipeKind, string>): Promise<RiderReport> {
   const meta = await findCanon(slot.id);
   const bikes = await installedBikes();
   const gearMissing = [slot.gear!.helmet, slot.gear!.boots]
     .map((id) => ({ g: manifest.slots.find((x) => x.id === id), s: scan.find((x) => x.slot === id) }))
     .filter(({ s }) => s?.state !== 'ready');
   const name = `J (${slot.title})`;
-  if (meta?.canon && meta.canon.recipeVersion === versions.rider && meta.canon.sourceSha === slot.commit) {
-    const have = meta.canon.bikes ?? [];
-    const added = bikes.filter((b) => !have.includes(b));
-    if (!added.length && have.every((b) => bikes.includes(b))) return { slot: slot.id, state: 'installed', assetId: meta.id, message: `${name}: installed, fitted to ${have.join(', ') || 'no bike yet'}` };
-    const titles = added.map((b) => manifest.slots.find((x) => x.id === b)?.title ?? b);
-    return {
-      slot: slot.id,
-      state: 'out-of-date',
-      assetId: meta.id,
-      message: `${name}: installed before ${titles.join(', ') || 'a bike was removed'}${titles.length ? ' was added' : ''}; run world_install again to fit him to every bike`,
-    };
+  const title = (id: string) => manifest.slots.find((x) => x.id === id)?.title ?? id;
+  let why = '';
+  if (meta?.canon) {
+    if (meta.canon.recipeVersion !== versions.rider || meta.canon.sourceSha !== slot.commit) why = 'installed with an older recipe';
+    else {
+      const have = meta.canon.fit ?? {};
+      const now = await riderFit(slot, manifest);
+      const added = bikes.filter((b) => !(b in have));
+      const removed = Object.keys(have).filter((k) => !(k in now));
+      const changed = Object.keys(now).filter((k) => k in have && have[k] !== now[k]);
+      if (!meta.canon.fit) why = 'fitted by an older install';
+      else if (added.length) why = `installed before ${added.map(title).join(', ')} was added`;
+      else if (removed.length) why = `fitted to ${removed.map(title).join(', ')}, which is no longer installed`;
+      else if (changed.length) why = `fitted to an older copy of ${changed.map(title).join(', ')}`;
+      else return { slot: slot.id, state: 'installed', assetId: meta.id, message: `${name}: installed, fitted to ${bikes.map(title).join(', ') || 'no bike yet'}` };
+    }
   }
   if (gearMissing.length) {
     const what = gearMissing.map(({ g, s }) => (s ? s.message : `"${g?.title ?? '?'}"`)).join('; ');
-    return { slot: slot.id, state: meta ? 'out-of-date' : 'missing', assetId: meta?.id, message: `${name} needs his gear in the inbox first: ${what}` };
+    return { slot: slot.id, state: meta ? 'out-of-date' : 'missing', assetId: meta?.id, needsGear: true, message: `${name}${why ? ` ${why};` : ''} needs his gear in the inbox first: ${what}` };
   }
-  return { slot: slot.id, state: meta ? 'out-of-date' : 'ready', assetId: meta?.id, message: meta ? `${name}: installed with an older recipe; run world_install again` : `${name}: ready to install` };
+  return { slot: slot.id, state: meta ? 'out-of-date' : 'ready', assetId: meta?.id, message: meta ? `${name}: ${why}; run world_install again to fit him` : `${name}: ready to install` };
 }
 
 export type WorldState = 'installed' | 'out-of-date' | SlotStatus['state'];
@@ -186,7 +201,7 @@ export async function installWorld(
       rep.upToDate.push(slot.id);
       continue;
     }
-    if (st.state === 'missing' || /needs his gear/.test(st.message)) {
+    if (st.state === 'missing' || st.needsGear) {
       rep.problems.push({ slot: slot.id, message: st.message });
       continue;
     }
@@ -221,7 +236,11 @@ async function installRider(
   if (!body || !idle || !walk) throw new Error(`The ${slot.id} slot does not pin a body, an idle and a walk file.`);
   const bikes: Record<string, BikeRig> = {};
   for (const id of await installedBikes()) bikes[id] = BikeRigSchema.parse(JSON.parse(await readFile(path.join(assetDir(id), 'rig.json'), 'utf8')));
-  const gearFile = (id: string) => scan.find((x) => x.slot === id)!.file!;
+  const gearFile = (id: string) => {
+    const s = scan.find((x) => x.slot === id);
+    if (s?.state !== 'ready' || !s.file) throw new Error(`J needs "${manifest.slots.find((x) => x.id === id)?.title ?? id}" in the inbox first`);
+    return s.file;
+  };
   const input: RiderInput = {
     textures: {
       bodyColor: pick(files, /_body_color\./),
@@ -264,6 +283,7 @@ async function installRider(
         recipe: 'rider',
         recipeVersion: versions.rider,
         bikes: Object.keys(bikes).sort(),
+        fit: await riderFit(slot, manifest),
         credit: { title: slot.title, author: slot.author, source: slot.source, license: slot.license },
         gear: gearCredits.map((g) => ({ title: g.title, author: g.author, source: g.source, license: g.license })),
       },

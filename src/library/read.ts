@@ -34,6 +34,8 @@ export const AssetMetaSchema = z.object({
       recipeVersion: z.string(),
       /** Rider: the bikes his riding clips were fitted to. */
       bikes: z.array(z.string()).optional(),
+      /** Rider: what he was fitted to, slot id -> stamp (a bike's download sha and recipe version, a gear download's sha). */
+      fit: z.record(z.string(), z.string()).optional(),
       credit: z.object({ title: z.string(), author: z.string(), source: z.string(), license: z.string() }),
       /** Rider: the downloads he wears (helmet, boots), credited with him. */
       gear: z.array(z.object({ title: z.string(), author: z.string(), source: z.string(), license: z.string() })).optional(),

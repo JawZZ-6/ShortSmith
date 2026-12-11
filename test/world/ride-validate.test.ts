@@ -61,6 +61,12 @@ describe('riding J on a bike', () => {
     expect(await errs(scene({ attach: [{ to: 'moto', from: 0, offset: [0, 0.1, 0] }] }))).toMatch(/J sits on moto by his riding clip: remove node, childNode, offset and rotation from the hold/);
   });
 
+  it('refuses a riding clip that plays after the bike lets J go, or with no bike holding him', async () => {
+    expect(await errs(scene({ attach: [{ to: 'moto', from: 0, until: 3 }] }))).toMatch(/J plays ride-bike-naked-neutral from 3s to 4s while no bike-naked holds him/);
+    expect(await errs(scene({ attach: undefined }))).toMatch(/J plays ride-bike-naked-neutral from 0s to 4s while no bike-naked holds him/);
+    expect(await errs(scene({ attach: [{ to: 'moto', from: 0, until: 3 }], animation: { clip: 'ride-bike-naked-neutral', then: [{ clip: 'idle', at: 3 }] } }))).not.toMatch(/J plays/);
+  });
+
   it("refuses anyone else on a J's-world bike", async () => {
     expect(await errs(scene({ asset: 'lib:box-01', animation: undefined }))).toMatch(/only J rides J's bikes: use lib:j/);
   });

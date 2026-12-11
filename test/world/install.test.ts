@@ -204,6 +204,40 @@ describe('installWorld', () => {
       expect(Object.keys(riderInputs.at(-1)!.bikes as object).sort()).toEqual(['bike-naked', 'bike-supermoto']);
     });
 
+    it('j out of date with his helmet gone from the inbox names it and runs nothing', async () => {
+      await installWorld(inbox, { manifest: await jManifest(), runner, fetchRider });
+      await writeGlb(path.join(inbox, 'varg.glb'), { extras: sketchfabExtras(BIKE2), nodes: ['frame2'] });
+      const m = await jManifest(true);
+      await installWorld(inbox, { manifest: m, runner, fetchRider, only: ['bike-supermoto'] });
+      await rm(path.join(inbox, 'helmet.glb'));
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider });
+      expect(rep.installed).toEqual([]);
+      expect(rep.problems.find((p) => p.slot === 'j')!.message).toMatch(/Alpinestars Supertech R10/);
+      expect(riderInputs).toHaveLength(1);
+    });
+
+    it('j is out of date after his bike is reinstalled with a newer recipe', async () => {
+      const m = await jManifest();
+      await installWorld(inbox, { manifest: m, runner, fetchRider });
+      const v2 = { ...RECIPE_VERSION, bike: RECIPE_VERSION.bike + '-next' };
+      await installWorld(inbox, { manifest: m, runner, fetchRider, versions: v2, only: ['bike-naked'] });
+      const j = (await worldStatus(inbox, { manifest: m, versions: v2 })).find((s) => s.slot === 'j')!;
+      expect(j.state).toBe('out-of-date');
+      expect(j.message).toMatch(/Three Cylinder Naked Street Bike/);
+      const rep = await installWorld(inbox, { manifest: m, runner, fetchRider, versions: v2 });
+      expect(rep.installed).toEqual(['j']);
+      expect((await worldStatus(inbox, { manifest: m, versions: v2 })).find((s) => s.slot === 'j')!.state).toBe('installed');
+    });
+
+    it('j is out of date when his boots download changes', async () => {
+      await installWorld(inbox, { manifest: await jManifest(), runner, fetchRider });
+      await writeGlb(path.join(inbox, 'boot.glb'), { extras: sketchfabExtras(BOOTS), nodes: ['boot', 'lace'] });
+      const m = await jManifest();
+      const j = (await worldStatus(inbox, { manifest: m })).find((s) => s.slot === 'j')!;
+      expect(j.state).toBe('out-of-date');
+      expect(j.message).toMatch(/motorcycle racing boot/);
+    });
+
     it('j without the helmet download names it and installs nothing', async () => {
       await rm(path.join(inbox, 'helmet.glb'));
       const m = await jManifest();

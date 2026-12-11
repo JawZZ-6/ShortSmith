@@ -50,5 +50,32 @@ export async function checkRides(scene: Scene): Promise<Issue[]> {
       }
     }
   }
+  // A riding clip sits J on a seat: it only plays while that bike holds him, never in mid-air.
+  const fmt = (t: number) => `${+t.toFixed(2)}s`;
+  for (const [i, o] of scene.objects.entries()) {
+    const a = o.animation;
+    if (!a || (await canon(o.asset))?.recipe !== 'rider') continue;
+    const segs = [{ clip: a.clip, at: 0 }, ...(a.then ?? [])];
+    for (const [k, seg] of segs.entries()) {
+      const m = /^ride-(.+)-(neutral|tuck|footdown)$/.exec(seg.clip);
+      if (!m) continue;
+      const end = Math.min(segs[k + 1]?.at ?? duration, duration);
+      if (end <= seg.at) continue;
+      const holders: { from: number; until: number }[] = [];
+      for (const h of o.attach ?? []) {
+        const bike = scene.objects.find((x) => x.id === h.to);
+        if (bike?.bike && (await canon(bike.asset))?.slot === m[1]) holders.push({ from: h.from, until: h.until ?? Infinity });
+      }
+      // The first moment inside [seg.at, end) that no hold covers.
+      let t = seg.at;
+      for (let moved = true; moved && t < end; ) {
+        moved = false;
+        for (const h of holders) if (h.from <= t + 1e-6 && h.until > t + 1e-6) { t = h.until; moved = true; }
+      }
+      if (t < end - 1e-6) {
+        out.push({ path: `objects[${i}].animation`, message: `J plays ${seg.clip} from ${fmt(t)} to ${fmt(end)} while no ${m[1]} holds him: hold him with attach on that bike, or switch to idle or walk` });
+      }
+    }
+  }
   return out;
 }
