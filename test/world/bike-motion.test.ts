@@ -7,7 +7,7 @@ const rig: BikeRig = {
   wheelbaseM: 1.43, wheelRadiusFront: 0.3, wheelRadiusRear: 0.3, axleFront: [0, 0.3, -0.715], axleRear: [0, 0.3, 0.715],
   steerAxis: { origin: [0, 0.9, -0.45], dir: [0, 0.91, 0.42] }, swingarmPivot: [0, 0.38, 0.16], forkTravelM: 0.12,
   points: { seat: [0, 0.82, 0.3], gripLeft: [-0.35, 1.05, -0.3], gripRight: [0.35, 1.05, -0.3], pegLeft: [-0.27, 0.32, 0.27], pegRight: [0.27, 0.32, 0.27] },
-  groups: [], maxLeanDeg: 50,
+  groups: [], maxLeanDeg: 50, steerLockDeg: 35,
 };
 const G = 9.81;
 
@@ -79,7 +79,7 @@ describe('bike motion', () => {
   it('accelerating squats the rear: nose up', () => {
     const s = bikeState(rig, { path: [[0, 0, 0], [0, 0, -100]], speed: [{ t: 0, kmh: 0 }, { t: 3, kmh: 60 }] }, 1.5);
     expect(s.pitch).toBeLessThan(0);
-    expect(s.forkCompression).toBe(0);
+    expect(s.forkCompression).toBeLessThan(0); // the fork extends so the front tyre stays down
   });
 
   it('parked: speed 0 gives no NaN and the bike stands upright', () => {
@@ -98,5 +98,28 @@ describe('bike motion', () => {
     const s = bikeState(rig, { path: [[0, 0, 0], [0, 0, -10]], speed: [{ t: 0, kmh: 36 }] }, 5);
     expect(s.position[2]).toBeCloseTo(-10, 3);
     expect(s.wheelFront).toBeCloseTo(10 / 0.3, 3);
+  });
+
+  it('reaching the end of the path stops the bike upright, without steering (skill example)', () => {
+    const b = { path: [[0, 0, 0], [0, 0, -20], [8, 0, -32], [20, 0, -34]] as [number, number, number][], speed: [{ t: 0, kmh: 0 }, { t: 3, kmh: 45 }, { t: 5, kmh: 30 }] };
+    for (const t of [7, 10]) {
+      const s = bikeState(rig, b, t);
+      expect(s.speed).toBe(0);
+      expect(Math.abs(s.lean)).toBeLessThan(1e-9);
+      expect(Math.abs(s.steer)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('steering stops at the lock (35° unless the rig says otherwise)', () => {
+    const b = { path: [[0, 0, 0], [0, 0, -3], [3, 0, -3]] as [number, number, number][], speed: [{ t: 0, kmh: 15 }] };
+    let worst = 0;
+    let clamped = false;
+    for (let t = 0; t < 1.2; t += 0.05) {
+      const s = bikeState(rig, b, t);
+      worst = Math.max(worst, Math.abs(s.steer));
+      clamped ||= s.steerClamped;
+    }
+    expect(worst).toBeLessThanOrEqual((35 * Math.PI) / 180 + 1e-9);
+    expect(clamped).toBe(true);
   });
 });

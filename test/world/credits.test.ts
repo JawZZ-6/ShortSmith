@@ -54,4 +54,17 @@ describe('credits for canon assets', () => {
     expect(await writeCredits(id2, scene(['lib:box-01']))).toBeNull();
     expect(existsSync(path.join(projectDir(id2), 'out', 'credits.txt'))).toBe(false);
   });
+
+  it('also credits a non-canon CC BY model (e.g. from Poly Pizza), but not CC0 ones', async () => {
+    const dir = path.join(ws.home, 'library', 'cone-01');
+    await cp(path.join(ws.home, 'library', 'box-01'), dir, { recursive: true });
+    const meta = JSON.parse(await readFile(path.join(dir, 'meta.json'), 'utf8'));
+    Object.assign(meta, { id: 'cone-01', name: 'Traffic cone', license: 'CC-BY-4.0: "Traffic Cone" by Jo Maker (https://poly.pizza/m/abc)' });
+    await writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
+    const text = await creditsText(scene(['lib:cone-01', 'lib:box-01']));
+    expect(text).toContain('"Traffic Cone" by Jo Maker');
+    expect(text).toContain('https://poly.pizza/m/abc');
+    expect(text).toContain('Licensed under CC BY 4.0');
+    expect(text).not.toMatch(/box/i);
+  });
 });

@@ -6,15 +6,25 @@ import { assetIdOf, type Scene } from '../scene/schema.ts';
 
 const LICENSE_NAMES: Record<string, string> = { 'CC-BY-4.0': 'CC BY 4.0', 'CC0-1.0': 'CC0 1.0' };
 
-/** Credits for the J's-world (canon) models a scene uses, ready to paste into the video description; "" if none. */
+/** Credits for the J's-world (canon) models and any other CC BY models a scene uses, ready to paste into the video description; "" if none. */
 export async function creditsText(scene: Scene): Promise<string> {
   const ids = [...new Set(scene.objects.map((o) => o.asset).filter((a): a is string => !!a).map(assetIdOf))];
   const blocks: string[] = [];
   for (const id of ids) {
     const { meta } = await readAsset(id).catch(() => ({ meta: null }));
     const c = meta?.canon?.credit;
-    if (!c) continue;
-    blocks.push(`"${c.title}" by ${c.author}\n${c.source}\nLicensed under ${LICENSE_NAMES[c.license] ?? c.license}`);
+    if (c) {
+      blocks.push(`"${c.title}" by ${c.author}\n${c.source}\nLicensed under ${LICENSE_NAMES[c.license] ?? c.license}`);
+      continue;
+    }
+    // Any other CC BY model (e.g. Poly Pizza stores 'CC-BY-4.0: "Title" by Author (url)').
+    const m = meta?.license.match(/^(CC-BY[^\s:]*)\s*:?\s*(.*)$/i);
+    if (!meta || !m) continue;
+    const lic = m[1]!;
+    const rest = m[2]!.trim();
+    const link = rest.match(/\((https?:[^)]+)\)\s*$/)?.[1] ?? meta.sourceUrl;
+    const who = (link ? rest.replace(/\s*\((https?:[^)]+)\)\s*$/, '') : rest) || `"${meta.name}"`;
+    blocks.push(`${who}${link ? `\n${link}` : ''}\nLicensed under ${LICENSE_NAMES[lic] ?? lic.replace(/-/g, ' ').replace(/^CC BY/i, 'CC BY')}`);
   }
   return blocks.length ? `3D models:\n\n${blocks.join('\n\n')}\n` : '';
 }

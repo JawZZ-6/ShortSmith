@@ -20,5 +20,7 @@ export const BikeRigSchema = z.strictObject({
   /** The grp_<name> nodes in the GLB. */
   groups: z.array(z.string()),
   maxLeanDeg: z.number(),
+  /** Steering lock either side, degrees (older rig.json files lack it: a typical 35°). */
+  steerLockDeg: z.number().positive().default(35),
 });
 export type BikeRig = z.infer<typeof BikeRigSchema>;

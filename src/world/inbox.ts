@@ -44,7 +44,7 @@ export async function sha256File(file: string): Promise<string> {
   return h.digest('hex');
 }
 
-/** .glb files in the inbox and up to two folders below it (a Sketchfab original-format download nests in source/). */
+/** .glb (and glTF .gltf/.zip, to point them back to the GLB download) files in the inbox and up to two folders below it (a Sketchfab original-format download nests in source/). */
 async function findGlbs(dir: string, depth = 0): Promise<string[]> {
   let entries;
   try {
@@ -56,7 +56,7 @@ async function findGlbs(dir: string, depth = 0): Promise<string[]> {
   for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const p = path.join(dir, e.name);
     if (e.isDirectory() && depth < 2) out.push(...(await findGlbs(p, depth + 1)));
-    else if (e.isFile() && e.name.toLowerCase().endsWith('.glb')) out.push(p);
+    else if (e.isFile() && /\.(glb|gltf|zip)$/i.test(e.name)) out.push(p);
   }
   return out;
 }
@@ -75,6 +75,15 @@ export async function scanInbox(dir: string, manifest: WorldManifest): Promise<S
   const bySource = new Map<string, { file: string; license: string }>();
   const stray: SlotStatus[] = [];
   for (const file of await findGlbs(dir)) {
+    if (!file.toLowerCase().endsWith('.glb')) {
+      stray.push({
+        slot: '',
+        state: 'no-credit',
+        file,
+        message: `${file} is a glTF zip or .gltf file, which the world can't read. On the model's Sketchfab page, click Download 3D Model and download the GLB version instead.`,
+      });
+      continue;
+    }
     let json: GltfJson;
     try {
       json = await readGlbJson(file);
@@ -90,7 +99,7 @@ export async function scanInbox(dir: string, manifest: WorldManifest): Promise<S
         file,
         message:
           `${file} has no Sketchfab credit inside (it looks like an "original format" download). On the model's Sketchfab ` +
-          'page, click Download 3D Model and download the glTF version (the .glb) instead.',
+          'page, click Download 3D Model and download the GLB version instead.',
       });
       continue;
     }
@@ -100,7 +109,7 @@ export async function scanInbox(dir: string, manifest: WorldManifest): Promise<S
   for (const slot of manifest.slots) {
     const hit = bySource.get(slot.source);
     if (!hit) {
-      out.push({ slot: slot.id, state: 'missing', message: `Not in ${dir}: download "${slot.title}" (glTF) from ${slot.source}` });
+      out.push({ slot: slot.id, state: 'missing', message: `Not in ${dir}: download "${slot.title}" (GLB) from ${slot.source}` });
       continue;
     }
     if (hit.license !== slot.license) {

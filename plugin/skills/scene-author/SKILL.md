@@ -265,7 +265,8 @@ the chassis noses down and the fork dives when it brakes.
 - Real numbers: a bike brakes at up to about 1 g and pulls away at up to about 0.8 g; validate_scene warns beyond that.
   A corner that needs more than about 50° of lean is too tight for the speed: slow down or widen it.
 - A parked bike: one speed key of 0 km/h.
-- Credits: the final render writes `out/credits.txt` for the CC BY models; tell the user to paste it into the description.
+- Make the path long enough for the ride, or end with a 0 km/h key: a bike that runs out of path stops dead there, and validate_scene warns. Steering turns at most about 35°: a hairpin at walking pace, not a 3 m right angle at speed.
+- Credits: the final render writes `out/credits.txt` for every CC BY model in the scene (J's world and others); tell the user to paste it into the description.
 
 ## Machines from the kit
 

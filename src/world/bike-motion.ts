@@ -19,6 +19,7 @@ export interface BikeState {
   lean: number;
   leanClamped: boolean;
   steer: number;
+  steerClamped: boolean;
   wheelFront: number;
   wheelRear: number;
   forkCompression: number;
@@ -43,6 +44,7 @@ export const GENERIC_RIG: BikeRig = {
   points: { seat: [0, 0.82, 0.3], gripLeft: [-0.35, 1.05, -0.3], gripRight: [0.35, 1.05, -0.3], pegLeft: [-0.27, 0.32, 0.27], pegRight: [0.27, 0.32, 0.27] },
   groups: [],
   maxLeanDeg: 50,
+  steerLockDeg: 35,
 };
 const LEAN_EASE_S = 0.3;
 const PITCH_EASE_S = 0.2;
@@ -74,11 +76,43 @@ export function bikeDistance(b: BikeMotion, t: number): number {
   return d;
 }
 
+/** True once the bike has run out of path: it stands still there, whatever the speed keys say. */
+function atEnd(b: BikeMotion, t: number): boolean {
+  return bikeDistance(b, t) >= curveOf(b).length - 1e-6 && bikeSpeed(b, t) > 0;
+}
+
+/** Speed (m/s) the bike really has at t: the keyed speed, or 0 once it has reached the end of its path. */
+function speedAt(b: BikeMotion, t: number): number {
+  return atEnd(b, t) ? 0 : bikeSpeed(b, t);
+}
+
 /** Acceleration (m/s²) averaged over the window before t. */
 function accelOver(b: BikeMotion, t: number, win: number): number {
   const t0 = Math.max(0, t - win);
   if (t - t0 < 1e-9) return 0;
-  return (bikeSpeed(b, t) - bikeSpeed(b, t0)) / (t - t0);
+  return (speedAt(b, t) - speedAt(b, t0)) / (t - t0);
+}
+
+/** The time (s) the bike runs out of path while its speed keys still say it moves (within `until`), or null. */
+export function bikeEndTime(b: BikeMotion, until: number): number | null {
+  let lo = 0;
+  let hi: number | null = null;
+  for (let t = 0; t <= until + 1e-9; t += 0.1) {
+    if (atEnd(b, t)) {
+      hi = t;
+      break;
+    }
+    lo = t;
+  }
+  if (hi === null) return null;
+  let top: number = hi;
+  const len = curveOf(b).length - 1e-6;
+  for (let i = 0; i < 30; i++) {
+    const m = (lo + top) / 2;
+    if (bikeDistance(b, m) >= len) top = m;
+    else lo = m;
+  }
+  return top;
 }
 
 const cache = new WeakMap<BikeMotion, { curve: CatmullRomCurve3; length: number }>();
@@ -110,7 +144,7 @@ function curvature(b: BikeMotion, s: number): number {
 }
 
 function leanTarget(rig: BikeRig, b: BikeMotion, t: number, max: number): { lean: number; clamped: boolean } {
-  const v = bikeSpeed(b, t);
+  const v = speedAt(b, t);
   const { length } = curveOf(b);
   const s = Math.min(bikeDistance(b, t), length);
   const raw = Math.atan((v * v * -curvature(b, s)) / G);
@@ -136,7 +170,10 @@ export function bikeState(rig: BikeRig, b: BikeMotion, t: number): BikeState {
     clamped ||= i === 0 && r.clamped;
   }
   if (Math.abs(lean) < 1e-12) lean = 0;
-  const steer = length < 1e-6 ? 0 : Math.atan(rig.wheelbaseM * curvature(b, dist));
+  const rawSteer = length < 1e-6 || atEnd(b, t) ? 0 : Math.atan(rig.wheelbaseM * curvature(b, dist));
+  const lock = (rig.steerLockDeg * Math.PI) / 180;
+  const steerClamped = Math.abs(rawSteer) > lock;
+  const steer = steerClamped ? Math.sign(rawSteer) * lock : rawSteer;
 
   const a = accelOver(b, t, PITCH_EASE_S);
   const dive = a < 0 ? Math.min(rig.forkTravelM, (-a / G) * DIVE_M_PER_G) : 0;
@@ -149,13 +186,28 @@ export function bikeState(rig: BikeRig, b: BikeMotion, t: number): BikeState {
     lean,
     leanClamped: clamped,
     steer,
+    steerClamped,
     wheelFront: dist / rig.wheelRadiusFront,
     wheelRear: dist / rig.wheelRadiusRear,
-    forkCompression: dive,
+    forkCompression: forkFor(rig, pitch),
     pitch,
-    speed: bikeSpeed(b, t),
+    speed: speedAt(b, t),
     accel: a,
   };
+}
+
+/**
+ * How far the fork slides (+ up into the bike, − out) so the front tyre stays on the ground while the chassis pitches
+ * about the rear contact patch: it compresses under braking and extends under acceleration, within its travel.
+ */
+function forkFor(rig: BikeRig, pitch: number): number {
+  if (pitch === 0) return 0;
+  const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch);
+  const rear = new Vector3(0, 0, rig.wheelbaseM / 2);
+  const axle = new Vector3(...rig.axleFront).sub(rear).applyQuaternion(q);
+  const dir = new Vector3(...rig.steerAxis.dir).normalize().applyQuaternion(q);
+  const c = (rig.axleFront[1] - axle.y) / dir.y;
+  return Math.max(-rig.forkTravelM, Math.min(rig.forkTravelM, c));
 }
 
 /**

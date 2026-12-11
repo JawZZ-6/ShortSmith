@@ -62,7 +62,7 @@ describe('scanInbox', () => {
     expect(st.find((s) => s.slot === 'garage')!.state).toBe('missing');
     const stray = st.find((s) => s.state === 'no-credit')!;
     expect(stray.file).toMatch(/model\.glb$/);
-    expect(stray.message).toMatch(/download the glTF version/);
+    expect(stray.message).toMatch(/download the GLB version/);
   });
 
   it('reports wrong-licence even when the link matches', async () => {
@@ -77,6 +77,18 @@ describe('scanInbox', () => {
     const st = await scanInbox(dir, manifest('1'.repeat(64)));
     expect(st.map((s) => s.state)).toEqual(['missing', 'missing']);
     expect(st[1]!.message).toContain(STAND);
+    expect(st[1]!.message).toContain('(GLB)');
+  });
+
+  it('a glTF zip or .gltf file is pointed back to the GLB download', async () => {
+    const { writeFile, mkdir } = await import('node:fs/promises');
+    await writeFile(path.join(dir, 'garage.zip'), 'PK');
+    await mkdir(path.join(dir, 'garage'));
+    await writeFile(path.join(dir, 'garage', 'scene.gltf'), '{}');
+    const st = await scanInbox(dir, manifest('1'.repeat(64)));
+    const stray = st.filter((s) => s.state === 'no-credit');
+    expect(stray).toHaveLength(2);
+    for (const s of stray) expect(s.message).toMatch(/download the GLB version/);
   });
 
   it('a missing inbox folder reports every slot missing', async () => {

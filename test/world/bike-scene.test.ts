@@ -56,6 +56,29 @@ describe('bikes in a scene', () => {
     expect(front.y).toBeLessThan(0); // the chassis noses down; the fork slider takes it up again
   });
 
+  it('the front tyre stays on the ground when braking and when accelerating hard', () => {
+    const dirU = new THREE.Vector3(...GENERIC_RIG.steerAxis.dir).normalize();
+    for (const speed of [
+      [{ t: 0, kmh: 50 }, { t: 2, kmh: 0 }],
+      [{ t: 0, kmh: 0 }, { t: 3, kmh: 80 }],
+    ]) {
+      const s = scene({ path: [[0, 0, 0], [0, 0, -200]], speed });
+      const f = evaluateScene(s, 1.5).objects.moto!;
+      const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 1.5);
+      expect(Math.abs(st.forkCompression)).toBeGreaterThan(0.005);
+      const q = new THREE.Quaternion(...(f.quaternion as [number, number, number, number]));
+      const axle = new THREE.Vector3(...GENERIC_RIG.axleFront).addScaledVector(dirU, st.forkCompression).applyQuaternion(q).add(new THREE.Vector3(...f.position));
+      expect(Math.abs(axle.y - GENERIC_RIG.wheelRadiusFront)).toBeLessThan(0.002);
+    }
+  });
+
+  it('warns when the bike reaches the end of its path still moving, and when the steering hits its lock', () => {
+    const end = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -20]], speed: [{ t: 0, kmh: 36 }] }));
+    expect(end.map((x) => x.message).join('\n')).toMatch(/moto reaches the end of its path at 2s still doing 36 km\/h: lengthen the path or slow to 0 km\/h/);
+    const lock = motionWarnings(scene({ path: [[0, 0, 0], [0, 0, -3], [3, 0, -3], [3, 0, -60]], speed: [{ t: 0, kmh: 15 }] }));
+    expect(lock.map((x) => x.message).join('\n')).toMatch(/steering on moto at [\d.]+s needs more than 35° of lock: widen the corner/);
+  });
+
   it('warns when the corner needs more lean than the bike has', () => {
     const w = motionWarnings(scene({ path: circle(20), speed: [{ t: 0, kmh: 150 }] }));
     expect(w.map((x) => x.message).join('\n')).toMatch(/lean clamped at 50° on moto at [\d.]+s: slow down or widen the corner/);

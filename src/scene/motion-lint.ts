@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { evaluateScene } from '../runtime/evaluate.ts';
-import { bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
+import { bikeEndTime, bikeSpeed, bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
 import type { CameraShot, Scene } from './schema.ts';
 
 /**
@@ -34,11 +34,23 @@ function bikeWarnings(scene: Scene, add: (path: string, message: string) => void
       if (a > MAX_ACCEL_G) add(`objects[${i}].bike.speed[${k}]`, `speed change on ${o.id} at ${at} is faster than a motorbike can accelerate (> ${MAX_ACCEL_G} g): give it more time`);
     }
     const max = b.maxLeanDeg ?? GENERIC_RIG.maxLeanDeg;
+    let lean = false;
+    let steer = false;
     for (let t = 0; t <= scene.format.duration + 1e-9; t += 0.1) {
-      if (bikeState(GENERIC_RIG, b, t).leanClamped) {
+      const st = bikeState(GENERIC_RIG, b, t);
+      if (st.leanClamped && !lean) {
+        lean = true;
         add(`objects[${i}].bike`, `lean clamped at ${max}° on ${o.id} at ${+t.toFixed(1)}s: slow down or widen the corner`);
-        break;
       }
+      if (st.steerClamped && !steer) {
+        steer = true;
+        add(`objects[${i}].bike`, `steering on ${o.id} at ${+t.toFixed(1)}s needs more than ${GENERIC_RIG.steerLockDeg}° of lock: widen the corner`);
+      }
+    }
+    const end = bikeEndTime(b, scene.format.duration);
+    if (end !== null) {
+      const kmh = Math.round(bikeSpeed(b, end) * 3.6);
+      add(`objects[${i}].bike.path`, `${o.id} reaches the end of its path at ${+end.toFixed(1)}s still doing ${kmh} km/h: lengthen the path or slow to 0 km/h by then`);
     }
   });
 }
