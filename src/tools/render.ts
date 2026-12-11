@@ -62,10 +62,14 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
     {
       title: 'Render preview frames',
       description:
-        'Renders still PNGs of the scene at the given times (seconds) into previews/t<seconds>.png, for the scene checkpoint. ' +
-        'Returns { files, webglRenderer, warning?, voidFrames?, voidWarning? }: voidFrames lists frames that are mostly empty ' +
-        'black (the no-void rule); fix those shots before showing them. Needs the assets step approved.',
-      inputSchema: { id: z.string(), times: z.array(z.number().min(0)).min(1).max(12).describe('Times in seconds, e.g. [0, 4.2, 9]') },
+        'Renders still PNGs of the scene into previews/t<seconds>.png, for the scene checkpoint: the gated frames the server ' +
+        'always judges (the middle of every shot, the end of every reveal, the middle of every label or arrow) plus any times ' +
+        'you add. Every frame is measured (fill, floating parts, contrast, captions over the subject, black void, and for real ' +
+        'machine videos surface detail and detail for distance) into previews/quality.json. Returns { files, gated, quality: ' +
+        '{ pass, real, failing: [{ time, file, checks }] }, framing, webglRenderer, warning?, voidFrames?, voidWarning? }. Fix ' +
+        'every failing check (each says what to change) and preview again before showing anything to the user; then look at ' +
+        'every file and score it with review_frames. Needs the assets step approved.',
+      inputSchema: { id: z.string(), times: z.array(z.number().min(0)).max(12).default([]).describe('Extra times in seconds beyond the gated frames, e.g. [0, 9]') },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     ({ id, times }) =>

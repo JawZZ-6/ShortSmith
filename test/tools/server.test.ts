@@ -123,7 +123,10 @@ describe('MCP server: rendering tools (@gpu)', () => {
     }
     await writeFile(path.join(dir, 'scene.json'), JSON.stringify(basicScene()));
     const prev = (await mcp.call('preview_frames', { id, times: [0, 1] })).json();
-    expect(prev.files).toHaveLength(2);
+    // The gated frames (the middle of each shot) always come along with the asked times.
+    expect(prev.gated).toEqual([0.5, 1.5]);
+    expect(prev.files.map((f: string) => path.basename(f))).toEqual(['t0.png', 't0.5.png', 't1.png', 't1.5.png']);
+    expect(typeof prev.quality.pass).toBe('boolean');
     expect(prev.webglRenderer).toMatch(/\S/);
 
     // A draft render needs only the assets approved, and does not touch the render step.
