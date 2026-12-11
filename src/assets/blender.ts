@@ -166,10 +166,10 @@ export function blenderScript(code: string, out: string, seed: number): string {
   ].join('\n');
 }
 
-/** Runs a script in Blender headless with a time limit; resolves with the last lines of its output. */
-function runBlender(exe: string, script: string, cwd: string, timeoutMs: number): Promise<string> {
+/** Runs a script in Blender headless with a time limit (args go after "--"); resolves with the last lines of its output. */
+export function runBlender(exe: string, script: string, cwd: string, timeoutMs: number, args: string[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(exe, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script], { cwd, windowsHide: true });
+    const proc = spawn(exe, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script, ...(args.length ? ['--', ...args] : [])], { cwd, windowsHide: true });
     let log = '';
     const keep = (d: Buffer) => {
       log = (log + d.toString()).slice(-6000);
@@ -188,7 +188,7 @@ function runBlender(exe: string, script: string, cwd: string, timeoutMs: number)
       clearTimeout(timer);
       if (code === 0 && log.includes('SHORTSMITH_EXPORTED')) resolve(log);
       else {
-        const err = log.split('\n').filter((l) => /Error|Traceback|line \d+|^\s+\w/.test(l)).slice(-12).join('\n') || log.slice(-1500);
+        const err = log.split('\n').filter((l) => /Error|RECIPE_ERROR|Traceback|line \d+|^\s+\w/.test(l)).slice(-12).join('\n') || log.slice(-1500);
         reject(new Error(`The Blender code failed (exit ${code}):\n${err.trim()}`));
       }
     });

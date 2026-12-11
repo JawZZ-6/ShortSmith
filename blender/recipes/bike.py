@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: GPL-3.0-or-later  (runs inside Blender, whose Python API is GPL)
+#
+# Bike prep recipe (J's world design 2026-12-11, section 2). Prep only: it imports a downloaded bike, bakes its
+# transforms, deletes logo parts, turns it to face glTF -Z with +Y up, scales it to the real wheelbase, stands it on the
+# ground with the contact midpoint at the origin, and groups the moving parts under pivot nodes named grp_<group>:
+#   grp_steer > grp_forkSlider > grp_wheelFront,   grp_swingarm > grp_wheelRear,   levers under grp_steer.
+# It never adds geometry. Writes model.glb, rig.json (what it measured) and report.json.
+#
+# Run: blender --background --factory-startup --python bike.py -- <input.glb> <map.json> <out dir>
+
+import json
+import math
+import os
+import re
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+
+def fail(msg):
+    print('RECIPE_ERROR: ' + msg)
+    sys.exit(1)
+
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+SRC, MAP_FILE, OUT = argv[0], argv[1], argv[2]
+MAP = json.load(open(MAP_FILE, encoding='utf-8'))
+FORK_TRAVEL_M = 0.12
+TEXTURE_CAP = 2048
+
+# glTF (Y up) <-> Blender (Z up): glTF (x, y, z) is Blender (x, -z, y).
+AXES = {'+X': (1, 0, 0), '-X': (-1, 0, 0), '+Y': (0, 1, 0), '-Y': (0, -1, 0), '+Z': (0, 0, 1), '-Z': (0, 0, -1)}
+
+
+def gltf_to_bl(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+def bl_to_gltf(v):
+    return [round(float(v[0]), 6), round(float(v[2]), 6), round(float(-v[1]), 6)]
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=SRC)
+
+# 1. Bake every mesh's world transform into its own (unshared) data and drop the hierarchy.
+meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+if not meshes:
+    fail('the file has no meshes')
+world = {o.name: o.matrix_world.copy() for o in meshes}
+for o in meshes:
+    if o.data.users > 1:
+        o.data = o.data.copy()
+for o in meshes:
+    o.parent = None
+    o.matrix_world = Matrix.Identity(4)
+    o.data.transform(world[o.name])
+for o in list(bpy.context.scene.objects):
+    if o.type != 'MESH':
+        bpy.data.objects.remove(o, do_unlink=True)
+
+
+def tris(objs):
+    return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
+
+
+def matches(o, pats):
+    return any(re.search(p, o.name, re.IGNORECASE) for p in pats)
+
+
+# 2. Logos go first.
+for o in [o for o in meshes if matches(o, MAP.get('logos', []))]:
+    meshes.remove(o)
+    bpy.data.objects.remove(o, do_unlink=True)
+
+# 3. Each mesh joins the first group whose patterns match it (order matters: wheels before the fork, and so on).
+ORDER = ['wheelFront', 'wheelRear', 'forkSlider', 'steer', 'swingarm', 'leverBrake', 'leverClutch', 'kickstand', 'chain']
+REQUIRED = ORDER[:5]
+groups = {g: [] for g in ORDER}
+for o in meshes:
+    for g in ORDER:
+        pats = MAP['parts'].get(g)
+        if pats and matches(o, pats):
+            groups[g].append(o)
+            break
+for g in REQUIRED:
+    if not groups[g]:
+        fail(f'the map group "{g}" matched no part of the model: check its patterns against the node names')
+
+
+def verts(objs):
+    arrs = []
+    for o in objs:
+        n = len(o.data.vertices)
+        a = np.empty(n * 3, dtype=np.float64)
+        o.data.vertices.foreach_get('co', a)
+        arrs.append(a.reshape(n, 3))
+    return np.concatenate(arrs) if arrs else np.zeros((0, 3))
+
+
+def centre(objs):
+    v = verts(objs)
+    return Vector(((v.min(0) + v.max(0)) / 2).tolist())
+
+
+# 4. Orientation from the wheels, checked against the map.
+front, rear = centre(groups['wheelFront']), centre(groups['wheelRear'])
+span = front - rear
+if span.length < 1e-6:
+    fail('the front and rear wheels are in the same place')
+up = gltf_to_bl(AXES[MAP['up']])
+declared = gltf_to_bl(AXES[MAP['forward']])
+fwd = (span - span.dot(up) * up).normalized()
+if math.degrees(fwd.angle(declared)) > 15:
+    fail(f'the map says forward is {MAP["forward"]}, but the front wheel is not that way from the rear wheel: fix "forward" in the map')
+side = fwd.cross(up)
+src = Matrix((fwd, up, side)).transposed()  # columns: forward, up, side
+dst = Matrix((Vector((0, 1, 0)), Vector((0, 0, 1)), Vector((0, 1, 0)).cross(Vector((0, 0, 1))))).transposed()
+rot = (dst @ src.transposed()).to_4x4()
+scale = MAP['wheelbaseM'] / span.length
+T = Matrix.Scale(scale, 4) @ rot
+for o in meshes:
+    o.data.transform(T)
+
+# 5. Ground and centre: lowest tyre point at z = 0, contact midpoint at the origin.
+wheels = groups['wheelFront'] + groups['wheelRear']
+front, rear = centre(groups['wheelFront']), centre(groups['wheelRear'])
+ground = float(verts(wheels)[:, 2].min())
+shift = Matrix.Translation(Vector((-(front.x + rear.x) / 2, -(front.y + rear.y) / 2, -ground)))
+for o in meshes:
+    o.data.transform(shift)
+front, rear = centre(groups['wheelFront']), centre(groups['wheelRear'])
+
+
+def radius(objs, c):
+    v = verts(objs)
+    return float(np.sqrt((v[:, 1] - c.y) ** 2 + (v[:, 2] - c.z) ** 2).max())
+
+
+# 6. Pivots.
+axis_objs = [o for o in meshes if matches(o, MAP['axis'])] if MAP.get('axis') else groups['forkSlider']
+if not axis_objs:
+    fail('the map "axis" patterns matched no part of the model')
+fv = verts(axis_objs)
+fc = fv.mean(0)
+w, vecs = np.linalg.eigh(np.cov((fv - fc).T))
+axis = Vector(vecs[:, int(np.argmax(w))].tolist()).normalized()
+if axis.z < 0:
+    axis = -axis
+fc = Vector(fc.tolist())
+
+
+def on_axis(p):
+    return fc + axis * (p - fc).dot(axis)
+
+
+steer_pivot = on_axis(Vector(verts(groups['steer']).mean(0).tolist()))
+slider_pivot = on_axis(front)
+sv = verts(groups['swingarm'])
+ymax = sv[:, 1].max()
+near = sv[sv[:, 1] > ymax - 0.05 * (ymax - sv[:, 1].min())]
+swing_pivot = Vector((0.0, float(ymax), float(near[:, 2].mean())))
+
+pivots = {'steer': steer_pivot, 'forkSlider': slider_pivot, 'wheelFront': front, 'wheelRear': rear, 'swingarm': swing_pivot}
+for g in ORDER[5:]:
+    if groups[g]:
+        pivots[g] = centre(groups[g])
+parents = {'forkSlider': 'steer', 'wheelFront': 'forkSlider', 'wheelRear': 'swingarm', 'leverBrake': 'steer', 'leverClutch': 'steer'}
+
+empties = {}
+for g in ['steer', 'forkSlider', 'wheelFront', 'swingarm', 'wheelRear'] + ORDER[5:]:
+    if g not in pivots:
+        continue
+    e = bpy.data.objects.new('grp_' + g, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = pivots[g]
+    empties[g] = e
+bpy.context.view_layer.update()
+for g, e in empties.items():
+    p = parents.get(g)
+    if p:
+        e.parent = empties[p]
+        e.matrix_parent_inverse = empties[p].matrix_world.inverted()
+bpy.context.view_layer.update()
+for g, objs in groups.items():
+    for o in objs:
+        o.parent = empties[g]
+        o.matrix_parent_inverse = empties[g].matrix_world.inverted()
+
+# 7. Rider points (right is glTF +X, which is Blender +X).
+def point(name):
+    objs = [o for o in meshes if matches(o, MAP['points'][name])]
+    if not objs:
+        fail(f'the map point "{name}" matched no part of the model')
+    v = verts(objs)
+    lo, hi = v.min(0), v.max(0)
+    c = (lo + hi) / 2
+    if name == 'seat':
+        return Vector((c[0], c[1], hi[2]))
+    if name.endswith('Left'):
+        return Vector((lo[0], c[1], c[2]))
+    return Vector((hi[0], c[1], c[2]))
+
+
+points = {n: bl_to_gltf(point(n)) for n in ['seat', 'gripLeft', 'gripRight', 'pegLeft', 'pegRight']}
+
+# 8. Textures no larger than the cap.
+for img in bpy.data.images:
+    if img.size[0] and max(img.size) > TEXTURE_CAP:
+        k = TEXTURE_CAP / max(img.size)
+        img.scale(max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k)))
+
+out_glb = os.path.join(OUT, 'model.glb')
+for o in bpy.context.scene.objects:
+    o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=out_glb, export_format='GLB', export_yup=True, export_apply=True,
+                          export_cameras=False, export_lights=False)
+
+rig = {
+    'wheelbaseM': round((front - rear).length, 6),
+    'wheelRadiusFront': round(radius(groups['wheelFront'], front), 6),
+    'wheelRadiusRear': round(radius(groups['wheelRear'], rear), 6),
+    'axleFront': bl_to_gltf(front),
+    'axleRear': bl_to_gltf(rear),
+    'steerAxis': {'origin': bl_to_gltf(steer_pivot), 'dir': bl_to_gltf(axis)},
+    'swingarmPivot': bl_to_gltf(swing_pivot),
+    'forkTravelM': FORK_TRAVEL_M,
+    'points': points,
+    'groups': sorted(empties.keys()),
+    'maxLeanDeg': MAP.get('maxLeanDeg', 50),
+}
+json.dump(rig, open(os.path.join(OUT, 'rig.json'), 'w', encoding='utf-8'), indent=2)
+json.dump({'triangles': tris(meshes)}, open(os.path.join(OUT, 'report.json'), 'w', encoding='utf-8'))
+print('SHORTSMITH_EXPORTED')

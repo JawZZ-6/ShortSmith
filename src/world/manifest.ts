@@ -61,6 +61,8 @@ export const BikeMapSchema = z.strictObject({
     kickstand: patterns.optional(),
     chain: patterns.optional(),
   }),
+  /** Nodes whose long axis is the steering axis (default: the forkSlider group), e.g. all the fork tubes. */
+  axis: patterns.optional(),
   /** Logo and badge nodes, deleted by the recipe. */
   logos: z.array(z.string().min(1)).default([]),
   /** Rider contact points: the centre of the matched nodes' bounds. */
