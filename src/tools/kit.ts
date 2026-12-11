@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { addUsed, assertPlanApproved } from '../assets/project-assets.ts';
 import { libraryDir } from '../config.ts';
+import { ensureKitMaterials } from '../kit/textures.ts';
 import { ensureKitAsset } from '../kit/library.ts';
 import { KIT_TYPES, kitHash, kitMechanism, kitParamsSchema, type KitType } from '../kit/registry.ts';
 import { prepareStep } from '../project/inputs.ts';
@@ -69,7 +70,8 @@ export function registerKitTools(server: McpServer, _opts: ServerOptions): void 
         'Builds a machine from the part kit (see kit_list) with these parameters and adds it to the video; the approved asset ' +
         'plan must have a "kit" item of this type. Each computer builds a machine once and reuses it. In scene.json, use it as ' +
         'an object with "kit": { "type", "params" } (not "asset"), drive it with a "mechanisms" entry, and refer to its parts by ' +
-        'the names returned here. Free. Returns { assetId, type, params, parts, labels, stats, thumb }.',
+        'the names returned here. The first build on a computer downloads the kit\'s free CC0 materials (textures from ambientCG, studio ' +
+        'lighting from Poly Haven) once. Free. Returns { assetId, type, params, parts, labels, stats, thumb, materials: { downloaded } }.',
       inputSchema: {
         id: z.string().describe('Project id'),
         type: z.enum(KIT_TYPES),
@@ -85,11 +87,13 @@ export function registerKitTools(server: McpServer, _opts: ServerOptions): void 
           throw new Error(`The approved asset plan has no kit item of type "${type}". Add one (save_asset_plan, action "kit") and get the plan approved again.`);
         }
         const meta = await ensureKitAsset(type, params ?? {});
+        // Real materials (textures and studio lighting), downloaded once per computer, here and never at render time.
+        const materials = await ensureKitMaterials();
         await addUsed(id, { assetId: meta.id, origin: 'procedural', usd: 0 });
         const def = kitMechanism(type, params ?? {});
         const parts = Object.keys(def.rest).filter((n) => !/^chain-link-/.test(n));
         const labels = Object.fromEntries(parts.map((n) => [n, def.labels[n] ?? n]));
-        return { assetId: meta.id, type, hash: kitHash(type, params ?? {}), params: def.params, parts, labels, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png') };
+        return { assetId: meta.id, type, hash: kitHash(type, params ?? {}), params: def.params, parts, labels, stats: meta.stats, thumb: path.join(libraryDir(), meta.id, 'thumb.png'), materials };
       }),
   );
 

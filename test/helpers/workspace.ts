@@ -13,6 +13,7 @@ export async function setupWorkspace(label = 'ws'): Promise<{ home: string; clea
   const prev = process.env.SHORTSMITH_HOME;
   const home = await mkdtemp(path.join(tmpdir(), `shortsmith ${label} é `));
   await cp(path.join(FIXTURES, 'library'), path.join(home, 'library'), { recursive: true });
+  await cp(path.join(FIXTURES, 'materials'), path.join(home, 'materials'), { recursive: true });
   process.env.SHORTSMITH_HOME = home;
   return {
     home,

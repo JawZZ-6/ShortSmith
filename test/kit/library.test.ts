@@ -76,6 +76,8 @@ describe('kit tools', () => {
     expect(r.isError, r.text).toBe(false);
     const out = r.json();
     expect(out.labels.piston).toBe('Piston');
+    // The workspace already has its materials, so nothing is downloaded.
+    expect(out.materials).toEqual({ downloaded: [] });
     expect((await readProjectAssets(id)).used.map((u) => u.assetId)).toContain(out.assetId);
   });
 
