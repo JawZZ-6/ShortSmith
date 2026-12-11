@@ -574,7 +574,7 @@ function exemptFromFloating(id: string, t: number): boolean {
   const { scene, objects } = rt!;
   const o = scene.objects.find((x) => x.id === id);
   if (!o) return true;
-  if ((o as { floats?: string }).floats) return true;
+  if (o.floats) return true;
   if (activeAttach(o, t, scene.format.duration)) return true;
   if (scene.physics?.bodies.some((b) => b.object === id)) return true;
   for (const m of o.motion ?? []) {

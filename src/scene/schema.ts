@@ -260,6 +260,11 @@ export const ObjectSchema = z.strictObject({
     .optional(),
   /** Cutaways, ghosting, isolation and highlights of this object's parts, in order (later ones apply on top). */
   reveal: z.array(RevealSchema).optional(),
+  /**
+   * Why this object hangs in the air on purpose (an exploded view, a part lifted to show it), so the quality gate does not
+   * report it as floating. Without it, anything more than 2 cm above what is under it fails the gate.
+   */
+  floats: z.string().min(3, 'say why it floats, e.g. "exploded view"').optional(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
 export type SceneObject = z.infer<typeof ObjectSchema>;
