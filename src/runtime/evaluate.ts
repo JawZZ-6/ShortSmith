@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bikeRootPose, bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
 import { bikeSim } from '../world/bike-physics.ts';
+import { bikeMotion } from '../world/bike-path.ts';
 import type { BikeRig } from '../world/rig.ts';
 import type { CameraShot, Motion, Scene, SceneObject, Target, Vec3 } from '../scene/schema.ts';
 import { lerp, mulberry32, progress } from './ease.ts';
@@ -235,9 +236,9 @@ function withRidingStyle(scene: Scene, o: SceneObject, t: number, ctx: EvaluateC
   const bike = hold && scene.objects.find((x) => x.id === hold.to);
   if (!bike?.bike) return clips;
   const rig = ctx.bikes?.[bike.id] ?? GENERIC_RIG;
-  const style = bikeSim(rig, bike.bike).style;
+  const style = bikeSim(rig, bikeMotion(bike)).style;
   if (style === 'inline') return clips;
-  const hang = bikeState(rig, bike.bike, t).hang;
+  const hang = bikeState(rig, bikeMotion(bike), t).hang;
   if (Math.abs(hang) < 1e-4) return clips;
   const out = [];
   for (const c of clips) {
@@ -290,7 +291,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
           break;
       }
     }
-    if (o.bike) pos.set(...bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, o.bike, t).position);
+    if (o.bike) pos.set(...bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, bikeMotion(o), t).position);
     positions.set(o.id, pos);
     partial.set(o.id, { scale, opacity });
   }
@@ -339,7 +340,7 @@ export function evaluateScene(scene: Scene, t: number, ctx: EvaluateContext = {}
       }
     }
     if (o.bike) {
-      const bq = bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, o.bike, t).quaternion;
+      const bq = bikeRootPose(ctx.bikes?.[o.id] ?? GENERIC_RIG, bikeMotion(o), t).quaternion;
       q = new Quaternion(...bq);
     }
     const { scale, opacity } = partial.get(o.id)!;

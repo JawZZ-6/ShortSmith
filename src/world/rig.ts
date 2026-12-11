@@ -32,6 +32,11 @@ export const BikeRigSchema = z.strictObject({
   maxLeanDeg: z.number(),
   /** Steering lock either side, degrees (older rig.json files lack it: a typical 35°). */
   steerLockDeg: z.number().positive().default(35),
+  /**
+   * The kickstand, when the map names one (recipe 3): the hinge end (pivot), the far end (foot) as drawn, and the hinge's
+   * unit axis (turning the leg about it by + swings the foot down and out). Parked bikes stand on it.
+   */
+  kickstand: z.strictObject({ pivot: Vec3, foot: Vec3, hinge: Vec3 }).optional(),
   /** The real figures for the riding physics (from the map's "physics", recipe 2); typical values fill the gaps. */
   physics: BikeSpecsSchema.partial().optional(),
 });

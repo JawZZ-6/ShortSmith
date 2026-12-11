@@ -1,5 +1,7 @@
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bikeState, bikeDistance } from '../../src/world/bike-motion.ts';
+import { bikeRootPose, bikeState, bikeDistance } from '../../src/world/bike-motion.ts';
+import { bikeMotion } from '../../src/world/bike-path.ts';
 import type { BikeRig } from '../../src/world/rig.ts';
 import { ObjectSchema } from '../../src/scene/schema.ts';
 
@@ -22,7 +24,7 @@ function circle(r: number, n = 48, turns = 0.9): [number, number, number][] {
 describe('bike motion', () => {
   it('the scene schema accepts a bike field', () => {
     const o = ObjectSchema.parse({ id: 'b', asset: 'lib:bike-naked', transform: { position: [0, 0, 0] }, bike: { path: [[0, 0, 0], [0, 0, -10]], speed: [{ t: 0, kmh: 36 }] } });
-    expect(o.bike!.speed[0]!.kmh).toBe(36);
+    expect(o.bike!.speed![0]!.kmh).toBe(36);
     expect(ObjectSchema.safeParse({ id: 'b', transform: { position: [0, 0, 0] }, bike: { path: [[0, 0, 0]], speed: [{ t: 0, kmh: 1 }] } }).success).toBe(false);
   });
 
@@ -139,5 +141,43 @@ describe('bike motion', () => {
     }
     expect(worst).toBeLessThanOrEqual((35 * Math.PI) / 180 + 1e-9);
     expect(clamped).toBe(true);
+  });
+
+  describe('parked on its kickstand', () => {
+    // A left-side stand folded back under the frame, as the naked bike's is drawn: hinge at the front end.
+    const pivot = new Vector3(-0.13, 0.27, 0.12);
+    const foot = new Vector3(-0.15, 0.26, 0.39);
+    const leg = foot.clone().sub(pivot).normalize();
+    const hinge = leg.clone().cross(new Vector3(-0.35, -1, 0).normalize()).normalize();
+    const kRig: BikeRig = { ...rig, kickstand: { pivot: pivot.toArray(), foot: foot.toArray(), hinge: hinge.toArray() } };
+    const parked = { path: [[0, 0, 0], [0, 0, -1]] as [number, number, number][], speed: [{ t: 0, kmh: 0 }], parked: true };
+
+    it('a parked bike leans left onto its stand from the first frame, and the stand reaches the ground', () => {
+      for (const t of [0, 1.5]) {
+        const pose = bikeRootPose(kRig, parked, t);
+        const lean = (pose.state.lean * 180) / Math.PI;
+        expect(lean).toBeLessThan(-5);
+        expect(lean).toBeGreaterThan(-15);
+        expect(pose.state.kickstand).toBeGreaterThan(0.5);
+        // The foot, turned about the hinge and carried by the bike's pose, is on the ground.
+        const f = foot.clone().sub(pivot).applyAxisAngle(hinge, pose.state.kickstand).add(pivot);
+        f.applyQuaternion(new Quaternion(...pose.quaternion)).add(new Vector3(...pose.position));
+        expect(Math.abs(f.y)).toBeLessThan(0.005);
+      }
+    });
+
+    it('a riding bike keeps its kickstand up', () => {
+      expect(bikeState(kRig, { path: [[0, 0, 0], [0, 0, -50]], speed: [{ t: 0, kmh: 30 }] }, 1).kickstand).toBe(0);
+    });
+
+    it('a parked bike without a path stands at its position facing its heading', () => {
+      const o = ObjectSchema.parse({ id: 'b', asset: 'lib:bike-naked', transform: { position: [2, 0, 3], rotation: [0, 90, 0] }, bike: { parked: true } });
+      const st = bikeState(kRig, bikeMotion(o), 1);
+      expect(st.position[0]).toBeCloseTo(2, 6);
+      expect(st.position[2]).toBeCloseTo(3, 6);
+      expect(st.heading).toBeCloseTo(Math.PI / 2, 3);
+      expect(ObjectSchema.safeParse({ ...o, bike: { parked: true, speed: [{ t: 0, kmh: 10 }] } }).success).toBe(false);
+      expect(ObjectSchema.safeParse({ ...o, bike: { speed: [{ t: 0, kmh: 10 }] } }).success).toBe(false);
+    });
   });
 });

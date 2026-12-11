@@ -348,6 +348,27 @@ pivots = {'steer': steer_pivot, 'forkSlider': slider_pivot, 'wheelFront': front,
 for g in ORDER[5:]:
     if groups[g]:
         pivots[g] = centre(groups[g])
+
+# The kickstand folds about its end nearest the middle of the bike (the bracket end); its foot is the far end. As drawn
+# (folded or down), its leg swings down and out to the ground about the hinge that turns the leg's direction towards
+# down-and-outward on its side: the runtime turns it until the foot touches the ground with the bike leaned onto it.
+kick = None
+if groups['kickstand']:
+    kv = verts(groups['kickstand'])
+    c = kv.mean(0)
+    _, _, vt = np.linalg.svd(kv - c, full_matrices=False)
+    d = vt[0]
+    t = (kv - c) @ d
+    ends = [Vector((c + d * t.min()).tolist()), Vector((c + d * t.max()).tolist())]
+    k_pivot, k_foot = sorted(ends, key=lambda e: abs(e.y))  # Blender y is along the bike: nearer the middle hinges
+    side = -1.0 if k_pivot.x < 0 else 1.0
+    leg = (k_foot - k_pivot).normalized()
+    down_out = Vector((0.35 * side, 0.0, -1.0)).normalized()
+    hinge = leg.cross(down_out)
+    if hinge.length < 1e-3:  # drawn already pointing down and out: hinge across the bike
+        hinge = Vector((0.0, 1.0, 0.0)).cross(leg)
+    kick = {'pivot': k_pivot, 'foot': k_foot, 'hinge': hinge.normalized()}
+    pivots['kickstand'] = k_pivot
 parents = {'forkSlider': 'steer', 'wheelFront': 'forkSlider', 'wheelRear': 'swingarm', 'leverBrake': 'steer', 'leverClutch': 'steer'}
 
 empties = {}
@@ -473,6 +494,9 @@ rig = {
 }
 if MAP.get('steerLockDeg'):
     rig['steerLockDeg'] = MAP['steerLockDeg']
+if kick:
+    rig['kickstand'] = {'pivot': bl_to_gltf(kick['pivot']), 'foot': bl_to_gltf(kick['foot']),
+                        'hinge': [round(x, 5) for x in bl_to_gltf(kick['hinge'])]}
 if MAP.get('physics'):
     rig['physics'] = MAP['physics']
 json.dump(rig, open(os.path.join(OUT, 'rig.json'), 'w', encoding='utf-8'), indent=2)

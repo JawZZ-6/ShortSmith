@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BikeMapSchema } from '../../src/world/manifest.ts';
 import { runRecipe } from '../../src/world/recipe.ts';
 import { BikeRigSchema } from '../../src/world/rig.ts';
+import { kickstandAngle } from '../../src/world/bike-motion.ts';
+import { PARK_LEAN_DEG } from '../../src/world/bike-physics.ts';
 import { loadGlbScene, triangles, worldPos } from '../helpers/three-glb.ts';
 import { pngPixels } from '../helpers/png.ts';
 import { FIXTURES } from '../helpers/workspace.ts';
@@ -23,6 +25,7 @@ const MAP = BikeMapSchema.parse({
     steer: ['^handlebars', '^lower clamps'],
     forkSlider: ['^fork_tube'],
     swingarm: ['^swingarm'],
+    kickstand: ['^kickstand'],
   },
   logos: ['^logo'],
   points: { seat: ['^seat'], gripLeft: ['^grips'], gripRight: ['^grips'], pegLeft: ['^peg'], pegRight: ['^peg'] },
@@ -119,6 +122,18 @@ describe.skipIf(!process.env.SHORTSMITH_TEST_BLENDER)('bike recipe (needs Blende
     expect(prof.length).toBeGreaterThan(15);
     expect(prof[prof.length - 1]![0] - prof[0]![0]).toBeGreaterThan(0.4);
     for (const [, y] of prof) expect(y).toBeCloseTo(0.825, 2);
+  });
+
+  it('measures the kickstand: hinge at the end nearer the middle, on the left, and it reaches the ground parked', () => {
+    const rig = BikeRigSchema.parse(result.rig);
+    const k = rig.kickstand!;
+    expect(k.pivot[0]).toBeLessThan(0); // the rider's left
+    expect(Math.abs(k.pivot[2])).toBeLessThan(Math.abs(k.foot[2]));
+    expect(Math.hypot(...k.hinge)).toBeCloseTo(1, 4);
+    const a = kickstandAngle(rig, (-PARK_LEAN_DEG * Math.PI) / 180);
+    expect(a).not.toBeNull();
+    expect(a!).toBeGreaterThan(0.5);
+    expect(scene.getObjectByName('grp_kickstand')!.position.toArray().map((v) => +v.toFixed(4))).toEqual(k.pivot.map((v) => +v.toFixed(4)));
   });
 
   it('refuses a map whose forward axis disagrees with the wheels', async () => {

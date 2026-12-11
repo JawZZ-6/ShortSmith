@@ -9,6 +9,7 @@ import type { MaterialSlot } from '../src/kit/build/materials.ts';
 import { applyKitMaterial, loadKitMaps } from './kit-materials.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
 import { applyBikes, registerBike, resetBikes } from './bike.ts';
+import { bikeMotion } from '../src/world/bike-path.ts';
 import type { BikeRig } from '../src/world/rig.ts';
 import { setupLights, updateLights } from './lights.ts';
 import { applyReveals, occlusionScale, revealOpacity, setupReveals, updateReveals } from './reveal.ts';
@@ -321,7 +322,7 @@ async function load(
     if (o.bike) {
       const rig = opts.bikes?.[o.id];
       if (!rig) throw new Error(`no rig for the bike object "${o.id}"`);
-      registerBike(o.id, root, rig, o.bike);
+      registerBike(o.id, root, rig, bikeMotion(o));
     }
   }
 

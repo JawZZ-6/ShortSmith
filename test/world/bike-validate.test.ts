@@ -45,4 +45,15 @@ describe('validate_scene and bikes', () => {
     const r = await validateScene(await makeProject(scene('lib:bike-naked', { motion: [{ type: 'path', points: [[0, 0, 0], [1, 0, 0]], from: 0, to: 1 }] })));
     expect(r.errors.map((e) => e.message).join('\n')).toMatch(/a bike moves along its bike\.path: remove the path motion/);
   });
+
+  it('refuses parking a bike that has no kickstand mapped, and accepts one that has', async () => {
+    const parked = { bike: { parked: true } };
+    expect((await validateScene(await makeProject(scene('lib:bike-naked', parked)))).errors.map((e) => e.message).join('\n')).toMatch(
+      /bike-naked has no kickstand mapped, so it cannot stand on its own: give it a path and speed/,
+    );
+    const dir = path.join(ws.home, 'library', 'bike-naked');
+    await writeFile(path.join(dir, 'rig.json'), JSON.stringify({ ...GENERIC_RIG, kickstand: { pivot: [-0.13, 0.27, 0.12], foot: [-0.15, 0.26, 0.39], hinge: [0.96, -0.05, 0.27] } }));
+    const r = await validateScene(await makeProject(scene('lib:bike-naked', parked)));
+    expect(r.errors.filter((e) => /bike/.test(e.path))).toEqual([]);
+  });
 });

@@ -67,6 +67,12 @@ describe('riding J on a bike', () => {
     expect(await errs(scene({ attach: [{ to: 'moto', from: 0, until: 3 }], animation: { clip: 'ride-bike-naked-neutral', then: [{ clip: 'idle', at: 3 }] } }))).not.toMatch(/J plays/);
   });
 
+  it('refuses J riding a parked bike', async () => {
+    const s = scene({}) as { objects: { bike?: unknown }[] };
+    s.objects[0]!.bike = { parked: true };
+    expect(await errs(s)).toMatch(/J cannot ride moto while it is parked on its kickstand/);
+  });
+
   it("refuses anyone else on a J's-world bike", async () => {
     expect(await errs(scene({ asset: 'lib:box-01', animation: undefined }))).toMatch(/only J rides J's bikes: use lib:j/);
   });

@@ -281,16 +281,28 @@ export const ObjectSchema = z.strictObject({
    * maxLeanDeg caps the lean (default the bike's own). riderStyle is how J rides the corners: inline (body with the bike),
    * hangoff (body off the inside: the bike leans less for the same corner) or leanout (body upright, bike pushed down:
    * leans more); default the bike's own. Replaces the object's position and heading.
+   * parked: true stands it on its kickstand (leaned onto it, nobody aboard) at the object's position, facing its
+   * rotation's heading (or along a 2-point path); no speed, or only 0 km/h keys. Only bikes whose map has a kickstand.
    */
   bike: z
     .strictObject({
-      path: z.array(Vec3).min(2, 'a bike path needs at least 2 points'),
+      path: z.array(Vec3).min(2, 'a bike path needs at least 2 points').optional(),
       speed: z
         .array(z.strictObject({ t: nonNegTime, kmh: z.number().min(0).max(350) }))
         .min(1, 'give at least one speed key')
-        .refine((k) => k.every((x, i) => i === 0 || x.t > k[i - 1]!.t), 'speed keys need increasing t'),
+        .refine((k) => k.every((x, i) => i === 0 || x.t > k[i - 1]!.t), 'speed keys need increasing t')
+        .optional(),
       maxLeanDeg: z.number().min(0).max(65).optional(),
       riderStyle: z.enum(['inline', 'hangoff', 'leanout']).optional(),
+      parked: z.boolean().optional(),
+    })
+    .superRefine((b, ctx) => {
+      if (b.parked) {
+        if (b.speed?.some((k) => k.kmh > 0)) ctx.addIssue({ code: 'custom', path: ['speed'], message: 'a parked bike does not move: leave out speed (or keep it at 0 km/h), or drop parked to ride it' });
+        return;
+      }
+      if (!b.path) ctx.addIssue({ code: 'custom', path: ['path'], message: 'a riding bike needs a path (at least 2 points), or parked: true to stand it on its kickstand' });
+      if (!b.speed) ctx.addIssue({ code: 'custom', path: ['speed'], message: 'a riding bike needs speed keys ({ t, kmh }), or parked: true' });
     })
     .optional(),
   /** Cutaways, ghosting, isolation and highlights of this object's parts, in order (later ones apply on top). */

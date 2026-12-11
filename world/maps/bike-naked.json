@@ -100,7 +100,8 @@
       "^clutch pivot bolt"
     ],
     "kickstand": [
-      "^kickstand"
+      "^kickstand_",
+      "^kickstand spring"
     ],
     "chain": [
       "^(outer|inner) link"

@@ -4,6 +4,7 @@ import { bikeEndTime, bikeSpeed, bikeState, GENERIC_RIG } from '../world/bike-mo
 import { bikeLimits, bikeSim } from '../world/bike-physics.ts';
 import type { BikeRig } from '../world/rig.ts';
 import { clipAt } from '../world/ride.ts';
+import { bikeMotion } from '../world/bike-path.ts';
 import type { CameraShot, Scene } from './schema.ts';
 
 /**
@@ -33,8 +34,8 @@ const g1 = (x: number) => x.toFixed(1);
  */
 function bikeWarnings(scene: Scene, rigs: Record<string, BikeRig>, add: (path: string, message: string) => void): void {
   scene.objects.forEach((o, i) => {
-    if (!o.bike) return;
-    const b = o.bike;
+    if (!o.bike || o.bike.parked) return;
+    const b = bikeMotion(o);
     const rig = rigs[o.id] ?? GENERIC_RIG;
     const sim = bikeSim(rig, b);
     const lim = bikeLimits(sim.specs, rig.wheelbaseM);
@@ -89,7 +90,7 @@ function rideWarnings(scene: Scene, rigs: Record<string, BikeRig>, add: (path: s
       for (let t = h.from; t < Math.min(h.until ?? duration, duration) + 1e-9; t += 0.1) {
         const clip = clipAt(o, t);
         if (!clip?.startsWith('ride-')) continue;
-        const st = bikeState(rigs[bike.id] ?? GENERIC_RIG, bike.bike, t);
+        const st = bikeState(rigs[bike.id] ?? GENERIC_RIG, bikeMotion(bike), t);
         if (!hands && Math.abs(st.steer) > (HANDS_OFF_DEG * Math.PI) / 180) {
           hands = true;
           add(`objects[${i}].attach[${k}]`, `J's hands leave the grips when ${bike.id} turns its bars past ${HANDS_OFF_DEG}° at ${+t.toFixed(1)}s: widen the turn or ride it faster`);

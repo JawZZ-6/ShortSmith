@@ -169,6 +169,10 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
               add(`${base}.bike`, `"${id}" is not a J's-world bike (prepared by world_install, with a rig.json): use lib:bike-naked, lib:bike-racing or lib:bike-supermoto`);
             }
             if (o.motion?.some((m) => m.type === 'path')) add(`${base}.motion`, 'a bike moves along its bike.path: remove the path motion');
+            if (o.bike.parked) {
+              const rig = await readFile(path.join(path.dirname(modelPath), 'rig.json'), 'utf8').then((x) => JSON.parse(x) as { kickstand?: unknown }).catch(() => null);
+              if (rig && !rig.kickstand) add(`${base}.bike.parked`, `${id} has no kickstand mapped, so it cannot stand on its own: give it a path and speed (J riding or holding it at a stop), or park a bike that has one (bike-naked)`);
+            }
           }
           else if (o.animation) {
             const segs = [{ ...o.animation, path: `${base}.animation` }, ...(o.animation.then ?? []).map((x, k) => ({ ...x, path: `${base}.animation.then[${k}]` }))];

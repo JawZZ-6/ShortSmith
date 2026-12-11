@@ -40,6 +40,10 @@ export async function checkRides(scene: Scene): Promise<Issue[]> {
         out.push({ path: p, message: "only J rides J's bikes: use lib:j" });
         continue;
       }
+      if (bike.bike.parked) {
+        out.push({ path: p, message: `J cannot ride ${bike.id} while it is parked on its kickstand: drop "parked" and give it a path and speed` });
+        continue;
+      }
       if (h.node || h.childNode || h.offset || h.rotation) {
         out.push({ path: p, message: `J sits on ${bike.id} by his riding clip: remove node, childNode, offset and rotation from the hold` });
       }

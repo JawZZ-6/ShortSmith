@@ -40,6 +40,8 @@ export interface BikeState {
   longG: number;
   /** How far J's riding style is in place (− left, + right). */
   hang: number;
+  /** The kickstand's turn about its hinge from the model as drawn (radians): 0 riding, down to the ground parked. */
+  kickstand: number;
 }
 
 /** Typical figures for a mid-size bike, used where a scene is checked without the installed bike's rig.json. */
@@ -90,7 +92,49 @@ export function bikeState(rig: BikeRig, b: BikeMotion, t: number): BikeState {
     latG: ph.latG,
     longG: ph.longG,
     hang: ph.hang,
+    kickstand: b.parked && rig.kickstand ? (kickstandAngle(rig, ph.lean) ?? 0) : 0,
   };
+}
+
+const kickCache = new WeakMap<BikeRig, Map<number, number | null>>();
+
+/**
+ * The kickstand's turn about its hinge that puts its foot on the ground with the bike leaned `lean` (radians, about the
+ * tyres' crowns, unladen and level): the first turn, from the stand as drawn, at which the foot reaches the ground.
+ * null when it never does (the stand is too short for that lean).
+ */
+export function kickstandAngle(rig: BikeRig, lean: number): number | null {
+  const k = rig.kickstand;
+  if (!k) return null;
+  let byLean = kickCache.get(rig);
+  if (!byLean) kickCache.set(rig, (byLean = new Map()));
+  const key = Math.round(lean * 1e6);
+  if (byLean.has(key)) return byLean.get(key)!;
+  const specs = { ...TYPICAL_SPECS, ...rig.physics };
+  const crown = (specs.tyreCrownFrontM + specs.tyreCrownRearM) / 2;
+  const pivot = new Vector3(...k.pivot);
+  const leg = new Vector3(...k.foot).sub(pivot);
+  const hinge = new Vector3(...k.hinge).normalize();
+  const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -lean);
+  const c = new Vector3(0, crown, 0);
+  const height = (a: number) => pivot.clone().add(leg.clone().applyAxisAngle(hinge, a)).sub(c).applyQuaternion(tilt).add(c).y;
+  let found: number | null = null;
+  const step = Math.PI / 180;
+  for (let a = 0; a <= Math.PI; a += step) {
+    if (height(a) <= 0) {
+      let lo = Math.max(0, a - step);
+      let hi = a;
+      for (let i = 0; i < 40; i++) {
+        const m = (lo + hi) / 2;
+        if (height(m) <= 0) hi = m;
+        else lo = m;
+      }
+      found = hi;
+      break;
+    }
+  }
+  byLean.set(key, found);
+  return found;
 }
 
 /**

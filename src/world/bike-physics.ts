@@ -17,7 +17,8 @@ import { atEnd, bikeDistance, curvature, curveOf, gradient, meanCurvature, speed
  * - Suspension: load transfer under braking and acceleration and the extra load in a corner (1/cos φ), each end a
  *   spring-damper (1.8 Hz, damping ratio 0.35) inside its travel; chain-drive anti-squat keeps the rear nearly level
  *   when accelerating. A slope pitches the whole bike.
- * - Below 0.5 m/s a bike cannot balance: it leans its stopLeanDeg onto the rider's left foot (unless parked).
+ * - Below 0.5 m/s a bike cannot balance: it leans its stopLeanDeg onto the rider's left foot; parked, it rests
+ *   PARK_LEAN_DEG over on its kickstand.
  * - J's weight sinks the suspension by the bike's rider sag (from the model as drawn); a parked bike stands unladen.
  */
 
@@ -40,6 +41,8 @@ const COUNTERSTEER_PER_ACCEL = COUNTERSTEER_MAX / MAX_ROLL_ACCEL;
 const COUNTERSTEER_FROM = 10 / 3.6;
 const COUNTERSTEER_FULL = 15 / 3.6;
 const STOP_SPEED = 0.5;
+/** How far a parked bike leans onto its kickstand (road bikes rest at about 8-12°); the stand swings down to meet it. */
+export const PARK_LEAN_DEG = 10;
 const SUSP_HZ = 1.8;
 const SUSP_ZETA = 0.35;
 /** Fork compression at 1 g of braking, as a share of its travel (sport bikes use most of their travel braking hard). */
@@ -114,6 +117,8 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
   const max = ((b.maxLeanDeg ?? rig.maxLeanDeg) * Math.PI) / 180;
   const styleLean = Math.atan(((specs.riderMassKg * STYLE_OFFSET[style]) / M) / h);
   const stop = (specs.stopLeanDeg * Math.PI) / 180;
+  // Parked: it rests on its kickstand, leaned PARK_LEAN_DEG towards the stand's side, from the first frame.
+  const parkLean = b.parked ? ((rig.kickstand && rig.kickstand.pivot[0] > 0 ? 1 : -1) * PARK_LEAN_DEG * Math.PI) / 180 : 0;
   // J's weight sinks the suspension by the rider sag (not on a parked bike: he is off it).
   const sagF = b.parked ? 0 : specs.riderSagFrontM;
   const sagR = b.parked ? 0 : specs.riderSagRearM;
@@ -133,7 +138,7 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
   }
 
   const out: PhysicsSample[] = [];
-  let lean = 0;
+  let lean = parkLean;
   let omega = 0;
   let xf = sagF;
   let vf = 0;
@@ -151,7 +156,8 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
     const kAhead = meanCurvature(b, s, sAhead);
     const ahead = leans(speedAt(b, ta), kAhead);
     let target = Math.abs(ahead.combined) < LEAN_DEADBAND || Math.abs(kAhead) < STRAIGHT_CURVATURE ? 0 : ahead.bike;
-    if (!b.parked && speedAt(b, ta) < STOP_SPEED) target += -stop * (1 - speedAt(b, ta) / STOP_SPEED);
+    if (b.parked) target = parkLean;
+    else if (speedAt(b, ta) < STOP_SPEED) target += -stop * (1 - speedAt(b, ta) / STOP_SPEED);
     const clamped = Math.abs(target) > max;
     target = clamp(target, -max, max);
     // Roll: rate- and acceleration-limited.
@@ -172,7 +178,8 @@ function makeSim(rig: BikeRig, b: BikeMotion): BikeSim {
     const a0 = speedAt(b, Math.max(0, t - dt));
     const along = clamp((a1 - a0) / (t + dt - Math.max(0, t - dt)), -2 * G, 2 * G);
     const g = along / G;
-    const corner = 1 / Math.cos(Math.min(Math.abs(lean), 1.2)) - 1;
+    // The cornering load comes from the turn (v²κ/g), not from the lean itself: a bike leaned at a standstill carries none.
+    const corner = 1 / Math.cos(Math.min(Math.abs(here.combined), 1.2)) - 1;
     const fT = sagF - g * DIVE_AT_1G * fTravel + corner * SAG * fTravel;
     const rT = sagR + (g < 0 ? g * REAR_LIFT_AT_1G : g * REAR_SQUAT_AT_1G) * rTravel + corner * SAG * rTravel;
     vf += (w0 * w0 * (fT - xf) - 2 * SUSP_ZETA * w0 * vf) * dt;

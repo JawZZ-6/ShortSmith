@@ -22,6 +22,7 @@ interface BikeObject {
   wheelFront?: Part;
   wheelRear?: Part;
   swingarm?: Part;
+  kickstand?: Part;
   /** The steering axis in the steer group's own frame and in the slider's parent frame. */
   axisInParent: THREE.Vector3;
 }
@@ -44,7 +45,7 @@ export function registerBike(_id: string, root: THREE.Object3D, rig: BikeRig, mo
   const axis = new THREE.Vector3(...rig.steerAxis.dir).normalize();
   // The slider's parent is the steer group: express the axis in its rest frame.
   const axisInParent = steer ? axis.clone().applyQuaternion(steer.restQ.clone().invert()) : axis;
-  bikes.push({ rig, motion, steer, slider: part(root, 'forkSlider'), wheelFront: part(root, 'wheelFront'), wheelRear: part(root, 'wheelRear'), swingarm: part(root, 'swingarm'), axisInParent });
+  bikes.push({ rig, motion, steer, slider: part(root, 'forkSlider'), wheelFront: part(root, 'wheelFront'), wheelRear: part(root, 'wheelRear'), swingarm: part(root, 'swingarm'), kickstand: part(root, 'kickstand'), axisInParent });
 }
 
 export function applyBikes(t: number): void {
@@ -59,5 +60,10 @@ export function applyBikes(t: number): void {
     if (b.swingarm) b.swingarm.node.quaternion.copy(b.swingarm.restQ).premultiply(_q.setFromAxisAngle(X, st.swingarm));
     if (b.wheelFront) b.wheelFront.node.quaternion.copy(b.wheelFront.restQ).multiply(_q.setFromAxisAngle(X, -st.wheelFront));
     if (b.wheelRear) b.wheelRear.node.quaternion.copy(b.wheelRear.restQ).multiply(_q.setFromAxisAngle(X, -st.wheelRear));
+    // Parked, the kickstand swings about its hinge (its group's origin) down to the ground.
+    if (b.kickstand && b.rig.kickstand) {
+      const hinge = new THREE.Vector3(...b.rig.kickstand.hinge).normalize();
+      b.kickstand.node.quaternion.copy(b.kickstand.restQ).premultiply(_q.setFromAxisAngle(hinge, st.kickstand));
+    }
   }
 }

@@ -16,6 +16,38 @@ export interface BikeMotion {
   parked?: boolean;
 }
 
+/** A scene object's bike block (path and speed may be left out when it is parked). */
+export interface BikeBlock {
+  path?: V3[];
+  speed?: { t: number; kmh: number }[];
+  maxLeanDeg?: number;
+  riderStyle?: 'inline' | 'hangoff' | 'leanout';
+  parked?: boolean;
+}
+
+const motions = new WeakMap<object, BikeMotion>();
+
+/**
+ * The motion of a scene object's bike: its own path and speed, or, parked without a path, a standstill at the object's
+ * position facing its rotation's heading (yaw, degrees; 0 faces -Z). The same object for the same block, so the riding
+ * physics caches by it.
+ */
+export function bikeMotion(o: { bike?: BikeBlock; transform: { position: V3; rotation?: V3 } }): BikeMotion {
+  const b = o.bike!;
+  const hit = motions.get(b);
+  if (hit) return hit;
+  let m: BikeMotion;
+  if (b.path && b.speed) m = b as BikeMotion;
+  else {
+    const p = o.transform.position;
+    const yaw = ((o.transform.rotation?.[1] ?? 0) * Math.PI) / 180;
+    const path: V3[] = b.path ?? [p, [p[0] - Math.sin(yaw), p[1], p[2] - Math.cos(yaw)]];
+    m = { ...b, path, speed: b.speed ?? [{ t: 0, kmh: 0 }] } as BikeMotion;
+  }
+  motions.set(b, m);
+  return m;
+}
+
 const CURVE_PROBE_M = 0.5;
 const ms = (kmh: number) => kmh / 3.6;
 

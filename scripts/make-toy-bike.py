@@ -73,6 +73,9 @@ for name, y in (('peg_Aluminum_0', 0.35), ('peg.001_Aluminum_0', -0.35)):
     named(name)
 bpy.ops.mesh.primitive_plane_add(size=0.3, location=(0.5, -0.21, R + LIFT + 0.6), rotation=(math.pi / 2, 0, 0))
 named('logo_Decal_0')
+# A kickstand on the rider's left (Blender +Y), folded back under the frame: hinge end near the middle of the bike.
+bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.5, location=(-0.35, 0.28, R + LIFT - 0.1), rotation=(0, math.pi / 2, 0))
+named('kickstand_Black_0')
 
 if FUSED:
     objs = bpy.data.objects

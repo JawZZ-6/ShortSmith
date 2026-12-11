@@ -4,6 +4,7 @@ import { evaluateScene } from '../../src/runtime/evaluate.ts';
 import { SceneSchema, type Scene } from '../../src/scene/schema.ts';
 import { motionWarnings } from '../../src/scene/motion-lint.ts';
 import { bikeRootPose, bikeState, GENERIC_RIG } from '../../src/world/bike-motion.ts';
+import { bikeMotion } from '../../src/world/bike-path.ts';
 import type { BikeRig } from '../../src/world/rig.ts';
 import { applyBikes, registerBike, resetBikes } from '../../render-page/bike.ts';
 
@@ -33,7 +34,7 @@ describe('bikes in a scene', () => {
     const f = evaluateScene(s, 0.5).objects.moto!;
     expect(f.position[0]).toBeCloseTo(5, 2);
     // Lower by J's weight on the suspension (the rider sag), at the middle of the wheelbase.
-    const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 0.5);
+    const st = bikeState(GENERIC_RIG, bikeMotion(s.objects[0]!), 0.5);
     const rake = Math.acos(GENERIC_RIG.steerAxis.dir[1] / Math.hypot(...GENERIC_RIG.steerAxis.dir));
     expect(st.rearCompression).toBeGreaterThan(0.01);
     expect(f.position[1]).toBeCloseTo(-(st.rearCompression + st.forkCompression * Math.cos(rake)) / 2, 3);
@@ -45,7 +46,7 @@ describe('bikes in a scene', () => {
     const f = evaluateScene(s, 3).objects.moto!;
     const u = up(f.quaternion);
     const right = fwd(f.quaternion).cross(new THREE.Vector3(0, 1, 0)).normalize();
-    const want = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 3).lean;
+    const want = bikeState(GENERIC_RIG, bikeMotion(s.objects[0]!), 3).lean;
     expect(Math.asin(u.dot(right))).toBeCloseTo(want, 3);
     expect(want).toBeGreaterThan(0.3);
   });
@@ -55,7 +56,7 @@ describe('bikes in a scene', () => {
     const f = evaluateScene(s, 1).objects.moto!;
     const q = new THREE.Quaternion(...(f.quaternion as [number, number, number, number]));
     // The rear axle on its swingarm (turned about the pivot by the rear suspension) stays one wheel radius up.
-    const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 1);
+    const st = bikeState(GENERIC_RIG, bikeMotion(s.objects[0]!), 1);
     const pivot = new THREE.Vector3(...GENERIC_RIG.swingarmPivot);
     const axle = new THREE.Vector3(...GENERIC_RIG.axleRear).sub(pivot).applyAxisAngle(new THREE.Vector3(1, 0, 0), st.swingarm).add(pivot);
     const rear = axle.applyQuaternion(q).add(new THREE.Vector3(...f.position));
@@ -73,7 +74,7 @@ describe('bikes in a scene', () => {
     ]) {
       const s = scene({ path: [[0, 0, 0], [0, 0, -200]], speed });
       const f = evaluateScene(s, 1.5).objects.moto!;
-      const st = bikeState(GENERIC_RIG, s.objects[0]!.bike!, 1.5);
+      const st = bikeState(GENERIC_RIG, bikeMotion(s.objects[0]!), 1.5);
       expect(Math.abs(st.forkCompression)).toBeGreaterThan(0.005);
       const q = new THREE.Quaternion(...(f.quaternion as [number, number, number, number]));
       const axle = new THREE.Vector3(...GENERIC_RIG.axleFront).addScaledVector(dirU, st.forkCompression).applyQuaternion(q).add(new THREE.Vector3(...f.position));
