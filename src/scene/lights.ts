@@ -1,7 +1,16 @@
-import { assetIdOf, type Scene } from './schema.ts';
-import { readAsset } from '../library/read.ts';
+import { assetIdOf, type Scene, type SceneObject } from './schema.ts';
+import { readAsset, type AssetMeta } from '../library/read.ts';
 
 const GROUND_TAGS = new Set(['ground', 'floor', 'terrain']);
+
+/** A ground model: tagged ground/floor/terrain, or wide and flat at ground level (≥ 3 m across, < 0.3 m tall, top within 0.1 m of groundY). */
+export function isGroundAsset(meta: AssetMeta, transform: SceneObject['transform'], groundY: number): 'tagged' | 'flat' | null {
+  if (meta.tags.some((t) => GROUND_TAGS.has(t.toLowerCase()))) return 'tagged';
+  const s = meta.stats;
+  const k = typeof transform.scale === 'number' ? transform.scale : (transform.scale?.[1] ?? 1);
+  if (s && Math.max(s.width_m, s.depth_m) * k >= 3 && s.height_m * k < 0.3 && Math.abs(transform.position[1] + s.height_m * k - groundY) <= 0.1) return 'flat';
+  return null;
+}
 
 /**
  * Which ground takes the key light's shadows (design §7): a built-in ground or sweep, an asset tagged ground/floor/terrain,
@@ -21,12 +30,9 @@ export async function groundRule(scene: Scene): Promise<string | null> {
     if (!o.asset) continue;
     try {
       const { meta } = await readAsset(assetIdOf(o.asset));
-      if (meta.tags.some((t) => GROUND_TAGS.has(t.toLowerCase()))) return `"${o.id}", tagged as ground`;
-      const s = meta.stats;
-      const k = typeof o.transform.scale === 'number' ? o.transform.scale : (o.transform.scale?.[1] ?? 1);
-      if (s && Math.max(s.width_m, s.depth_m) * k >= 3 && s.height_m * k < 0.3 && Math.abs(o.transform.position[1] + s.height_m * k - y) <= 0.1) {
-        return `"${o.id}", a wide flat model at ground level`;
-      }
+      const ground = isGroundAsset(meta, o.transform, y);
+      if (ground === 'tagged') return `"${o.id}", tagged as ground`;
+      if (ground === 'flat') return `"${o.id}", a wide flat model at ground level`;
     } catch {
       // A missing asset is reported elsewhere.
     }
