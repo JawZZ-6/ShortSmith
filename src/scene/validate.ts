@@ -17,6 +17,7 @@ import { resolveSound } from '../sfx/cues.ts';
 import { hasSfx } from '../sfx/library.ts';
 import { applyStyle } from '../style/apply.ts';
 import { checkAttachments, clipWarnings, triangleWarnings } from './attach.ts';
+import { checkRides } from '../world/ride.ts';
 import { checkAnchorNodes, checkReveals } from './part-check.ts';
 import { projectStyle } from '../style/store.ts';
 
@@ -211,6 +212,7 @@ async function crossCheck(projectId: string, scene: Scene): Promise<ValidationEr
   }
 
   for (const e of await checkAttachments(scene)) add(e.path, e.message);
+  for (const e of await checkRides(scene)) add(e.path, e.message);
   for (const e of await checkReveals(scene)) add(e.path, e.message);
   for (const e of await checkAnchorNodes(scene)) add(e.path, e.message);
   for (const e of mechanismErrors(scene)) add(e.path, e.message);

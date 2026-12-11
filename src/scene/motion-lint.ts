@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { evaluateScene } from '../runtime/evaluate.ts';
 import { bikeEndTime, bikeSpeed, bikeState, GENERIC_RIG } from '../world/bike-motion.ts';
+import { clipAt } from '../world/ride.ts';
 import type { CameraShot, Scene } from './schema.ts';
 
 /**
@@ -54,6 +55,33 @@ function bikeWarnings(scene: Scene, add: (path: string, message: string) => void
     }
   });
 }
+const HANDS_OFF_DEG = 8;
+
+/** J on a bike: bars turned further than his fitted pose allows, or a foot down while moving. */
+function rideWarnings(scene: Scene, add: (path: string, message: string) => void): void {
+  const { duration } = scene.format;
+  scene.objects.forEach((o, i) => {
+    (o.attach ?? []).forEach((h, k) => {
+      const bike = scene.objects.find((x) => x.id === h.to);
+      if (!bike?.bike) return;
+      let hands = false;
+      let foot = false;
+      for (let t = h.from; t < Math.min(h.until ?? duration, duration) + 1e-9; t += 0.1) {
+        const clip = clipAt(o, t);
+        if (!clip?.startsWith('ride-')) continue;
+        const st = bikeState(GENERIC_RIG, bike.bike, t);
+        if (!hands && Math.abs(st.steer) > (HANDS_OFF_DEG * Math.PI) / 180) {
+          hands = true;
+          add(`objects[${i}].attach[${k}]`, `J's hands leave the grips when ${bike.id} turns its bars past ${HANDS_OFF_DEG}° at ${+t.toFixed(1)}s: widen the turn or ride it faster`);
+        }
+        if (!foot && clip.endsWith('-footdown') && st.speed > 3 / 3.6) {
+          foot = true;
+          add(`objects[${i}].animation`, `J has a foot down on ${bike.id} at ${+t.toFixed(1)}s while it moves: use neutral until it stops`);
+        }
+      }
+    });
+  });
+}
 const POP_SECONDS = 0.08;
 const CUT_MARGIN = 0.1;
 
@@ -63,6 +91,7 @@ export function motionWarnings(scene: Scene): MotionWarning[] {
   const { duration } = scene.format;
   const shots = scene.camera;
   bikeWarnings(scene, add);
+  rideWarnings(scene, add);
 
   // 1. Slideshow: too much of the video is held on a frozen camera.
   const still = shots.filter(isStill);
