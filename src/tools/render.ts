@@ -8,6 +8,7 @@ import { previewFrames } from '../render/preview.ts';
 import { voidFrames, voidFramesWarning } from '../render/frame-check.ts';
 import { renderVideo } from '../render/video.ts';
 import { loadScene } from '../scene/validate.ts';
+import { writeCredits } from '../world/credits.ts';
 import type { ServerOptions } from '../server.ts';
 import { askUserChoices, supportsFormElicitation } from './elicit.ts';
 import { assertGatePassed } from '../gate/lock.ts';
@@ -134,10 +135,14 @@ export function registerRenderTools(server: McpServer, _opts: ServerOptions): vo
             .catch(() => {});
         }, { draft, output });
         if (draft) return result;
+        // Credits for J's-world models (CC BY needs them in the description).
+        const credits = await writeCredits(id, await loadScene(id));
         await markDraft(id, 'render', hash);
         // The user approved this final on the resolution form (or named its settings in chat): no second approval.
         if (finalRenderApprovesItself()) await approveStep(id, 'render', hash);
-        return result;
+        return credits
+          ? { ...(result as object), credits, creditsNote: 'Paste out/credits.txt into the video description: the CC BY models need it.' }
+          : result;
       }),
   );
 }

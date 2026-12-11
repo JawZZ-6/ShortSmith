@@ -65,6 +65,13 @@ The server checks the **name and tags** too, not only the subject: an `author` o
 
 Never make one long clip that performs the whole video (a 48 s "BananaPerformance"). It cannot be re-timed when the narration changes, it holds poses for seconds and the server warns about it. Make or import **short reusable clips**, each one action of 0.5-4 s (Idle, Walk, Punch, Dodge, Hit, Fall, Celebrate), and let the scene chain them with `animation.then`. Idles loop; actions play once.
 
+## J's world comes first (motorbike channel)
+
+For anything J owns (J, his three bikes, the garage, its props, the engines, the outdoor places), use the installed pack
+by slot name (`lib:bike-naked`, `lib:garage`, ...; see `world_status`). Never search for, download or build a
+substitute bike, rider or garage. If a slot is missing, run `world_status` and tell the user which Sketchfab download it
+needs and where to put it; then `world_install`.
+
 ## Where assets come from, in this order (within the style's look, above)
 
 **Machines first come from the part kit.** Any engine (and, as the kit grows, clutch, gearbox, chain drive, brakes, suspension) is built by the kit from real measurements, never searched for, downloaded or built from code: call `kit_list`, plan it as a `kit` item (`kitType`, optional `kitParams`), and build it with `asset_build_kit`. Kit machines are "engineered": they fit photoreal looks. Parts are generic and unbranded: no maker names, logos or model numbers in the plan, the prompt or on screen. `kit_list` gives each type's parameters with units and limits; change one only for a reason the script names ("a 250 cc engine": raise bore and stroke). A whole bike in a wide comes from the normal sources below, but never fit kit parts onto a downloaded bike: the parts would not line up with its frame, and up close it reads as fake. Cut from the bike to the kit engine on its own instead.

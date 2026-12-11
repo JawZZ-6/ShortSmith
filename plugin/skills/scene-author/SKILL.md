@@ -245,6 +245,28 @@ Sound is half of what makes a video feel made by a person. Every video gets an a
 - **Focus pulls**: `"dof": { "focus": [{ "at": 0, "target": "duck" }, { "at": 3.2, "target": "rock", "pull": 0.8 }], "aperture": 0.01, "maxblur": 0.012 }` moves focus between subjects over `pull` seconds. Pull focus to whatever the narration names next. `"focus": "duck"` keeps one subject sharp.
 - The project's style may already set the shutter, handheld, grade, grain and caption colours (see below); you only override them on purpose.
 
+## J's bikes (`bike`)
+
+J's world is a fixed pack of real downloaded models, installed once per computer with `world_install` (check with
+`world_status`). Use them by slot name: `lib:bike-naked`, `lib:bike-racing`, `lib:bike-supermoto`, `lib:garage`,
+`lib:engine-triple`, `lib:prop-paddock-stand`, `lib:prop-tool-cart`, `lib:place-mountain-road`, `lib:place-dirt-trail`.
+Never put another bike, rider or garage in a J episode.
+
+A riding bike gets a `bike` field instead of a path motion: ground points and speed keys. The renderer does the rest:
+the wheels roll without slipping, it steers and leans into corners (lean comes from speed and how tight the corner is),
+the chassis noses down and the fork dives when it brakes.
+
+```json
+{ "id": "naked", "asset": "lib:bike-naked", "transform": { "position": [0, 0, 0] },
+  "bike": { "path": [[0, 0, 0], [0, 0, -20], [8, 0, -32], [20, 0, -34]],
+            "speed": [{ "t": 0, "kmh": 0 }, { "t": 3, "kmh": 45 }, { "t": 5, "kmh": 30 }] } }
+```
+
+- Real numbers: a bike brakes at up to about 1 g and pulls away at up to about 0.8 g; validate_scene warns beyond that.
+  A corner that needs more than about 50° of lean is too tight for the speed: slow down or widen it.
+- A parked bike: one speed key of 0 km/h.
+- Credits: the final render writes `out/credits.txt` for the CC BY models; tell the user to paste it into the description.
+
 ## Machines from the kit
 
 How-it-works videos show machines built by the part kit (see the assets skill: `kit_list`, `asset_build_kit`). A kit machine is an object with `"kit"` instead of `"asset"`; the scene renders the build on this computer (building it on first use).
