@@ -25,6 +25,7 @@ export async function groundRule(scene: Scene): Promise<string | null> {
   for (const o of scene.objects) {
     if (o.custom === 'ground') return `the built-in ground effect ("${o.id}")`;
     if (o.custom === 'sweep') return `the built-in studio sweep ("${o.id}")`;
+    if (o.custom === 'place') return `the place's road and ground ("${o.id}")`;
   }
   for (const o of scene.objects) {
     if (!o.asset) continue;

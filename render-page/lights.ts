@@ -91,7 +91,9 @@ export function updateLights(): void {
   cam.left = cam.bottom = -r;
   cam.right = cam.top = r;
   cam.near = r * 0.5;
-  cam.far = r * 6;
+  // A low sun throws long shadows: reach as far past the casters as their height's shadow runs along the ground.
+  const sinEl = Math.max(0.1, -dir.y / dir.length());
+  cam.far = r * 4 + ((box.max.y - box.min.y) / sinEl) * 1.15;
   cam.updateProjectionMatrix();
   key.target.updateMatrixWorld();
   key.updateMatrixWorld();

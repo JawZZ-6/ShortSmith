@@ -19,7 +19,8 @@ import { resolveSound } from '../sfx/cues.ts';
 import { hasSfx } from '../sfx/library.ts';
 import { applyStyle } from '../style/apply.ts';
 import { checkAttachments, clipWarnings, triangleWarnings } from './attach.ts';
-import { checkRides } from '../world/ride.ts';
+import { checkRides, mountWarnings } from '../world/ride.ts';
+import { placeWarnings, resolvePlaceRefs } from '../world/places.ts';
 import { checkAnchorNodes, checkReveals } from './part-check.ts';
 import { projectStyle } from '../style/store.ts';
 
@@ -104,6 +105,9 @@ async function parseSceneFile(projectId: string): Promise<ParseResult> {
   // Garage spots and views become plain positions and held shots before anything else reads the scene.
   const garageErrors = resolveGarageRefs(json, await garageSpots());
   if (garageErrors.length) return { scene: null, errors: garageErrors };
+  // A place follows its bike's path (after the garage, which may have placed that bike).
+  const placeErrors = resolvePlaceRefs(json);
+  if (placeErrors.length) return { scene: null, errors: placeErrors };
   let warnings: ValidationError[] = [];
   let style;
   try {
@@ -437,7 +441,7 @@ export async function validateScene(projectId: string): Promise<ValidationResult
     }
   }
   if (!errors.length) errors.push(...eventRefErrors(parsed.scene));
-  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene, await bikeRigs(parsed.scene)), ...mechanismWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
+  const allWarnings = [...parsed.warnings, ...(errors.length ? [] : [...(await clipWarnings(parsed.scene)), ...(await triangleWarnings(parsed.scene)), ...motionWarnings(parsed.scene, await bikeRigs(parsed.scene)), ...mountWarnings(parsed.scene, await bikeRigs(parsed.scene)), ...placeWarnings(parsed.scene as never), ...mechanismWarnings(parsed.scene), ...(await assetWarnings(parsed.scene, style))])];
   const rule = errors.length ? null : await groundRule(parsed.scene);
   const warn = { ...(allWarnings.length ? { warnings: allWarnings } : {}), ...(rule ? { lights: { ground: rule } } : {}) };
   if (errors.length || !parsed.scene.physics) return { ok: errors.length === 0, errors, ...warn };

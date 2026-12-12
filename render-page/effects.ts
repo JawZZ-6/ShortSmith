@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mulberry32 } from '../src/runtime/ease.ts';
+import { place } from './place.ts';
 import {
   EFFECTS,
   keyedAt,
@@ -11,6 +12,7 @@ import {
   type EffectName,
   type GalaxyParams,
   type GroundParams,
+  type PlaceParams,
   type SweepParams,
   type PlanetParams,
   type StarfieldParams,
@@ -386,6 +388,8 @@ export function createEffect(name: string, params: unknown, viewportH: number): 
       return sweep(parsed as SweepParams);
     case 'ground':
       return ground(parsed as GroundParams);
+    case 'place':
+      return place(parsed as PlaceParams);
   }
 }
 

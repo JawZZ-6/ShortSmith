@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import type { MechanismDef } from '../src/kit/types.ts';
 import type { MaterialSlot } from '../src/kit/build/materials.ts';
 import { applyKitMaterial, loadKitMaps } from './kit-materials.ts';
+import { loadPlaceMaps, setPlaceMaps, setPlaceSky, sunlessSky } from './place.ts';
 import { applyKit, registerKit, resetKits } from './kit.ts';
-import { applyBikes, registerBike, resetBikes } from './bike.ts';
+import { applyBikes, placeContactShadows, registerBike, resetBikes } from './bike.ts';
 import { bikeMotion } from '../src/world/bike-path.ts';
 import type { BikeRig } from '../src/world/rig.ts';
 import { setupLights, updateLights } from './lights.ts';
@@ -86,6 +87,9 @@ export interface LoadOptions {
   studioHdri?: string;
   /** Per bike object id: its installed bike's rig.json (J's world). */
   bikes?: Record<string, BikeRig>;
+  /** J's-world places: texture set URLs by set and map, and the sky HDRI of the scene's place. */
+  placeMaps?: Record<string, Record<'color' | 'normal' | 'roughness', string>>;
+  placeSky?: { url: string; rotation: number; cap: number | null };
 }
 
 let rt: Runtime | null = null;
@@ -240,9 +244,25 @@ async function load(
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     studioEnv = pmrem.fromEquirectangular(hdr).texture;
   }
+  // A place's sky: the background and the light, unless the scene names its own HDRI.
+  if (opts.placeSky && !env.hdri) {
+    let hdr: THREE.DataTexture;
+    try {
+      hdr = await new HDRLoader().loadAsync(opts.placeSky.url);
+    } catch (err) {
+      throw new Error(`Failed to load the place's sky: ${(err as Error).message ?? err}`);
+    }
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    // A sky with a sun lights the place without it: the key light is that sun (see sunlessSky).
+    three.environment = pmrem.fromEquirectangular(opts.placeSky.cap === null ? hdr : sunlessSky(hdr, opts.placeSky.cap)).texture;
+    three.background = env.background ? new THREE.Color(env.background) : hdr;
+    if (!env.background) setPlaceSky(hdr, rot + THREE.MathUtils.degToRad(opts.placeSky.rotation));
+  }
+  if (opts.placeMaps) setPlaceMaps(await loadPlaceMaps(opts.placeMaps));
   three.environmentIntensity = env.intensity ?? 1;
-  three.environmentRotation.set(0, rot, 0);
-  three.backgroundRotation.set(0, rot, 0);
+  const skyRot = opts.placeSky && !env.hdri ? THREE.MathUtils.degToRad(opts.placeSky.rotation) : 0;
+  three.environmentRotation.set(0, rot + skyRot, 0);
+  three.backgroundRotation.set(0, rot + skyRot, 0);
   if (env.fog) three.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
 
   // Objects. Each glb is fetched once and cloned per use.
@@ -322,7 +342,7 @@ async function load(
     if (o.bike) {
       const rig = opts.bikes?.[o.id];
       if (!rig) throw new Error(`no rig for the bike object "${o.id}"`);
-      registerBike(o.id, root, rig, bikeMotion(o));
+      registerBike(o.id, root, rig, bikeMotion(o), three);
     }
   }
 
@@ -493,6 +513,7 @@ function applyState(t: number): FrameState {
   applyBikes(t);
   applyHolds(t, state);
   applyReveals();
+  placeContactShadows();
   updateLights();
   camera.position.fromArray(state.camera.position);
   camera.fov = state.camera.fov;

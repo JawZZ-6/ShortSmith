@@ -1,6 +1,8 @@
 import { ensureKitAsset } from '../kit/library.ts';
 import { groundRule, needsCatcher } from '../scene/lights.ts';
 import { kitMaterialFiles, NEEDS_MATERIALS } from '../kit/textures.ts';
+import { NEEDS_PLACES, PLACE_SKIES, placeMaterialFiles, SKY_SUNS } from '../world/places.ts';
+import { PlaceParams } from '../scene/effects.ts';
 import { kitMechanism } from '../kit/registry.ts';
 import type { MechanismDef } from '../kit/types.ts';
 import { BikeRigSchema, type BikeRig } from '../world/rig.ts';
@@ -213,6 +215,26 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
       throw new Error(`"${o.asset}" is not a J's-world bike (no rig.json): install the bikes with world_install`);
     }
   }
+  // J's-world places: their texture sets and the sky of the (first) place, downloaded by world_install.
+  let placeMaps: Record<string, Record<string, string>> | undefined;
+  let placeSky: { url: string; rotation: number; cap: number | null } | undefined;
+  const placeObj = scene.objects.find((o) => o.custom === 'place');
+  if (placeObj) {
+    const mats = placeMaterialFiles();
+    const pp = PlaceParams.parse(placeObj.params ?? {});
+    if (mats.missing.length) throw new Error(`${NEEDS_PLACES} (missing on this computer: ${mats.missing.join(', ')})`);
+    placeMaps = {};
+    for (const [set, maps] of Object.entries(mats.sets)) {
+      placeMaps[set] = {};
+      for (const [m, file] of Object.entries(maps)) {
+        const url = `/materials/place/${set}/${m}.jpg`;
+        files.set(url, file);
+        placeMaps[set][m] = url;
+      }
+    }
+    placeSky = { url: '/materials/place/sky.hdr', rotation: pp.skyRotation, cap: SKY_SUNS[PLACE_SKIES[pp.kind][pp.sky]]!.cap };
+    files.set(placeSky.url, mats.skies[PLACE_SKIES[pp.kind][pp.sky]]!);
+  }
   for (const ref of new Set(refs)) {
     const id = assetIdOf(ref);
     const { meta, modelPath } = await readAsset(id);
@@ -253,9 +275,9 @@ export async function openRenderer(projectId: string, opts: OpenOptions = {}): P
     try {
       ({ webglRenderer } = await withTimeout(
         page.evaluate(
-          ([s, u, w, ph, nb, st, k, c, km, sh, bk]) =>
-            window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c, kitMaps: (km ?? undefined) as never, studioHdri: sh ?? undefined, bikes: bk }),
-          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene)), kitMaps ?? null, studioHdri ?? null, bikes] as const,
+          ([s, u, w, ph, nb, st, k, c, km, sh, bk, pm, ps]) =>
+            window.shortsmith.load(s, u, w, ph ?? undefined, { noBlur: nb, strides: st, kits: k, shadowCatcher: c, kitMaps: (km ?? undefined) as never, studioHdri: sh ?? undefined, bikes: bk, placeMaps: (pm ?? undefined) as never, placeSky: ps ?? undefined }),
+          [scene, assetUrls, words, physics, !!opts.draft, strides, kits, needsCatcher(await groundRule(scene)), kitMaps ?? null, studioHdri ?? null, bikes, placeMaps ?? null, placeSky ?? null] as const,
         ),
         loadMs,
         'Loading the scene in the render page',

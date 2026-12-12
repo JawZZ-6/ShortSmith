@@ -166,6 +166,41 @@ export const GroundParams = z.strictObject({
 });
 export type GroundParams = z.infer<typeof GroundParams>;
 
+const V3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+
+/**
+ * An outdoor place for J's rides (J's world, design 2026-12-11 §5): a road, a race track or a dirt trail laid along a
+ * bike's path, in open country under a real sky. The surface, verges and the sky are free CC0 textures and HDRIs
+ * (ambientCG, Poly Haven) downloaded once per computer by world_install. The ground is flat at y = 0 beyond the road;
+ * the road follows the path's heights.
+ */
+export const PlaceParams = z.strictObject({
+  /** road: a two-lane country road with white lines and gravel shoulders; track: a wide race track with red and white
+   * kerbs in the corners; trail: a narrow dirt trail through rough grass. */
+  kind: z.enum(['road', 'track', 'trail']),
+  /** The sky (and the light it gives): midday sun, sunset or overcast. */
+  sky: z.enum(['midday', 'sunset', 'overcast']).default('midday'),
+  /** The id of the bike whose path the road follows (filled into path when the scene loads). */
+  follow: z.string().optional(),
+  /** The road's centreline on the ground (metres, at least 2 points); from `follow` when that is given. */
+  path: z.array(V3).min(2).optional(),
+  /** How far the road carries on, straight, before the path's start and after its end (metres). */
+  extend: z.number().min(0).max(1000).default(150),
+  /** How far the open ground reaches around (metres). */
+  radius: z.number().min(50).max(3000).default(800),
+  /** Turns the sky about the vertical (degrees), to put the sun where the shot wants it. */
+  skyRotation: z.number().default(0),
+  seed: z.number().int().default(1),
+});
+export type PlaceParams = z.infer<typeof PlaceParams>;
+
+/** Road widths (m) and what lies beside them, per kind. */
+export const PLACE_KINDS = {
+  road: { width: 7, shoulder: 0.9 },
+  track: { width: 12, shoulder: 0 },
+  trail: { width: 2.4, shoulder: 0 },
+} as const;
+
 export const EFFECTS = {
   galaxy: GalaxyParams,
   thruster: ThrusterParams,
@@ -174,10 +209,11 @@ export const EFFECTS = {
   backdrop: BackdropParams,
   sweep: SweepParams,
   ground: GroundParams,
+  place: PlaceParams,
 } as const;
 
 /** Effects that fill what the camera sees behind the subject: a shot with none of these (and no HDRI sky) is a void. */
-export const WORLD_EFFECTS: readonly EffectName[] = ['backdrop', 'sweep', 'starfield', 'galaxy'];
+export const WORLD_EFFECTS: readonly EffectName[] = ['backdrop', 'sweep', 'starfield', 'galaxy', 'place'];
 export type EffectName = keyof typeof EFFECTS;
 
 export function isEffect(name: string): name is EffectName {

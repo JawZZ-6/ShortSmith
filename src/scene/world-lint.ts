@@ -22,7 +22,8 @@ export function hdriVisible(scene: Scene): boolean {
 
 export function voidShots(scene: Scene): VoidShot[] {
   if (hdriVisible(scene)) return [];
-  const worlds = scene.objects.filter((o) => o.custom && WORLD.has(o.custom));
+  // J's garage is a world of its own: the camera is inside it.
+  const worlds = scene.objects.filter((o) => (o.custom && WORLD.has(o.custom)) || o.asset === 'lib:garage');
   const out: VoidShot[] = [];
   scene.camera.forEach((c, index) => {
     const times = [c.from + (c.to - c.from) * 0.1, (c.from + c.to) / 2, c.to - (c.to - c.from) * 0.1];
