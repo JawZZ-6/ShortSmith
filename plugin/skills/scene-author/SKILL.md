@@ -249,7 +249,8 @@ Sound is half of what makes a video feel made by a person. Every video gets an a
 
 J's world is a fixed pack of real downloaded models, installed once per computer with `world_install` (check with
 `world_status`). Use them by slot name: `lib:bike-naked`, `lib:bike-racing`, `lib:bike-supermoto`, `lib:garage`,
-`lib:engine-triple`, `lib:prop-paddock-stand`, `lib:prop-tool-cart`, `lib:place-mountain-road`, `lib:place-dirt-trail`.
+`lib:engine-triple`, `lib:prop-paddock-stand`, `lib:prop-tool-cart`, and J (`lib:j`). Outdoors, use the built-in places
+(below), not the downloaded place models.
 Never put another bike, rider or garage in a J episode.
 
 A riding bike gets a `bike` field instead of a path motion: ground points and speed keys. The renderer does the rest:
@@ -274,7 +275,10 @@ the chassis noses down and the fork dives when it brakes.
   more). J's body moves into the style by itself as the bike leans; never pick those poses by clip name.
 - Space path points evenly (about 1 to 5 m apart); a long gap next to a short one bends the line the wrong way for a
   moment.
-- A parked bike: one speed key of 0 km/h.
+- A bike stopped with J aboard: one speed key of 0 km/h (it leans onto his left foot). A bike standing on its own:
+  `"bike": { "parked": true }` stands it on its kickstand at the object's position, facing its rotation's heading. Only
+  the naked bike has a kickstand: the racing bike and the supermoto cannot park (validate_scene refuses); show them on a
+  paddock stand prop or with J aboard.
 - Make the path long enough for the ride, or end with a 0 km/h key: a bike that runs out of path stops dead there, and validate_scene warns. Steering turns at most about 35°: a hairpin at walking pace, not a 3 m right angle at speed.
 - Credits: the final render writes `out/credits.txt` for every CC BY model in the scene (J's world and others); tell the user to paste it into the description.
 
@@ -294,8 +298,40 @@ on its pegs; he leans and moves with the bike.
   Off the bike: `idle`, `walk` (has a stride: use `matchSpeed` with a path motion).
 - No node, offset or rotation on the hold, and no clip of another bike: validate_scene refuses them.
 - His hands stay on the grips only while the bars turn less than about 8°: slow, tight turns warn. Ride wide turns.
-- Getting on and off the bike is not animated yet: cut to him already seated, or show him walking up and cut.
+- Getting on and off: `mount-<bike slot>` and `dismount-<bike slot>` (2.4 s each, fitted to that bike). He stands at
+  the bike's left side, takes the bars, swings his right leg over the seat and settles onto the pegs (dismount is the
+  reverse). Hold him on the bike for the whole clip, keep the bike at 0 km/h while it plays (validate_scene refuses a
+  moving bike), and walk him to about 0.3 m left of the left peg first (it warns when he starts far from there). Follow a
+  mount with `ride-<slot>-footdown` and a dismount with `idle` or `walk` (released from the hold).
+- `crouch`: J crouched down (checking a chain, a tyre, a bolt), off the bike, feet on the ground.
 - No other rider, bike or garage in a J episode.
+
+## J's garage (spots and views)
+
+`lib:garage` has named spots: `bay-1`, `bay-2`, `bay-3` (where bikes stand), `workbench`, `tool-wall`, `door`. Put an
+object there with `"at": "garage:bay-2"` instead of a transform (it stands at the spot facing its heading; a parked
+bike, a prop or J). Each spot has three camera views that frame it well in portrait: `wide`, `close`, `low`. Use them as
+held shots: `{ "shot": "s1", "from": 0, "to": 3, "type": "spot", "spot": "bay-1.close", "push": 0.05 }`. Spots move
+with the garage object; a riding bike starts where its path starts (begin its path at the spot, or park it there).
+
+## Places: road, track, trail
+
+Outdoor rides happen in a built-in place laid along the bike's path, under a real sky (free textures and skies,
+downloaded once per computer by `world_install`):
+
+```json
+{ "id": "road", "custom": "place", "params": { "kind": "road", "sky": "midday", "follow": "naked" } }
+```
+
+- `kind`: `road` (two-lane country road, white lines, gravel shoulders, through fields under mountains), `track` (wide
+  race track, red and white kerbs in the corners, mown grass) or `trail` (narrow dirt trail through rough grass, rocky
+  hills). Naked bike on roads, racing bike on the track, supermoto on trails.
+- `sky`: `midday`, `sunset` or `overcast`. `follow` names the bike whose path the road takes (or give `path`); leave out
+  the transform. `skyRotation` (degrees) turns the sky to put the sun or the hills where the shot wants them.
+- Leave `lights.key` out: the place's sun becomes the key light (direction, colour, strength measured from the sky
+  photo), so shadows fall away from the sun you see. A key light far from that sun warns. Midday gives crisp shadows;
+  sunset gives long, faint ones; overcast gives soft light with only contact shadows.
+- The ground beyond the road is flat: keep paths level (y = 0) and let the sky's hills give the distance.
 
 ## Machines from the kit
 

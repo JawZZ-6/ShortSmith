@@ -62,6 +62,16 @@ For how-it-works videos, machines are not searched for or downloaded: the **part
 
 `examples/four-stroke` is a 30 s example; `npm run e2e:mechanism` makes it end to end with a placeholder voice and renders a draft.
 
+## J's world (the motorbike channel)
+
+Episodes follow **J**, a rider who is always in his helmet and gear, with his garage and three bikes: a naked road bike, a racing bike (GSX-R 750 look, repainted blue, badges removed) and an electric supermoto (Stark Varg look, logos removed). The models are real CC BY downloads from Sketchfab (J is a Microsoft Rocketbox body, MIT), prepared once per computer by tested Blender recipes: `world_status` says what is missing, `world_install` builds the pack from the downloads folder and fetches the free place textures and skies.
+
+- Bikes ride on real physics from each bike's spec sheet: lean leads the turn, countersteer, round tyres lean a little more, load transfer dives and squats the suspension, and `validate_scene` warns about anything the bike or its tyres could not do. J rides inline, hanging off (track) or leaning out (supermoto).
+- J's clips are fitted to each bike: riding, tuck, foot down at a stop, getting on and off, plus idle, walk and crouch off the bike. The naked bike parks on its kickstand.
+- The garage has named spots (`garage:bay-1` ...) with ready camera views (`bay-1.wide`, `.close`, `.low`).
+- Outdoors, a built-in `place` lays a road, race track or dirt trail along the bike's path under a real sky (midday, sunset, overcast); the sky's own sun lights the scene, so shadows point the right way.
+- The final render writes `out/credits.txt` with every CC BY credit.
+
 ## Where assets come from
 
 The shared library first, then, as the style allows: Poly Haven (CC0 scans and HDRI skies), Poly Pizza (free artist-made low-poly models, needs a free `POLYPIZZA_API_KEY`), NASA 3D Resources and Smithsonian Open Access scans, your own `.glb`, `.gltf` or `.fbx` files (with their animation clips), the built-in rigged character builder, Blender (if installed) and procedural three.js models. Paid text-to-3D (Meshy) is available in paid mode. Galaxies, star fields, flames, planets and the world pieces (backdrop sky, studio sweep, ground) are built into the renderer.
