@@ -27,7 +27,7 @@ export async function confirmSpend(
     return {
       refused:
         'Cannot ask the user to confirm this cost: the MCP client does not support elicitation. Allow MCP elicitations in the client ' +
-        '(Codex: approval_policy.granular.mcp_elicitations = true, see docs/codex-setup.md).',
+        '(Codex: approval_policy.granular.mcp_elicitations = true, see docs/codex-setup.md; Claude Code: run it interactively, not with claude -p).',
     };
   }
   const yes = await askUserYesNo(server, `${what} will cost about ${usd(cost)} (budget left ${usd(left)}). Go ahead?`, {

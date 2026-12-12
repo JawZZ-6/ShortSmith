@@ -50,7 +50,7 @@ Always in this order, never straight to the final: `preview_frames` until the fr
 
 **The quality gate.** The server decides whether a video is good enough before the user sees it. `preview_frames` measures every key frame (fill, floating parts, contrast, captions over the subject, a black void, and in real machine videos surface detail and detail for distance), and you score every frame with `review_frames` (see the review skill). Scene approval and the final render stay locked until both pass. Never show the user frames or a draft that have not passed `review_frames`. You get three rounds: after the third failure, stop and tell the person plainly what you could not fix and why, with the frames, and what would fix it (a part the kit lacks, a model that does not exist for free). `gate_override` is only for the person's words: when they say in chat to use it anyway, pass their message verbatim. Never override on your own.
 
-**Honest stop at the plan.** In a real machine video, `save_asset_plan` refuses a machine or machine part Codex would build by hand (procedural, author, Blender): it cannot look real yet. Tell the person that plainly before going further, and suggest a nearby topic the kit can do (`kit_list`). Only the person's words in chat let it through (`gate_override` with what "plan"). At the scene checkpoint, render a draft: `render_video` with `draft: true` renders `out/draft.mp4` at half resolution and 15 fps with no motion blur, a few times faster than the final. It needs no extra approval and never replaces `final.mp4`. Show its path; the user watches it for timing and motion, then approves the scene for the final render.
+**Honest stop at the plan.** In a real machine video, `save_asset_plan` refuses a machine or machine part you would build by hand (procedural, author, Blender): it cannot look real yet. Tell the person that plainly before going further, and suggest a nearby topic the kit can do (`kit_list`). Only the person's words in chat let it through (`gate_override` with what "plan"). At the scene checkpoint, render a draft: `render_video` with `draft: true` renders `out/draft.mp4` at half resolution and 15 fps with no motion blur, a few times faster than the final. It needs no extra approval and never replaces `final.mp4`. Show its path; the user watches it for timing and motion, then approves the scene for the final render.
 
 The final render asks the user for its **resolution and frame rate** on a form (720p, 1080p, 1440p or 4K; 24, 30 or 60 fps). Call `render_video` without `resolution` and `fps` so the form shows. Pass them only when the user already told you what they want, or when the tool says the form cannot show: then ask the user in chat and pass their answer. Never pick them yourself. 1440p and 4K take about 2× and 4× longer, and 60 fps twice as long, so mention that on a computer with onboard graphics.
 
@@ -63,7 +63,7 @@ The final render asks the user for its **resolution and frame rate** on a form (
    - **Chat steps (narration, a free asset plan, assets, scene):** ask in one line, "Good to go, or anything to change?", then stop and wait. Only on an explicit yes to **this** step ("yes", "ok", "looks good", "go") call `approve_step` (or `approve_asset_plan`); there is no form, so their chat yes is the approval. Never call it before they answer.
    - **Final render:** call `render_video` without `resolution` and `fps`; the user's answer on its form starts the final and approves the render step.
 4. If the user asks for changes: redo **only this step**, save again, show it again, and run step 3 again.
-5. If `approve_step` returns "Not approved by user", the user declined the form: ask what to change. If the user says they never saw an approval form, the chat is in Codex "Full access" mode, which declines forms by itself: ask them to switch to a mode that asks for approval, then call it again.
+5. If `approve_step` returns "Not approved by user", the user declined the form: ask what to change. If the user says they never saw an approval form, the chat declined it by itself: in Codex, "Full access" mode declines forms (ask them to switch to a mode that asks for approval); in Claude Code, forms only appear in an interactive session, not in `claude -p` (ask them to run it interactively). Then call it again.
 6. Only after the step is approved, move to the next step.
 
 (If the user set `SHORTSMITH_CHECKPOINT_FORMS=all`, every `approve_step` shows a form: that is their choice, follow the form.)
@@ -76,13 +76,13 @@ By default shortsmith runs in **free mode**: the Kokoro voice runs on this compu
 
 ## Model choice and speed
 
-Script, narration, storyboard, assets and render are routine: GPT-6.2 Sol at normal effort does them well and fast. Only writing the scene (step 5) gains from GPT-6.2 Astra; tell the user once, at step 5, that switching to Astra for the scene and back to Sol afterwards is usually best. Higher effort settings (Ultra) mostly add waiting. The plugin cannot switch models itself.
+Script, narration, storyboard, assets and render are routine: a fast model at normal effort does them well (Codex: GPT-6.2 Sol; Claude Code: Sonnet). Only writing the scene (step 5) gains from the strongest model (Codex: GPT-6.2 Astra; Claude Code: Opus); tell the user once, at step 5, that switching up for the scene and back afterwards is usually best. Higher effort settings (Ultra) mostly add waiting. The plugin cannot switch models itself.
 
 Keep helper agents to a minimum: do the steps yourself, in this chat, one tool call at a time. Never start a separate MCP server process or a subagent to run shortsmith tools; the server already connected to this chat is the one that knows the project.
 
 ## When the server says it was updated
 
-If a render or preview tool says shortsmith was updated or rebuilt while Codex was running, the server in this chat is older than the render page. Tell the user to restart Codex (and, after a plugin update, to run `scripts\install-codex.ps1` first); do not work around it. `project_status` shows the version (`shortsmith.version`, `upToDate`).
+If a render or preview tool says shortsmith was updated or rebuilt while the chat was running, the server in this chat is older than the render page. Tell the user to restart the chat app (Codex: restart Codex, and after a plugin update run `scripts\install-codex.ps1` first; Claude Code: start a new session, or `/reload-plugins`); do not work around it. `project_status` shows the version (`shortsmith.version`, `upToDate`).
 
 ## Red flags: stop if you catch yourself
 
@@ -101,7 +101,7 @@ If a render or preview tool says shortsmith was updated or rebuilt while Codex w
 | "Meshy is better, the plan said Poly Haven but I'll generate" | Paid generation is only for items in the approved plan. Change the plan and get it approved first. |
 | "The style is realism, but this low-poly rocket is close enough" | It is not: it reads as a toy. Find a photoreal model; only if none exists, plan it with `offStyle` and tell the user. |
 | "I'll pick the style after the storyboard" | The style decides the scenery and the models. Set it first. |
-| "The thumbnail / preview tool crashed, I'll render it myself with a script" | Never write your own renderer, launch a browser or Chrome yourself, or import shortsmith's source files. A crashed render usually means the computer ran out of memory; your own render takes even more and can crash Codex. Tell the user what failed and stop. |
+| "The thumbnail / preview tool crashed, I'll render it myself with a script" | Never write your own renderer, launch a browser or Chrome yourself, or import shortsmith's source files. A crashed render usually means the computer ran out of memory; your own render takes even more and can crash the chat app. Tell the user what failed and stop. |
 | "I'll read shortsmith's code to see how it works" | The tools and skills are the interface. Reading the plugin's source wastes the user's time and tokens and changes nothing; ask the user instead. |
 
 ## When a tool refuses

@@ -1,6 +1,6 @@
 # ShortSmith
 
-ShortSmith turns a topic into a narrated vertical short (YouTube Shorts, TikTok, Reels) rendered from real 3D scenes in three.js. It runs as an MCP server with a Codex plugin: you chat with the agent, and the agent drives the pipeline one step at a time, stopping at each checkpoint for your approval.
+ShortSmith turns a topic into a narrated vertical short (YouTube Shorts, TikTok, Reels) rendered from real 3D scenes in three.js. It runs as an MCP server with a plugin for Codex or Claude Code: you chat with the agent, and the agent drives the pipeline one step at a time, stopping at each checkpoint for your approval.
 
 - **Server** (`bin/shortsmith-mcp.js`, stdio): projects, narration, assets, scenes, physics, rendering, approvals and costs.
 - **Plugin** (`plugin/`): six skills that teach the agent the pipeline: `make-short`, `short-script`, `storyboard`, `assets`, `scene-author` and `review`.
@@ -82,7 +82,7 @@ Living things are never built from code: the server refuses creatures and people
 
 - Windows with a GPU driver that supports WebGL in Chromium
 - Node.js 22.18 or newer
-- Codex (CLI, IDE extension or desktop app)
+- Codex (CLI, IDE extension or desktop app) or Claude Code (terminal or IDE extension)
 - Optional: Blender (`winget install BlenderFoundation.Blender`) for crafted models
 
 Onboard graphics work. The installer detects the GPU and sets model-size limits to match (50,000 triangles a model and 500,000 a scene on onboard graphics, four times that on a dedicated card).
@@ -100,6 +100,17 @@ Then restart Codex, open the plugin browser, pick the `shortsmith-local` marketp
 
 The install script registers the server in `~/.codex/config.toml` (backing it up first), adds the local plugin marketplace, and writes `plugin/mcp.json` with this folder's absolute path. That file then shows as changed in git; it is specific to the machine, so don't commit it. `docs/codex-setup.md` covers the manual setup, approval settings, timeouts and troubleshooting.
 
+### Claude Code
+
+```powershell
+npm install
+npx playwright install chromium
+npm run build:page
+powershell -ExecutionPolicy Bypass -File scripts\install-claude.ps1
+```
+
+Then open a new terminal, run `claude` in the folder where you want to work, and ask "make a 30-second short about rubber ducks". The script adds the local marketplace (`.claude-plugin/marketplace.json`) and installs the `shortsmith` plugin (`plugin/.claude-plugin/plugin.json`), and adds shortsmith's tool permissions, mode and a 2-hour tool idle limit to `~/.claude/settings.json` (backed up first). Claude Code reads the plugin from this folder, so nothing in the repo changes per machine. Approval forms need an interactive session (not `claude -p`). `docs/claude-code-setup.md` has the details.
+
 ## Free and paid mode
 
 ShortSmith installs in **free mode**, where nothing can cost money:
@@ -108,7 +119,7 @@ ShortSmith installs in **free mode**, where nothing can cost money:
 - **Text-to-3D:** off.
 - **Budget:** $0, so the server refuses any paid call.
 
-`install-codex.ps1 -Mode paid` switches the voice to ElevenLabs, turns on Meshy text-to-3D and sets a $5 per-video budget. Set `ELEVENLABS_API_KEY` and `MESHY_API_KEY` as user environment variables; they are forwarded to the server and never written to the config. Every paid call shows its cost on a form first.
+`install-codex.ps1 -Mode paid` (or `install-claude.ps1 -Mode paid`) switches the voice to ElevenLabs, turns on Meshy text-to-3D and sets a $5 per-video budget. Set `ELEVENLABS_API_KEY` and `MESHY_API_KEY` as user environment variables; they are forwarded to the server and never written to the config. Every paid call shows its cost on a form first.
 
 ## Updating
 
@@ -120,7 +131,7 @@ npm run build:page
 powershell -ExecutionPolicy Bypass -File scripts\install-codex.ps1
 ```
 
-Then restart Codex and click **Install** on Shortsmith in the plugin browser again. Codex keeps its own copy of the skills, and only reinstalling refreshes it. `project_status` reports `upToDate`; if the render page was rebuilt while Codex was running, previews and renders ask you to restart instead of rendering with a mismatched page.
+Then restart Codex and click **Install** on Shortsmith in the plugin browser again (Claude Code: skip the install script and just start a new session, or run `/reload-plugins`). Codex keeps its own copy of the skills, and only reinstalling refreshes it. `project_status` reports `upToDate`; if the render page was rebuilt while Codex was running, previews and renders ask you to restart instead of rendering with a mismatched page.
 
 ## Development
 

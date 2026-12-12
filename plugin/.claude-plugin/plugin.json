@@ -1,0 +1,20 @@
+{
+  "name": "shortsmith",
+  "version": "0.1.0",
+  "description": "Make narrated vertical short videos (YouTube Shorts, TikTok, Reels) with realistic three.js 3D scenes, step by step, with your approval at the checkpoints that matter. Includes J's world: the rider, his garage, three bikes and outdoor places.",
+  "author": { "name": "shortsmith" },
+  "keywords": ["video", "shorts", "three.js", "3d", "narration", "motorbike"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "shortsmith": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/../bin/shortsmith-mcp.js"],
+      "env": {
+        "SHORTSMITH_TTS": "${SHORTSMITH_TTS:-kokoro}",
+        "SHORTSMITH_BUDGET_USD": "${SHORTSMITH_BUDGET_USD:-0}",
+        "SHORTSMITH_TEXT_TO_3D": "${SHORTSMITH_TEXT_TO_3D:-off}"
+      }
+    }
+  }
+}

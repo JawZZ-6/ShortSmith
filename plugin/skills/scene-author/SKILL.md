@@ -502,4 +502,4 @@ At most a third of the cuts get a transition; the rest are clean cuts.
 5. Show the user the PNG paths and one line per frame. Offer a quick draft video too: `render_video` with `draft: true` writes `out/draft.mp4` (half resolution, 15 fps, no motion blur, a few times faster) so the user can judge timing and motion before the slow final render. Follow the `make-short` checkpoint protocol: the scene is a chat step, so ask "Good to go, or anything to change?" and on an explicit yes call `approve_step` with step "scene" (no form).
 6. Then call `render_video` without `resolution` and `fps`: the user picks them on a form (see `make-short`). It can take several minutes, longer with motion blur, 4K or 60 fps; show the MP4 path and duration. The user's answer on the form was the approval: the render step is approved when the MP4 is written, so do not call `approve_step` for "render".
 
-If a complex scene keeps failing review, suggest the user switch Codex to GPT-6.2 Astra for this step.
+If a complex scene keeps failing review, suggest the user switch to their strongest model for this step (Codex: GPT-6.2 Astra; Claude Code: Opus).

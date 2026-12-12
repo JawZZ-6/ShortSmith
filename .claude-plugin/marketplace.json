@@ -1,0 +1,12 @@
+{
+  "name": "shortsmith-local",
+  "owner": { "name": "shortsmith" },
+  "description": "ShortSmith from this folder (loaded in place, so a git pull updates it).",
+  "plugins": [
+    {
+      "name": "shortsmith",
+      "source": "./plugin",
+      "description": "Narrated 3D short videos, one approved step at a time."
+    }
+  ]
+}

@@ -5,9 +5,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
  * which declines MCP forms automatically.
  */
 export const NO_FORM_HINT =
-  'If no approval form appeared, the client declined it automatically: in Codex, "Full access" mode declines MCP forms. Ask the ' +
-  'user to switch this chat to a mode that asks for approval (not Full access), then call this tool again. Never treat a chat ' +
-  'message as the approval. (See docs/codex-setup.md.)';
+  'If no approval form appeared, the client declined it automatically: in Codex, "Full access" mode declines MCP forms (ask the ' +
+  'user to switch this chat to a mode that asks for approval); in Claude Code, forms only appear in an interactive session, not ' +
+  'in `claude -p` (ask the user to run it interactively). Then call this tool again. Never treat a chat message as the approval. ' +
+  '(See docs/codex-setup.md or docs/claude-code-setup.md.)';
 
 /** How long the user has to answer a prompt. */
 export const PROMPT_TIMEOUT_MS = 30 * 60_000;
