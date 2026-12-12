@@ -34,6 +34,8 @@ export const AssetMetaSchema = z.object({
       recipeVersion: z.string(),
       /** Bike: a fingerprint of the map it was prepared with (an edited map makes it out of date). */
       mapSha: z.string().optional(),
+      /** Static: the largest texture size it was prepared with (px); missing = 2048 (before 2026-12-12). */
+      textureCap: z.number().optional(),
       /** Rider: the bikes his riding clips were fitted to. */
       bikes: z.array(z.string()).optional(),
       /** Rider: what he was fitted to, slot id -> stamp (a bike's download sha and recipe version, a gear download's sha). */

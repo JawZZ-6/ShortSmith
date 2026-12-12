@@ -101,7 +101,9 @@ If a render or preview tool says shortsmith was updated or rebuilt while Codex w
 | "Meshy is better, the plan said Poly Haven but I'll generate" | Paid generation is only for items in the approved plan. Change the plan and get it approved first. |
 | "The style is realism, but this low-poly rocket is close enough" | It is not: it reads as a toy. Find a photoreal model; only if none exists, plan it with `offStyle` and tell the user. |
 | "I'll pick the style after the storyboard" | The style decides the scenery and the models. Set it first. |
+| "The thumbnail / preview tool crashed, I'll render it myself with a script" | Never write your own renderer, launch a browser or Chrome yourself, or import shortsmith's source files. A crashed render usually means the computer ran out of memory; your own render takes even more and can crash Codex. Tell the user what failed and stop. |
+| "I'll read shortsmith's code to see how it works" | The tools and skills are the interface. Reading the plugin's source wastes the user's time and tokens and changes nothing; ask the user instead. |
 
 ## When a tool refuses
 
-The server's errors say what is missing ("Needs the script step approved", "storyboard changed since it was approved", "Budget left: $1.20, this needs $1.50"). Explain the error to the user in plain words and offer the fix; do not work around it.
+The server's errors say what is missing ("Needs the script step approved", "storyboard changed since it was approved", "Budget left: $1.20, this needs $1.50"). Explain the error to the user in plain words and offer the fix; do not work around it. The same goes for a tool that fails or crashes ("page has been closed", a timeout): report it with the tool's name and message, and wait. Never replace a shortsmith tool with your own scripts.

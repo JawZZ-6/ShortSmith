@@ -8,6 +8,7 @@ import { scanInbox, type SlotStatus } from './inbox.ts';
 import { loadManifest, loadMap, loadSetMap, WORLD_DIR, type WorldManifest, type WorldSlot } from './manifest.ts';
 import { createHash } from 'node:crypto';
 import { RECIPE_VERSION, runRecipe, type RecipeKind } from './recipe.ts';
+import { worldTextureCap } from '../gpu-tier.ts';
 import { fetchRocketbox } from './rocketbox.ts';
 import { RIDER_OFFSETS, type RiderInput } from './rider.ts';
 import { BikeRigSchema, type BikeRig } from './rig.ts';
@@ -107,6 +108,8 @@ function staleness(meta: AssetMeta | null, slot: WorldSlot, versions: Record<Rec
   if (meta.canon.sourceSha !== slot.sha256) return 'installed from another download';
   if (meta.canon.recipeVersion !== versions[slot.recipe]) return 'installed with an older recipe';
   if (slot.map && meta.canon.mapSha !== mapSha(slot, dir)) return 'its map changed since it was installed';
+  if (slot.recipe === 'static' && (meta.canon.textureCap ?? 2048) !== worldTextureCap())
+    return `its textures were prepared for ${(meta.canon.textureCap ?? 2048) > worldTextureCap() ? 'a stronger' : 'a weaker'} graphics card than this one`;
   return '';
 }
 
@@ -176,7 +179,8 @@ export async function installWorld(
     const work = await mkdtemp(path.join(tmpdir(), 'shortsmith-world-'));
     try {
       const map = slot.recipe === 'bike' ? loadMap(slot, opts.worldDir) : slot.map ? loadSetMap(slot, opts.worldDir) : null;
-      const res = await runner(slot.recipe, st.file!, map, work);
+      // Sets, props and places get textures sized for this computer's graphics card.
+      const res = await runner(slot.recipe, st.file!, slot.recipe === 'static' ? { ...(map ?? {}), textureCap: worldTextureCap() } as never : map, work);
       const files: Record<string, Buffer> = { 'model.glb': await readFile(res.glb) };
       if (res.rig) files['rig.json'] = Buffer.from(JSON.stringify(res.rig, null, 2));
       if (res.spots) files['spots.json'] = Buffer.from(JSON.stringify(res.spots, null, 2));
@@ -200,6 +204,7 @@ export async function installWorld(
           recipe: slot.recipe,
           recipeVersion: versions[slot.recipe],
           ...(slot.map ? { mapSha: mapSha(slot, opts.worldDir) } : {}),
+          ...(slot.recipe === 'static' ? { textureCap: worldTextureCap() } : {}),
           credit: { title: slot.title, author: slot.author, source: slot.source, license: slot.license },
         },
       };

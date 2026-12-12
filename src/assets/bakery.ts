@@ -93,6 +93,9 @@ function callTimeout(): number {
 }
 
 const b64 = (b: Buffer) => b.toString('base64');
+/** Payloads at least this big are served to the page by URL (see `ref` in openBakery). */
+const BLOB_MIN_BYTES = 4_000_000;
+const BLOB_ORIGIN = 'http://bakery.blob';
 const unb64 = (s: string) => Buffer.from(s, 'base64');
 
 export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> {
@@ -117,6 +120,20 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
     const context = await browser.newContext({ offline: true, serviceWorkers: 'block', viewport: { width: 1080, height: 1080 } });
     await context.route('**/*', (route) => route.abort('blockedbyclient'));
     await context.routeWebSocket(/.*/, (ws) => ws.close());
+    // Big models go to the page as a download from this process, not as one base64 string through the debugger
+    // (a 124 MB garage as base64 crashed the page on onboard graphics, 2026-12-12).
+    const served = new Map<string, Buffer>();
+    let nextBlob = 0;
+    await context.route(`${BLOB_ORIGIN}/**`, (route) => {
+      const body = served.get(route.request().url());
+      return body ? route.fulfill({ status: 200, body, headers: { 'content-type': 'application/octet-stream', 'access-control-allow-origin': '*' } }) : route.abort('blockedbyclient');
+    });
+    const ref = (b: Buffer): string => {
+      if (b.length < BLOB_MIN_BYTES) return b64(b);
+      const url = `${BLOB_ORIGIN}/${nextBlob++}`;
+      served.set(url, b);
+      return url;
+    };
     const page: Page = await context.newPage();
     const pageErrors: string[] = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -185,17 +202,17 @@ export async function openBakery(opts: { gpu?: boolean } = {}): Promise<Bakery> 
         return { ...r, glb: unb64(r.glb) };
       },
       async inspect(glb) {
-        return call<Inspection>('inspect', { glb: b64(glb) });
+        return call<Inspection>('inspect', { glb: ref(glb) }).finally(() => served.clear());
       },
       async thumbnail(input, size = 512) {
-        const arg = 'glb' in input ? { glb: b64(input.glb), size } : { hdr: b64(input.hdr), size };
-        return unb64(await call<string>('thumbnail', arg));
+        const arg = 'glb' in input ? { glb: ref(input.glb), size } : { hdr: ref(input.hdr), size };
+        return unb64(await call<string>('thumbnail', arg).finally(() => served.clear()));
       },
       async contactSheet(cards, title) {
         return unb64(await call<string>('contactSheet', { title, cards: cards.map((c) => ({ ...c, png: b64(c.png) })) }));
       },
       async motionStrip(glb, o = {}) {
-        const r = await call<{ png: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[]; allClips: number }>('motionStrip', { glb: b64(glb), ...o });
+        const r = await call<{ png: string; clips: { name: string; durationSec: number; longestFreezeSec: number }[]; allClips: number }>('motionStrip', { glb: ref(glb), ...o }).finally(() => served.clear());
         return { ...r, png: unb64(r.png) };
       },
       close,

@@ -18,3 +18,12 @@ export function modelTriangleBudget(): number {
 export function sceneTriangleBudget(): number {
   return gpuTier() === 'high' ? 2_000_000 : 500_000;
 }
+
+/**
+ * The largest texture (px) J's-world sets, props and places are prepared with on this computer. The garage alone has 40
+ * textures: at 2048 px they take about 0.9 GB of graphics memory, which crashes the renderer on onboard graphics
+ * (office PC, 2026-12-12); at 1024 px about a quarter of that.
+ */
+export function worldTextureCap(): number {
+  return gpuTier() === 'high' ? 2048 : 1024;
+}

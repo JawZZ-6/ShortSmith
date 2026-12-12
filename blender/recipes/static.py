@@ -3,7 +3,7 @@
 # Static prep recipe (J's world design 2026-12-11, section 2) for sets, places, props, engines and gear: bakes the
 # transforms, deletes logo parts named in the map (if any), stands the model on the ground (lowest point y = 0, or a
 # set's floor top) with its footprint centred on the origin, paints branded labels plain, moves a set's spots with it
-# (spots.json), and caps textures at 2048 px. Never adds geometry. Writes model.glb and report.json.
+# (spots.json), and caps textures at the map's textureCap (2048 px by default; 1024 on onboard graphics). Never adds geometry. Writes model.glb and report.json.
 #
 # Run: blender --background --factory-startup --python static.py -- <input.glb> <map.json> <out dir>
 import json
@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC, MAP_FILE, OUT = argv[0], argv[1], argv[2]
 MAP = json.load(open(MAP_FILE, encoding='utf-8'))
-TEXTURE_CAP = 2048
+TEXTURE_CAP = int(MAP.get('textureCap') or 2048)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)

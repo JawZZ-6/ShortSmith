@@ -24,6 +24,10 @@ export interface ModelStats {
   triangles: number;
 }
 
+/** A payload the bakery serves by URL instead of sending it as base64 (big models). */
+const BLOB_ORIGIN = 'http://bakery.blob/';
+const served = (s: string) => s.startsWith(BLOB_ORIGIN);
+
 function fromB64(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -73,17 +77,18 @@ async function loadGltf(main: string, files: Record<string, string>): Promise<GL
   const urls = new Map<string, string>();
   for (const [name, b64] of Object.entries(files)) {
     const ext = name.split('.').pop()?.toLowerCase() ?? '';
-    urls.set(name.replace(/\\/g, '/'), URL.createObjectURL(new Blob([fromB64(b64)], { type: MIME[ext] ?? 'application/octet-stream' })));
+    urls.set(name.replace(/\\/g, '/'), served(b64) ? b64 : URL.createObjectURL(new Blob([fromB64(b64)], { type: MIME[ext] ?? 'application/octet-stream' })));
   }
   const manager = new THREE.LoadingManager();
   manager.setURLModifier((url) => {
-    if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+    if (url.startsWith('blob:') || url.startsWith('data:') || served(url)) return url;
     const key = decodeURI(url).replace(/^\.\//, '');
     const hit = urls.get(key);
     if (!hit) throw new Error(`glTF references "${key}", which was not provided`);
     return hit;
   });
-  const mainBytes = fromB64(files[main] ?? '');
+  const src = files[main] ?? '';
+  const mainBytes = served(src) ? new Uint8Array(await (await fetch(src)).arrayBuffer()) : fromB64(src);
   if (!mainBytes.length) throw new Error(`main file "${main}" is missing`);
   const loader = new GLTFLoader(manager);
   return loader.parseAsync(mainBytes.buffer, '');
@@ -247,7 +252,7 @@ export async function thumbnail(args: { glb?: string; hdr?: string; size?: numbe
   const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
   try {
     if (args.hdr) {
-      const url = URL.createObjectURL(new Blob([fromB64(args.hdr)]));
+      const url = served(args.hdr) ? args.hdr : URL.createObjectURL(new Blob([fromB64(args.hdr)]));
       const tex = await new HDRLoader().loadAsync(url);
       tex.mapping = THREE.EquirectangularReflectionMapping;
       scene.background = tex;

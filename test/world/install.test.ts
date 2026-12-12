@@ -128,6 +128,29 @@ describe('installWorld', () => {
     expect(JSON.parse(await readFile(path.join(dir2, 'spots.json'), 'utf8'))['bay-1'].headingDeg).toBe(90);
   });
 
+  it('sets get textures sized for the graphics card, and a different card makes them out of date', async () => {
+    const maps: unknown[] = [];
+    const spy: typeof runRecipe = async (kind, input, map, outDir) => {
+      if (kind === 'static') maps.push(map);
+      return fake(kind, input, map, outDir);
+    };
+    const prev = process.env.SHORTSMITH_GPU_TIER;
+    try {
+      delete process.env.SHORTSMITH_GPU_TIER;
+      await installWorld(inbox, { manifest: await manifest(), runner: spy, only: ['garage'] });
+      expect(maps).toEqual([{ textureCap: 1024 }]);
+      expect((await findCanon('garage'))!.canon!.textureCap).toBe(1024);
+      process.env.SHORTSMITH_GPU_TIER = 'high';
+      const st = (await worldStatus(inbox, { manifest: await manifest() })).find((s) => s.slot === 'garage')!;
+      expect(st).toMatchObject({ state: 'out-of-date', message: expect.stringMatching(/prepared for a weaker graphics card than this one; run world_install again/) });
+      await installWorld(inbox, { manifest: await manifest(), runner: spy, only: ['garage'] });
+      expect(maps[1]).toEqual({ textureCap: 2048 });
+    } finally {
+      if (prev === undefined) delete process.env.SHORTSMITH_GPU_TIER;
+      else process.env.SHORTSMITH_GPU_TIER = prev;
+    }
+  });
+
   it('a changed file is not installed and the report says why', async () => {
     const m = await manifest();
     await writeFile(path.join(inbox, 'bike.glb'), Buffer.concat([await readFile(path.join(inbox, 'bike.glb')), Buffer.alloc(4)]));
